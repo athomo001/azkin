@@ -3,6 +3,7 @@ import { promise as pingPromise } from "ping";
 import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME } from "./same-host-fallback";
+import { isHostOrIp } from "../../application/services/target-validation";
 
 export class PingChecker implements ICheckStrategy {
   readonly type = "ping" as const;
@@ -10,6 +11,11 @@ export class PingChecker implements ICheckStrategy {
   constructor(private readonly timeoutSeconds = 10) {}
 
   async check(monitor: IMonitor): Promise<CheckResult> {
+    // QA-029: defensa en profundidad para monitores que no pasaron por el schema de la API (CSV,
+    // import de activos/respaldos): el target va como argumento al binario `ping`.
+    if (!isHostOrIp(monitor.target)) {
+      return { ok: false, ping: null, msg: "target inválido: debe ser un hostname o una IP" };
+    }
     try {
       const res = await pingPromise.probe(monitor.target, { timeout: this.timeoutSeconds });
       if (res.alive) {

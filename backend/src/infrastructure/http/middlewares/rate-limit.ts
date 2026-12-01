@@ -63,3 +63,18 @@ export function makePushRateLimiters() {
   });
   return [perIp, perToken];
 }
+
+/**
+ * Límite por usuario autenticado (va DESPUÉS de authGuard, que puebla `req.userId`). Sin usuario
+ * cae a la IP. Usado por las herramientas de diagnóstico (QA-024).
+ */
+export function makeUserRateLimiter(maxRequests: number, windowMinutes: number) {
+  return rateLimit({
+    windowMs: windowMinutes * 60 * 1000,
+    limit: maxRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => (req.userId ? `user:${req.userId}` : `ip:${ipKeyGenerator(req.ip ?? "unknown")}`),
+    message: { error: { code: "RATE_LIMITED", message: "Demasiadas consultas. Intenta de nuevo en un minuto." } },
+  });
+}

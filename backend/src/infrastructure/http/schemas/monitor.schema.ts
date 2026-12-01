@@ -1,5 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { z } from "zod";
+import { HOST_TARGET_TYPES, isHostOrIp } from "../../../application/services/target-validation";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -95,7 +96,33 @@ export const createMonitorSchema = z
         path: ["target"],
       });
     }
+    addHostTargetIssues(data, ctx);
   });
+
+/**
+ * QA-029: para ping/puerto/DNS/SNMP, `target` (y el `dnsResolver` del monitor DNS) deben ser una IP
+ * o un hostname válido. En una actualización sin `type`, al menos se rechaza un valor que empiece
+ * con "-" (nunca es válido para ningún tipo, ni siquiera una URL).
+ */
+function addHostTargetIssues(
+  data: { type?: string; target?: string; dnsResolver?: string },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.target && (data.target.startsWith("-") || (data.type && HOST_TARGET_TYPES.has(data.type) && !isHostOrIp(data.target)))) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "target must be a valid hostname or IP address for this monitor type",
+      path: ["target"],
+    });
+  }
+  if (data.dnsResolver && !isHostOrIp(data.dnsResolver)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "dnsResolver must be a valid hostname or IP address",
+      path: ["dnsResolver"],
+    });
+  }
+}
 
 export const updateMonitorSchema = z
   .object({
@@ -151,7 +178,8 @@ export const updateMonitorSchema = z
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "at least one field is required",
-  });
+  })
+  .superRefine((data, ctx) => addHostTargetIssues(data, ctx));
 
 export const bulkUpdateMonitorsSchema = z.object({
   monitorIds: z.array(z.string()).min(1),

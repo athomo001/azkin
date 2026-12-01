@@ -9,6 +9,8 @@ import { IUserRepository } from "../../../application/ports/repositories/user-re
 import { ISmtpConfigResolver } from "../../../application/ports/services/smtp-config-resolver";
 import { isSmtpConfigured } from "../../../application/services/smtp-configured";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
+import { logger } from "../../logger";
+import { getErrorMessage } from "../../../application/services/get-error-message";
 import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, respondWithSession } from "../session-cookie";
 
 
@@ -64,7 +66,12 @@ export class AuthController {
   };
 
   forgotPassword = async (req: Request, res: Response): Promise<void> => {
-    await this.requestPasswordResetUseCase.execute({ email: req.body.email, appUrl: this.appUrl });
+    // QA-028: no se espera el resultado — generar el token y enviar el correo solo ocurre si la
+    // cuenta existe, así que esperar hacía que el tiempo de respuesta revelara si el correo existe.
+    // Los fallos de envío quedan en la auditoría (QA-003) y en el log.
+    void this.requestPasswordResetUseCase.execute({ email: req.body.email, appUrl: this.appUrl }).catch((err: unknown) => {
+      logger.error(`[Auth] Fallo al procesar la recuperación de contraseña: ${getErrorMessage(err)}`);
+    });
     // Respuesta genérica: nunca revela si el correo existe (anti-enumeración).
     res.status(200).json({ message: "Si el correo existe, se enviaron instrucciones de recuperación." });
   };

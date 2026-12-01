@@ -15,6 +15,11 @@ import { getErrorMessage } from "../../application/services/get-error-message";
  * principal del par (con o sin HTTPS nativo, según cómo tenga configurado el destino) — no hay
  * agente mTLS ni certificado de cliente: la autenticación es el secreto compartido en el header
  * `X-Federation-Secret` (ver verify-peer-secret.ts), un `fetch()` liso en todos los casos.
+ *
+ * QA-030: todas las llamadas usan `redirect: "error"`. `fetch()` sigue redirecciones por defecto y
+ * NO quita headers personalizados al saltar a otro origen: un par comprometido (o un proxy en el
+ * camino) podía redirigir la petición a otro host y capturar `X-Federation-Secret`. Entre pares la
+ * URL configurada es la definitiva; una redirección se trata como error.
  */
 export class FederationFetchClient implements IFederationClient {
   async requestEnrollment(input: RequestEnrollmentInput): Promise<void> {
@@ -23,6 +28,7 @@ export class FederationFetchClient implements IFederationClient {
     let res: Response;
     try {
       res = await fetch(url, {
+        redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -56,6 +62,7 @@ export class FederationFetchClient implements IFederationClient {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/notify-revocation`;
     try {
       await fetch(url, {
+        redirect: "error",
         method: "POST",
         headers: { "X-Federation-Secret": peer.secret },
       });
@@ -68,6 +75,7 @@ export class FederationFetchClient implements IFederationClient {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/notify-deletion`;
     try {
       await fetch(url, {
+        redirect: "error",
         method: "POST",
         headers: { "X-Federation-Secret": peer.secret },
       });
@@ -82,6 +90,7 @@ export class FederationFetchClient implements IFederationClient {
     let res: Response;
     try {
       res = await fetch(url, {
+        redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json", "X-Federation-Secret": peer.secret },
         body: JSON.stringify(input),
@@ -99,7 +108,7 @@ export class FederationFetchClient implements IFederationClient {
 
     let res: Response;
     try {
-      res = await fetch(url, { headers: { "X-Federation-Secret": peer.secret } });
+      res = await fetch(url, { redirect: "error", headers: { "X-Federation-Secret": peer.secret } });
     } catch (err) {
       throw new ValidationError(`No se pudo contactar al par federado: ${getErrorMessage(err)}`);
     }

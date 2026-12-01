@@ -23,10 +23,17 @@ export class LoginUseCase {
     private readonly auditLog: IAuditLogRepository,
   ) {}
 
+  /** Hash de una contraseña ficticia, generado una vez con el mismo costo que los reales. */
+  private dummyHash: Promise<string> | null = null;
+
   async execute(input: LoginInput): Promise<AuthOutput> {
     const user = await this.users.findByIdentifier(input.identifier);
     // Mensaje genérico: no revela si el identificador existe (anti-enumeración).
     if (!user) {
+      // QA-028: se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
+      // con una cuenta existente — sin esto, el tiempo de respuesta revelaba si la cuenta existe.
+      this.dummyHash ??= this.hasher.hash("azkin-timing-equalizer-not-a-password");
+      await this.hasher.compare(input.password, await this.dummyHash);
       await this.auditLog.record({
         actorId: null,
         action: "LOGIN_FAILED",
