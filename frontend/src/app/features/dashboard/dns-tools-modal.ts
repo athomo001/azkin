@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DnsToolsService, DnsToolRecordType } from '../../core/services/dns-tools.service';
 import { LanguageService } from '../../core/services/language.service';
+import { AuthService } from '../../core/services/auth.service';
 
 type DnsToolTab = 'lookup' | 'reverse';
 
@@ -57,6 +58,8 @@ type DnsToolTab = 'lookup' | 'reverse';
                   class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
               </div>
               <div class="grid grid-cols-2 gap-3">
+                <!-- QA-024: solo un Admin elige el servidor DNS; un Viewer usa el del sistema. -->
+                @if (isAdmin()) {
                 <div>
                   <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('dnsTool.resolver') }}</label>
                   <input type="text" [(ngModel)]="resolver" placeholder="Ej. 8.8.8.8"
@@ -64,6 +67,7 @@ type DnsToolTab = 'lookup' | 'reverse';
                     class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
                   <p class="text-[10px] text-zinc-600 mt-1">{{ lang.t('dnsTool.resolverHint') }}</p>
                 </div>
+                }
                 <div>
                   <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('dnsTool.recordType') }}</label>
                   <select [(ngModel)]="recordType"
@@ -106,6 +110,7 @@ type DnsToolTab = 'lookup' | 'reverse';
                   (keydown.enter)="runReverse()"
                   class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
               </div>
+              @if (isAdmin()) {
               <div>
                 <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('dnsTool.resolver') }}</label>
                 <input type="text" [(ngModel)]="resolver" placeholder="Ej. 8.8.8.8"
@@ -113,6 +118,7 @@ type DnsToolTab = 'lookup' | 'reverse';
                   class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
                 <p class="text-[10px] text-zinc-600 mt-1">{{ lang.t('dnsTool.resolverHint') }}</p>
               </div>
+              }
               <button (click)="runReverse()" [disabled]="loading() || !ip().trim()"
                 class="w-full bg-orange-500 hover:bg-orange-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-black text-sm py-2 rounded-lg transition-colors">
                 {{ loading() ? lang.t('dnsTool.querying') : lang.t('dnsTool.submit') }}
@@ -150,6 +156,8 @@ type DnsToolTab = 'lookup' | 'reverse';
 })
 export class DnsToolsModalComponent {
   private readonly dnsTools = inject(DnsToolsService);
+  private readonly authService = inject(AuthService);
+  readonly isAdmin = this.authService.isAdmin;
   readonly lang = inject(LanguageService);
 
   readonly close = output<void>();
@@ -174,7 +182,7 @@ export class DnsToolsModalComponent {
     if (!hostname || this.loading()) return;
 
     this.loading.set(true);
-    this.dnsTools.lookup(hostname, this.resolver().trim() || undefined, this.recordType()).subscribe({
+    this.dnsTools.lookup(hostname, (this.isAdmin() ? this.resolver().trim() : '') || undefined, this.recordType()).subscribe({
       next: (result) => {
         this.lookupResult.set(result);
         this.loading.set(false);
@@ -191,7 +199,7 @@ export class DnsToolsModalComponent {
     if (!ip || this.loading()) return;
 
     this.loading.set(true);
-    this.dnsTools.reverse(ip, this.resolver().trim() || undefined).subscribe({
+    this.dnsTools.reverse(ip, (this.isAdmin() ? this.resolver().trim() : '') || undefined).subscribe({
       next: (result) => {
         this.reverseResult.set(result);
         this.loading.set(false);

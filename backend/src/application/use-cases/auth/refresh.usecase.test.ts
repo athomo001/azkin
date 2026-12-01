@@ -81,3 +81,23 @@ test("RefreshUseCase lanza UnauthorizedError si el usuario ya no existe", async 
 
   await assert.rejects(() => useCase.execute({ token: "old-refresh-token" }), UnauthorizedError);
 });
+
+test("QA-004: RefreshUseCase rechaza un refresh token emitido antes de un cambio de contraseña", async () => {
+  const user = makeUser({ tokenVersion: 2 });
+  const users = { findById: async () => user } as unknown as IUserRepository;
+  const tokens: ITokenService = {
+    sign: () => "fake-jwt",
+    verify: () => ({ userId: "user-1", role: "admin", tokenVersion: 1 }),
+  };
+  await assert.rejects(() => new RefreshUseCase(users, tokens).execute({ token: "old" }), UnauthorizedError);
+});
+
+test("QA-018: una sesión TV emite el access token con la duración normal y solo el refresh dura 1 año", async () => {
+  const user = makeUser({ isTvSessionEnabled: true });
+  const users = { findById: async () => user } as unknown as IUserRepository;
+  const tokens = makeTokens();
+  await new RefreshUseCase(users, tokens).execute({ token: "old" });
+  const [accessArgs, refreshArgs] = tokens.signedWith;
+  assert.equal(accessArgs[5], undefined, "el access token TV usa la expiración por defecto");
+  assert.equal(refreshArgs[5], 365 * 24 * 60 * 60);
+});

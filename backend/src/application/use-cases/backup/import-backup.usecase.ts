@@ -99,7 +99,7 @@ export class ImportBackupUseCase {
   ) {}
 
   async execute(input: ImportBackupInput): Promise<ImportBackupOutput> {
-    const admins = await this.importAdmins(input.admins ?? []);
+    const admins = await this.importAdmins(input.admins ?? [], input.userId);
     const viewers = await this.importViewers(input.viewers ?? [], admins.identifierToId);
     const notificationsResult = await this.importNotifications(input.notifications ?? [], input.userId);
     const { importedCount, updatedCount } = await this.importMonitors(input);
@@ -125,14 +125,37 @@ export class ImportBackupUseCase {
     };
   }
 
-  private async importAdmins(rawAdmins: unknown[]): Promise<{ result: ImportSectionResult; identifierToId: Map<string, string> }> {
+  private async importAdmins(
+    rawAdmins: unknown[],
+    actingUserId: string,
+  ): Promise<{ result: ImportSectionResult; identifierToId: Map<string, string> }> {
     const result: ImportSectionResult = { createdCount: 0, updatedCount: 0, errors: [] };
     const identifierToId = new Map<string, string>();
+    const blockedById = new Map<string, boolean>();
     const existing = await this.users.findAllAdmins();
     for (const a of existing) {
       const key = (a.email ?? a.username ?? "").toLowerCase();
       if (key) identifierToId.set(key, a.id);
+      blockedById.set(a.id, a.isBlocked ?? false);
     }
+
+    // QA-022: el estado de bloqueo del backup se aplica con las mismas reglas que
+    // SetAdminBlockedUseCase — nunca a la cuenta que importa (así la instancia nunca queda sin
+    // ningún Admin con acceso: quien importa es Admin y sigue desbloqueado), solo si realmente
+    // cambia, y cada cambio queda en la auditoría como ADMIN_BLOCKED_SET.
+    const applyBlocked = async (adminId: string, isBlocked: boolean): Promise<void> => {
+      if (adminId === actingUserId) return;
+      if ((blockedById.get(adminId) ?? false) === isBlocked) return;
+      await this.users.setAdminBlocked(adminId, isBlocked);
+      blockedById.set(adminId, isBlocked);
+      await this.auditLog.record({
+        actorId: actingUserId,
+        action: "ADMIN_BLOCKED_SET",
+        targetType: "user",
+        targetIds: [adminId],
+        metadata: { isBlocked, source: "backup_import" },
+      });
+    };
 
     for (let index = 0; index < rawAdmins.length; index++) {
       const parsed = backupAdminSchema.safeParse(rawAdmins[index]);
@@ -150,14 +173,14 @@ export class ImportBackupUseCase {
           // instancia, así que restaurar la contraseña "en silencio" permitía tomar el control de
           // cualquier Admin subiendo un backup con un passwordHash elegido a mano. El resto de
           // campos no sensibles (bloqueo, preferencias) sí se sigue aplicando.
-          if (data.isBlocked !== undefined) await this.users.setAdminBlocked(existingId, data.isBlocked);
+          if (data.isBlocked !== undefined) await applyBlocked(existingId, data.isBlocked);
           if (data.preferences) await this.users.updatePreferences(existingId, data.preferences);
           result.updatedCount++;
           result.passwordsSkipped = (result.passwordsSkipped ?? 0) + 1;
         } else {
           const created = await this.users.create({ email: data.email, username: data.username, passwordHash: data.passwordHash });
           identifierToId.set(key, created.id);
-          if (data.isBlocked) await this.users.setAdminBlocked(created.id, true);
+          if (data.isBlocked) await applyBlocked(created.id, true);
           if (data.preferences) await this.users.updatePreferences(created.id, data.preferences);
           result.createdCount++;
         }

@@ -29,11 +29,12 @@ export class RealtimeService implements OnDestroy {
   connect(): void {
     if (this.socket?.connected) return;
 
-    const token = this.authService.getAccessToken();
-
     this.socket = io('/', {
       path: '/socket.io',
-      auth: { token: token ?? '' },
+      // Función (no objeto fijo): cada intento de (re)conexión manda el access token VIGENTE. Con
+      // un objeto, una reconexión posterior a la renovación del token seguía mandando el viejo
+      // (ya vencido) y el backend la rechazaba para siempre.
+      auth: (cb) => cb({ token: this.authService.getAccessToken() ?? '' }),
       transports: ['websocket', 'polling'],
       // Sin límite de intentos (default de socket.io-client): con un tope bajo, una caída
       // prolongada (ej. redeploy del backend) dejaba el dashboard congelado para siempre — sin
@@ -95,10 +96,34 @@ export class RealtimeService implements OnDestroy {
     this.socket.on('disconnect', (reason: string) => {
       console.warn('[Realtime] Desconectado del servidor:', reason);
       this.wasDisconnected = true;
+      // "io server disconnect" = el backend cerró el socket a propósito (QA-017: la sesión dejó de
+      // ser válida, ej. contraseña cambiada o permisos recortados). socket.io no reintenta solo en
+      // ese caso: se renueva la sesión y se reconecta con el token nuevo.
+      if (reason === 'io server disconnect') this.renewAndReconnect();
     });
 
     this.socket.on('connect_error', (err: Error) => {
       console.error('[Realtime] Error de conexión:', err.message);
+      // Rechazo del middleware de autenticación (token vencido o sesión revocada): socket.io no
+      // reintenta solo. Si es un error de red, `active` sigue en true y reintenta por su cuenta.
+      if (this.socket && !this.socket.active) this.renewAndReconnect();
+    });
+  }
+
+  private renewing = false;
+
+  /** Renueva el access token y reconecta. Si la renovación falla, la sesión terminó: no reintenta. */
+  private renewAndReconnect(): void {
+    if (this.renewing || !this.socket) return;
+    this.renewing = true;
+    this.authService.refresh().subscribe({
+      next: () => {
+        this.renewing = false;
+        this.socket?.connect();
+      },
+      error: () => {
+        this.renewing = false;
+      },
     });
   }
 

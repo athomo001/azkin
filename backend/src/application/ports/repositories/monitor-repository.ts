@@ -99,6 +99,8 @@ export interface IMonitorRepository {
   /** Todos los monitores del sistema (pool global, sin filtro de propietario). */
   findAll(): Promise<IMonitor[]>;
   findById(id: string): Promise<IMonitor | null>;
+  /** QA-020: monitor pasivo (`type: "push"`) dueño de ese token, o null. */
+  findByPushToken(pushToken: string): Promise<IMonitor | null>;
   update(id: string, data: UpdateMonitorData): Promise<IMonitor | null>;
   delete(id: string): Promise<boolean>;
   /** Borra múltiples monitores. Devuelve la cantidad realmente eliminada. */

@@ -3,7 +3,7 @@ import { IUserRepository } from "../../ports/repositories/user-repository";
 import { ITokenService } from "../../ports/services/security";
 import { AccountBlockedError, UnauthorizedError } from "../../../domain/errors/domain-error";
 import { AuthOutput } from "../../dtos/auth-output";
-import { REFRESH_TOKEN_EXPIRES_IN_SECONDS, TV_SESSION_EXPIRES_IN_SECONDS } from "./login.usecase";
+import { issueSessionTokens, isSessionStillValid } from "../../services/session-tokens";
 
 export interface RefreshInput {
   token: string; // Token de refresco recibido
@@ -31,19 +31,14 @@ export class RefreshUseCase {
         throw new AccountBlockedError();
       }
 
-      // Emite un nuevo access token con claims extendidos actualizados
-      // Preserva la sesión larga (1 año) para cuentas TV/Kiosko en cada refresh
-      const tvExpiresIn = user.isTvSessionEnabled ? TV_SESSION_EXPIRES_IN_SECONDS : undefined;
-      const token = this.tokens.sign(user.id, user.role, "access", user.adminId, user.permissions, tvExpiresIn);
-      // Rotación del refresh token en cada uso (reduce la ventana de un token filtrado).
-      const refreshToken = this.tokens.sign(
-        user.id,
-        user.role,
-        "refresh",
-        user.adminId,
-        user.permissions,
-        tvExpiresIn ?? REFRESH_TOKEN_EXPIRES_IN_SECONDS,
-      );
+      // QA-004: la contraseña cambió después de emitido este refresh token → sesión cerrada.
+      if (!isSessionStillValid(user, decoded.tokenVersion)) {
+        throw new UnauthorizedError("La sesión fue cerrada por un cambio de contraseña");
+      }
+
+      // Emite un access token nuevo con los claims vigentes en la BD y rota el refresh token
+      // (reduce la ventana de un token filtrado). TV: el refresh conserva su duración de 1 año.
+      const { token, refreshToken } = issueSessionTokens(this.tokens, user);
 
       return {
         token,

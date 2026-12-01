@@ -62,8 +62,8 @@ export class AuthService {
   /**
    * Consulta si el registro público sigue habilitado (solo lo está hasta que exista el primer admin).
    */
-  getBootstrapStatus(): Observable<{ canRegister: boolean }> {
-    return this.http.get<{ canRegister: boolean }>(`${this.apiUrl}/bootstrap-status`);
+  getBootstrapStatus(): Observable<{ canRegister: boolean; passwordRecoveryAvailable?: boolean }> {
+    return this.http.get<{ canRegister: boolean; passwordRecoveryAvailable?: boolean }>(`${this.apiUrl}/bootstrap-status`);
   }
 
   forgotPassword(email: string): Observable<{ message: string }> {
@@ -80,12 +80,7 @@ export class AuthService {
    */
   login(identifier: string, password: string, isTvSessionEnabled = false): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiUrl}/login`, { identifier, password, isTvSessionEnabled }).pipe(
-      tap(res => {
-        if (res && res.user) {
-          this.accessToken = res.accessToken || res.token || null;
-          this.currentUser.set(res.user);
-        }
-      })
+      tap(res => this.adoptSession(res))
     );
   }
 
@@ -95,12 +90,7 @@ export class AuthService {
    */
   refresh(): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiUrl}/refresh`, {}).pipe(
-      tap(res => {
-        if (res && res.user) {
-          this.accessToken = res.accessToken || res.token || null;
-          this.currentUser.set(res.user);
-        }
-      }),
+      tap(res => this.adoptSession(res)),
       catchError(err => {
         this.clearLocalSession();
         return throwError(() => err);
@@ -119,6 +109,17 @@ export class AuthService {
         return of(null);
       })
     );
+  }
+
+  /**
+   * Toma la sesión devuelta por el backend (login, refresh o cambio de la propia contraseña, que
+   * reemite la sesión después de cerrar todas las demás — QA-004).
+   */
+  adoptSession(res: AuthResponse | null | undefined): void {
+    if (res && res.user) {
+      this.accessToken = res.accessToken || res.token || null;
+      this.currentUser.set(res.user);
+    }
   }
 
   private clearLocalSession(): void {

@@ -203,6 +203,10 @@ import { makeVerifyPeerSecret } from "./infrastructure/http/middlewares/verify-p
 
 import { makeAuthGuard } from "./infrastructure/http/middlewares/auth-guard";
 import { makeApiKeyAuth } from "./infrastructure/http/middlewares/api-key-auth";
+import { makeCredentialRateLimiter } from "./infrastructure/http/middlewares/rate-limit";
+import { ReceivePushHeartbeatUseCase } from "./application/use-cases/push/receive-push-heartbeat.usecase";
+import { PushController } from "./infrastructure/http/controllers/push.controller";
+import { pushRoutes } from "./infrastructure/http/routes/push.routes";
 import { makeMetricsAuth } from "./infrastructure/http/middlewares/metrics-auth";
 import { errorHandler } from "./infrastructure/http/middlewares/error-handler";
 import { licenseNotice } from "./infrastructure/http/middlewares/license-notice";
@@ -211,6 +215,9 @@ import { GetMetricsUseCase } from "./application/use-cases/system/get-metrics.us
 import { MetricsController } from "./infrastructure/http/controllers/metrics.controller";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const appVersion: string = require("../package.json").version;
+
+/** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */
+const IMPORT_BODY_LIMIT = "10mb";
 
 export interface AppContainer {
   server: http.Server;
@@ -240,6 +247,20 @@ export function buildContainer(env: Env): AppContainer {
     }),
   );
   app.use(cors({ origin: env.corsOrigin }));
+  // QA-025: las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
+  // facilidad los 100 KB por defecto y fallaban con 413. Solo esas rutas aceptan hasta 10 MB; el
+  // resto de la API mantiene el límite chico. Al quedar el body ya parseado, el express.json()
+  // global de abajo no lo vuelve a procesar.
+  app.use(
+    [
+      "/api/v1/backup/import",
+      "/api/v1/monitors/bulk-import",
+      "/api/v1/monitors/import-assets",
+      "/api/public/v1/monitors/bulk-import",
+      "/api/public/v1/monitors/import-assets",
+    ],
+    express.json({ limit: IMPORT_BODY_LIMIT }),
+  );
   app.use(express.json());
   app.use(cookieParser());
   app.use(licenseNotice);
@@ -267,7 +288,7 @@ export function buildContainer(env: Env): AppContainer {
   const appSmtpSettingsRepo = new MongooseAppSmtpSettingsRepository();
   const maintenanceRepo = new MongooseMaintenanceRepository();
   const monitoringEngineSettingsRepo = new MongooseMonitoringEngineSettingsRepository();
-  const reportDefinitionsRepo = new MongooseReportDefinitionRepository();
+  const reportDefinitionsRepo = new MongooseReportDefinitionRepository(env.reportsDefaultTimeZone);
   const federatedInstancesRepo = new MongooseFederatedInstanceRepository();
   const federationTokensRepo = new MongooseFederationEnrollmentTokenRepository();
   const federatedMonitorLinksRepo = new MongooseFederatedMonitorLinkRepository();
@@ -307,7 +328,7 @@ export function buildContainer(env: Env): AppContainer {
   });
 
   // Tiempo real + alertas
-  const publisher = new SocketIoGateway(io, tokens);
+  const publisher = new SocketIoGateway(io, tokens, users);
   const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
 
   // Checkers + concurrencia
@@ -395,6 +416,7 @@ export function buildContainer(env: Env): AppContainer {
     auditLog,
     backupsRepo,
     scheduler,
+    hasher,
   );
   const getPurgePreview = new GetPurgePreviewUseCase(users);
   const deleteBackup = new DeleteBackupUseCase(backupsRepo, auditLog);
@@ -428,7 +450,16 @@ export function buildContainer(env: Env): AppContainer {
   const deleteApiKey = new DeleteApiKeyUseCase(apiKeysRepo, auditLog);
 
   // Controllers
-  const authController = new AuthController(register, login, refresh, requestPasswordReset, resetPassword, users, env.appUrl);
+  const authController = new AuthController(
+    register,
+    login,
+    refresh,
+    requestPasswordReset,
+    resetPassword,
+    users,
+    smtpConfigResolver,
+    env.appUrl,
+  );
   const monitorController = new MonitorController(
     createMonitor,
     listMonitors,
@@ -456,6 +487,7 @@ export function buildContainer(env: Env): AppContainer {
     hasher,
     auditLog,
     listThemeModes,
+    tokens,
   );
   const backupController = new BackupController(
     createBackup,
@@ -643,13 +675,17 @@ export function buildContainer(env: Env): AppContainer {
     deleteReportDefinition,
     sendTestReport,
     downloadReportPdf,
+    env.reportsDefaultTimeZone,
   );
   const getMetrics = new GetMetricsUseCase(monitors, heartbeats);
   const metricsController = new MetricsController(getMetrics);
 
   // Rutas
   const authGuard = makeAuthGuard(tokens, users);
-  const apiKeyAuth = makeApiKeyAuth(apiKeysRepo);
+  const apiKeyAuth = makeApiKeyAuth(apiKeysRepo, users);
+  // QA-023: límites por credencial (ver makeCredentialRateLimiter).
+  const publicApiRateLimit = makeCredentialRateLimiter("x-api-key", 300, 1);
+  const federationPeerRateLimit = makeCredentialRateLimiter("x-federation-secret", 300, 1);
   const metricsAuth = makeMetricsAuth(env);
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", version: appVersion, uptimeSeconds: Math.floor(process.uptime()) });
@@ -658,6 +694,8 @@ export function buildContainer(env: Env): AppContainer {
   app.get("/metrics", metricsAuth, asyncHandler(metricsController.handle));
 
   app.use("/api/v1/auth", authRoutes(authController));
+  // QA-020: monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
+  app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
   app.use("/api/v1/users", authGuard, userRoutes(userController));
@@ -679,17 +717,18 @@ export function buildContainer(env: Env): AppContainer {
   // sesión JWT — la autorización es el secreto compartido en el header X-Federation-Secret (ver
   // verify-peer-secret.ts), no un certificado de cliente ni un listener dedicado.
   const verifyPeerSecret = makeVerifyPeerSecret(federatedInstancesRepo, decryptPrivateKey, federationEncryptionKey);
-  app.use("/api/v1/federation/peer", federationPeerRoutes(federationPeerController, verifyPeerSecret));
+  app.use("/api/v1/federation/peer", federationPeerRateLimit, federationPeerRoutes(federationPeerController, verifyPeerSecret));
   // API pública autenticada por API Key en vez de sesión JWT — reutiliza el mismo
   // MonitorController/monitorRoutes, sin duplicar lógica de negocio.
-  app.use("/api/public/v1/monitors", apiKeyAuth, monitorRoutes(monitorController));
+  app.use("/api/public/v1/monitors", publicApiRateLimit, apiKeyAuth, monitorRoutes(monitorController));
   app.use(errorHandler);
 
-  // Tick del cron de informes periódicos (AZ-045): cada 15 minutos evalúa qué definiciones
-  // habilitadas coinciden con su hora/día configurado y las envía. `RunScheduledReportsUseCase`
-  // ya captura errores por definición individualmente; este catch es solo una red de seguridad
-  // ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
-  cron.schedule("*/15 * * * *", () => {
+  // Tick del cron de informes periódicos (AZ-045 / QA-001): cada minuto envía las definiciones
+  // cuyo `nextRunAt` ya venció — así se respeta la hora EXACTA (hh:mm) configurada, en la zona
+  // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
+  // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
+  // seguridad ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
+  cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
     });

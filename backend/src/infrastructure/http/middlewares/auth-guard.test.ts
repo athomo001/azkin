@@ -8,12 +8,14 @@ import { IUserRepository } from "../../../application/ports/repositories/user-re
 import { IUser } from "../../../domain/entities/user";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
 
-function makeTokens(payload: { userId: string; role: string; adminId?: string } | null): ITokenService {
+function makeTokens(
+  payload: { userId: string; role: string; adminId?: string; permissions?: IUser["permissions"]; tokenVersion?: number } | null,
+): ITokenService {
   return {
     sign: () => "fake-jwt",
     verify: () => {
       if (!payload) throw new UnauthorizedError("Token inválido o expirado");
-      return payload;
+      return { tokenVersion: 0, ...payload };
     },
   };
 }
@@ -91,4 +93,38 @@ test("makeAuthGuard rechaza una request sin header Authorization", async () => {
   });
 
   assert.ok(nextError instanceof UnauthorizedError);
+});
+
+test("QA-004: makeAuthGuard rechaza un token emitido antes del último cambio de contraseña", async () => {
+  const guard = makeAuthGuard(
+    makeTokens({ userId: "user-1", role: "admin", tokenVersion: 0 }),
+    makeUsers(makeUser({ tokenVersion: 1 })),
+  );
+  const req = makeReq("Bearer valid-token");
+  let nextError: unknown;
+
+  await guard(req, {} as Response, (err?: unknown) => {
+    nextError = err;
+  });
+
+  assert.ok(nextError instanceof UnauthorizedError);
+});
+
+test("QA-018: makeAuthGuard toma rol y permisos de la BD, no de los claims del token", async () => {
+  // El token dice "all", pero el Admin ya le recortó el acceso al viewer a un solo grupo.
+  const guard = makeAuthGuard(
+    makeTokens({ userId: "viewer-1", role: "viewer", adminId: "admin-1", permissions: [{ type: "all" }] }),
+    makeUsers(makeUser({ id: "viewer-1", role: "viewer", adminId: "admin-1", permissions: [{ type: "group", value: "Netics" }] })),
+  );
+  const req = makeReq("Bearer valid-token");
+  let nextError: unknown = "not-called";
+
+  await guard(req, {} as Response, (err?: unknown) => {
+    nextError = err;
+  });
+
+  assert.equal(nextError, undefined);
+  assert.equal(req.userRole, "viewer");
+  assert.equal(req.adminId, "admin-1");
+  assert.deepEqual(req.permissions, [{ type: "group", value: "Netics" }]);
 });

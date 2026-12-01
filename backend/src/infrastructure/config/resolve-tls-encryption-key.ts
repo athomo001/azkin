@@ -7,6 +7,11 @@ const TLS_ENCRYPTION_KEY_REGEX = /^[0-9a-fA-F]{64}$/;
 // también derive una clave de AZKIN_JWT_SECRET, para que nunca coincidan por accidente.
 const DERIVED_KEY_INFO = "azkin-tls-encryption-key-v1";
 
+export const DERIVED_KEY_WARNING =
+  "[env] ⚠ AZKIN_TLS_ENCRYPTION_KEY está vacía: la clave de cifrado en reposo (secretos de federación) se deriva de AZKIN_JWT_SECRET. " +
+  "Si rotas AZKIN_JWT_SECRET, los secretos de federación guardados dejarán de poder descifrarse (habrá que volver a enrolar las instancias). " +
+  "En producción fija una clave independiente: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"";
+
 export interface ResolvedTlsEncryptionKey {
   value: string | undefined;
   warning: string | null;
@@ -35,7 +40,10 @@ function deriveFromJwtSecret(jwtSecret: string): string {
  * (ni una derivación) esta función nunca estuvo disponible.
  */
 export function resolveTlsEncryptionKey(raw: string | undefined, jwtSecret: string): ResolvedTlsEncryptionKey {
-  if (!raw) return { value: deriveFromJwtSecret(jwtSecret), warning: null };
+  // QA-027: la derivación sigue funcionando sola, pero ahora avisa en el arranque: un único secreto
+  // filtrado compromete a la vez las sesiones y los datos cifrados, y rotar AZKIN_JWT_SECRET (lo
+  // normal tras un incidente) deja ilegibles los secretos de federación ya guardados.
+  if (!raw) return { value: deriveFromJwtSecret(jwtSecret), warning: DERIVED_KEY_WARNING };
 
   if (TLS_ENCRYPTION_KEY_REGEX.test(raw)) {
     return { value: raw, warning: null };

@@ -12,6 +12,21 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
+import { IPasswordHasher } from "../../ports/services/security";
+
+// QA-021: la purga exige la contraseña actual de quien la ejecuta.
+const ACTOR: IUser = {
+  id: "actor-1",
+  email: "actor@azkin.test",
+  passwordHash: "hash-actor",
+  role: "admin",
+  permissions: [],
+  preferences: { themeMode: null },
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+const hasher: IPasswordHasher = { hash: async (p) => p, compare: async (plain) => plain === "correcta" };
+const AUTH = { actorId: "actor-1", currentPassword: "correcta" };
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -52,7 +67,7 @@ function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepo
     create: async () => { throw new Error("not implemented"); },
     findByEmail: async () => null,
     findByIdentifier: async (identifier) => (seedAdmin && (seedAdmin.email === identifier || seedAdmin.username === identifier) ? seedAdmin : null),
-    findById: async () => null,
+    findById: async (id) => (id === ACTOR.id ? ACTOR : null),
     changePassword: async () => true,
     countAdmins: async () => 1,
     findAllAdmins: async () => (seedAdmin ? [seedAdmin] : []),
@@ -149,8 +164,8 @@ test("PurgeInstanceUseCase borra todo (monitores, canales, api keys, auditoría,
   });
   const { monitors, notifications, apiKeys, auditLog, backups, scheduler, unscheduled } = makeDeps({ users });
 
-  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler);
-  const result = await useCase.execute({ firstAdminEmail: "seed@azkin.test" });
+  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler, hasher);
+  const result = await useCase.execute({ firstAdminEmail: "seed@azkin.test", ...AUTH });
 
   assert.equal(result.keptAdminId, "admin-seed");
   assert.equal(purgeExceptCalledWith, "admin-seed");
@@ -173,9 +188,9 @@ test("PurgeInstanceUseCase rechaza la purga si no hay AZKIN_FIRST_ADMIN_EMAIL ni
     return 0;
   };
 
-  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler);
+  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler, hasher);
 
-  await assert.rejects(() => useCase.execute({}), ValidationError);
+  await assert.rejects(() => useCase.execute({ ...AUTH }), ValidationError);
   assert.equal(monitorsDeleted, false);
 });
 
@@ -188,8 +203,52 @@ test("PurgeInstanceUseCase cancela la purga si el admin de AZKIN_FIRST_ADMIN_EMA
     return 0;
   };
 
-  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler);
+  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler, hasher);
 
-  await assert.rejects(() => useCase.execute({ firstAdminEmail: "no-existe@azkin.test" }), NotFoundError);
+  await assert.rejects(() => useCase.execute({ firstAdminEmail: "no-existe@azkin.test", ...AUTH }), NotFoundError);
   assert.equal(monitorsDeleted, false);
+});
+
+test("QA-021: PurgeInstanceUseCase rechaza la purga con una contraseña incorrecta, sin borrar nada", async () => {
+  const users = makeUsersRepo(makeSeedAdmin());
+  const { monitors, notifications, apiKeys, auditLog, backups, scheduler } = makeDeps({ users });
+  let monitorsDeleted = false;
+  monitors.deleteAll = async () => {
+    monitorsDeleted = true;
+    return 0;
+  };
+  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler, hasher);
+
+  await assert.rejects(
+    () => useCase.execute({ firstAdminEmail: "seed@azkin.test", actorId: "actor-1", currentPassword: "otra" }),
+    ValidationError,
+  );
+  assert.equal(monitorsDeleted, false);
+});
+
+test("QA-021: PurgeInstanceUseCase deja un registro INSTANCE_PURGED con actor e IP DESPUÉS de vaciar la auditoría", async () => {
+  const users = makeUsersRepo(makeSeedAdmin());
+  const events: string[] = [];
+  let purgedMetadata: Record<string, unknown> | undefined;
+  const { monitors, notifications, apiKeys, auditLog, backups, scheduler } = makeDeps({
+    users,
+    auditLog: {
+      deleteAll: async () => {
+        events.push("deleteAll");
+        return 5;
+      },
+      record: async (data) => {
+        events.push(data.action);
+        purgedMetadata = data.metadata as Record<string, unknown>;
+        return { id: "audit-x", createdAt: new Date(), ...data };
+      },
+    },
+  });
+  const useCase = new PurgeInstanceUseCase(users, monitors, notifications, apiKeys, auditLog, backups, scheduler, hasher);
+
+  await useCase.execute({ firstAdminEmail: "seed@azkin.test", ...AUTH, ip: "10.0.0.7" });
+
+  assert.deepEqual(events, ["deleteAll", "INSTANCE_PURGED"]);
+  assert.equal(purgedMetadata?.ip, "10.0.0.7");
+  assert.equal(purgedMetadata?.actorIdentifier, "actor@azkin.test");
 });

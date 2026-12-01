@@ -14,12 +14,20 @@ export interface ITokenService {
     adminId?: string,
     permissions?: IUserPermission[],
     expiresInSecondsOverride?: number,
+    /** QA-004: versión de credenciales del usuario (IUser.tokenVersion) al momento de emitir. */
+    tokenVersion?: number,
   ): string;
   /** Si se pasa `expectedType`, rechaza el token cuando su claim `typ` no coincide. */
-  verify(
-    token: string,
-    expectedType?: TokenType,
-  ): { userId: string; role: string; adminId?: string; permissions?: IUserPermission[] };
+  verify(token: string, expectedType?: TokenType): VerifiedToken;
+}
+
+export interface VerifiedToken {
+  userId: string;
+  role: string;
+  adminId?: string;
+  permissions?: IUserPermission[];
+  /** Versión de credenciales con la que se emitió el token (0 si es un token previo a QA-004). */
+  tokenVersion: number;
 }
 
 export interface IPasswordHasher {

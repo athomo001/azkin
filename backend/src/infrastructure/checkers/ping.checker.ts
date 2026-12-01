@@ -2,7 +2,8 @@
 import { promise as pingPromise } from "ping";
 import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
-import { HOST_GATEWAY_HOSTNAME, isPrivateIpv4 } from "./same-host-fallback";
+import { HOST_GATEWAY_HOSTNAME } from "./same-host-fallback";
+import { isHostOrIp } from "../../application/services/target-validation";
 
 export class PingChecker implements ICheckStrategy {
   readonly type = "ping" as const;
@@ -10,6 +11,11 @@ export class PingChecker implements ICheckStrategy {
   constructor(private readonly timeoutSeconds = 10) {}
 
   async check(monitor: IMonitor): Promise<CheckResult> {
+    // QA-029: defensa en profundidad para monitores que no pasaron por el schema de la API (CSV,
+    // import de activos/respaldos): el target va como argumento al binario `ping`.
+    if (!isHostOrIp(monitor.target)) {
+      return { ok: false, ping: null, msg: "target inválido: debe ser un hostname o una IP" };
+    }
     try {
       const res = await pingPromise.probe(monitor.target, { timeout: this.timeoutSeconds });
       if (res.alive) {
@@ -19,8 +25,10 @@ export class PingChecker implements ICheckStrategy {
       }
 
       // Ver same-host-fallback.ts: un servicio en el mismo servidor que Azkin puede no
-      // responder ICMP directamente vía su IP LAN desde dentro del contenedor.
-      if (monitor.sameHostAsAzkin === true || isPrivateIpv4(monitor.target)) {
+      // responder ICMP directamente vía su IP LAN desde dentro del contenedor. Solo con
+      // `sameHostAsAzkin` marcado (QA-016): antes también para cualquier IP privada, y como el
+      // servidor Docker siempre responde, todo equipo caído de la LAN quedaba UP.
+      if (monitor.sameHostAsAzkin === true) {
         const fallback = await pingPromise.probe(HOST_GATEWAY_HOSTNAME, { timeout: 5 });
         if (fallback.alive) {
           const time = typeof fallback.time === "number" ? fallback.time : Number(fallback.time);

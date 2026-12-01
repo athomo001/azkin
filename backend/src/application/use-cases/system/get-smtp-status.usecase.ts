@@ -1,9 +1,12 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+import { isSmtpConfigured } from "../../services/smtp-configured";
+
 export interface SmtpStatusInput {
   host?: string;
   port: number;
   secure: boolean;
   user?: string;
+  password?: string;
 }
 
 export interface SmtpStatusOutput {
@@ -20,7 +23,7 @@ export interface SmtpStatusOutput {
  */
 export class GetSmtpStatusUseCase {
   execute(smtp: SmtpStatusInput): SmtpStatusOutput {
-    const configured = !!(smtp.host && smtp.user);
+    const configured = isSmtpConfigured(smtp); // QA-013: mismo criterio que SmtpMailer
     if (!configured) return { configured: false };
     return { configured: true, host: smtp.host, port: smtp.port, secure: smtp.secure };
   }

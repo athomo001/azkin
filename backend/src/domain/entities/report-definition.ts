@@ -1,5 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-export type ReportFrequency = "daily" | "weekly";
+// "monthly" e "interval" (cada X días) agregados en QA-002.
+export type ReportFrequency = "daily" | "weekly" | "monthly" | "interval";
 export type ReportRecipientMode = "default_alert_email" | "custom_list";
 
 export type ReportScopeType = "all" | "group" | "monitor";
@@ -23,13 +24,20 @@ export interface IReportDefinition {
   enabled: boolean;
   frequency: ReportFrequency;
   scope: IReportScope[];
-  hour: number; // 0-23, hora local del servidor/instancia
+  hour: number; // 0-23, en `timezone` (antes: hora local del proceso — origen del bug de las 5 am)
+  minute: number; // 0-59, en `timezone` — permite fijar la hora exacta (QA-002)
   dayOfWeek?: number; // 0-6 (0 = domingo), solo si frequency === "weekly"
+  dayOfMonth?: number; // 1-31, solo si frequency === "monthly"; meses cortos usan su último día
+  intervalDays?: number; // 1-365, solo si frequency === "interval"
+  startDate?: string; // "YYYY-MM-DD" en `timezone`, ancla de frequency === "interval"
+  timezone: string; // zona IANA (ej. "America/Lima") en la que se interpretan hora/día
   recipientMode: ReportRecipientMode;
   recipientEmails: string[]; // solo aplica si recipientMode === "custom_list"
-  // Evita doble envío si el tick del cron corre más de una vez dentro de la misma ventana
-  // horaria/día (ver RunScheduledReportsUseCase).
+  // Próximo envío programado como instante absoluto (UTC). Se recalcula al crear/editar y tras
+  // cada ejecución; el cron envía solo las definiciones con `nextRunAt <= ahora` (QA-001).
+  nextRunAt: Date | null;
   lastSentAt: Date | null;
+  lastError: string | null; // último error de envío programado, visible en la UI (QA-003)
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;

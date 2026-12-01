@@ -44,3 +44,29 @@ test("RequestPasswordResetUseCase no envía correo ni falla si el email no exist
 
   assert.equal(mailSent, false);
 });
+
+test("QA-003: si el correo de recuperación no sale, queda registrado en la auditoría (sin fallar la request)", async () => {
+  const user = { id: "user-1", email: "admin@azkin.test", role: "admin" };
+  const users = {
+    findByEmail: async () => user,
+    setPasswordResetToken: async () => undefined,
+  } as unknown as IUserRepository;
+  const mailer: IMailer = {
+    send: async (_input, options) => {
+      assert.equal(options?.throwOnFailure, true, "debe pedir que el fallo se propague para poder auditarlo");
+      throw new Error("SMTP no configurado (falta host, usuario o contraseña)");
+    },
+  };
+  const actions: string[] = [];
+  const auditLog = {
+    record: async (data: { action: string }) => {
+      actions.push(data.action);
+      return { id: "audit", createdAt: new Date(), ...data };
+    },
+    listRecent: async () => [],
+  } as unknown as IAuditLogRepository;
+
+  await new RequestPasswordResetUseCase(users, mailer, auditLog).execute({ email: "admin@azkin.test" });
+
+  assert.deepEqual(actions, ["PASSWORD_RESET_EMAIL_FAILED"]);
+});

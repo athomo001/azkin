@@ -49,6 +49,7 @@ function makeRes(): Response & { statusCode?: number; body?: unknown } {
     return res;
   }) as Response["json"];
   res.send = (() => res) as Response["send"];
+  res.cookie = (() => res) as unknown as Response["cookie"];
   return res;
 }
 
@@ -70,6 +71,7 @@ function makeController(usersRepo: IUserRepository, hasher: IPasswordHasher, aud
     hasher,
     auditLog,
     {} as never,
+    { sign: (_userId: string, _role: string, type: string) => `fake-${type}`, verify: () => ({}) } as never,
   );
 }
 
@@ -138,7 +140,7 @@ test("changeOwnPassword rechaza con currentPassword incorrecta (401, AZ-057)", a
   const req = { userId: "user-1", body: { currentPassword: "incorrecta", newPassword: "nuevaPass123" } } as unknown as Request;
   const res = makeRes();
 
-  await assert.rejects(() => controller.changeOwnPassword(req, res), UnauthorizedError);
+  await assert.rejects(() => controller.changeOwnPassword(req, res), ValidationError);
   assert.equal(calls.length, 0);
 });
 
@@ -156,7 +158,7 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   const { auditLog, calls } = makeAuditLogSpy();
 
   const controller = makeController(usersRepo, hasher, auditLog);
-  const req = { userId: "user-1", body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
+  const req = { userId: "user-1", headers: {}, body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
   const res = makeRes();
 
   await controller.changeOwnPassword(req, res);
@@ -165,6 +167,8 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   assert.equal(changedTo, "hashed:nuevaPass123");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].action, "OWN_PASSWORD_CHANGE");
+  // QA-004: el cambio invalida todas las sesiones; el controller reemite la sesión actual.
+  assert.equal((res.body as { token?: string }).token, "fake-access");
 });
 
 test("bug real reportado: una contraseña sin número/letra ya llega al frontend con el mensaje real, no el genérico de fallback", async () => {

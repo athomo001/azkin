@@ -1,5 +1,5 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { Component, signal, inject } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -26,7 +26,12 @@ import { LanguageService } from '../../core/services/language.service';
           </div>
           <p class="text-zinc-400 mb-6 text-sm">{{ lang.t('auth.forgotPassword.subtitle') }}</p>
 
-          @if (!submitted()) {
+          @if (recoveryAvailable() === false) {
+            <!-- QA-003: sin SMTP el correo nunca saldría; se dice claramente en vez de fingir el envío. -->
+            <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300 mb-4" role="status">
+              {{ lang.t('auth.forgotPassword.unavailable') }}
+            </div>
+          } @else if (!submitted()) {
             <form (submit)="onSubmit(); $event.preventDefault()" class="space-y-4">
               <div>
                 <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
@@ -48,8 +53,11 @@ import { LanguageService } from '../../core/services/language.service';
             </a>
           }
 
+          <!-- QA-009: los viewers creados solo con nombre de usuario no tienen correo al que escribir. -->
+          <p class="text-zinc-500 text-xs mt-4">{{ lang.t('auth.forgotPassword.noEmail') }}</p>
+
           <p class="text-zinc-500 text-xs text-center mt-6">
-            @if (!submitted()) {
+            @if (!submitted() && recoveryAvailable() !== false) {
               <a routerLink="/reset-password" class="text-emerald-500 hover:underline">{{ lang.t('auth.forgotPassword.haveToken') }}</a>
               <span class="text-zinc-700 mx-2">·</span>
             }
@@ -67,7 +75,7 @@ import { LanguageService } from '../../core/services/language.service';
     .animate-fade-in { animation: fade-in 0.2s ease-out; }
   `]
 })
-export class ForgotPasswordComponent {
+export class ForgotPasswordComponent implements OnInit {
   private readonly authService = inject(AuthService);
   public readonly lang = inject(LanguageService);
 
@@ -75,6 +83,15 @@ export class ForgotPasswordComponent {
   readonly isLoading = signal(false);
   readonly submitted = signal(false);
   readonly toast = signal<string | null>(null);
+  /** null mientras se consulta; si la consulta falla se asume disponible (no bloquear el flujo). */
+  readonly recoveryAvailable = signal<boolean | null>(null);
+
+  ngOnInit(): void {
+    this.authService.getBootstrapStatus().subscribe({
+      next: (status) => this.recoveryAvailable.set(status.passwordRecoveryAvailable !== false),
+      error: () => this.recoveryAvailable.set(true),
+    });
+  }
 
   onSubmit(): void {
     this.isLoading.set(true);

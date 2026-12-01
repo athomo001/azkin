@@ -8,6 +8,7 @@ function makeReportData(overrides: Partial<IReportData> = {}): IReportData {
   return {
     definitionName: "Informe semanal",
     frequency: "weekly",
+    timezone: "UTC",
     from: new Date("2026-07-01T00:00:00Z"),
     to: new Date("2026-07-08T00:00:00Z"),
     previousFrom: new Date("2026-06-24T00:00:00Z"),

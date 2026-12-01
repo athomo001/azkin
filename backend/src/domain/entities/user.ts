@@ -22,6 +22,12 @@ export interface IUser {
   resetPasswordTokenHash?: string | null; // hash SHA-256 del token de recuperación vigente (nunca el token en claro)
   resetPasswordExpiresAt?: Date | null; // expiración corta del token de recuperación
   isBlocked?: boolean; // Cuenta bloqueada por otro admin; impide login/refresh
+  /**
+   * QA-004: versión de las credenciales. Se incrementa en cada cambio/reseteo de contraseña y viaja
+   * en el JWT (claim `tv`); un token emitido con una versión anterior se rechaza, así cambiar la
+   * contraseña cierra todas las sesiones abiertas (incluidas las TV de larga duración).
+   */
+  tokenVersion?: number;
   preferences: {
     themeMode: string | null; // id del Modo Temático activo (carpeta de assets/huevo/), o null = ninguno
   };

@@ -210,7 +210,7 @@ export class PdfmakeReportRenderer implements IReportPdfRenderer {
       }),
       content: [
         { text: data.definitionName, style: "title" },
-        { text: formatDateRange(data.from, data.to), style: "subtitle" },
+        { text: formatDateRange(data.from, data.to, data.timezone), style: "subtitle" },
         { text: "Resumen ejecutivo", style: "sectionTitle" },
         buildKpiRow(data),
         { text: "Top de indisponibilidad / degradación", style: "sectionTitle" },

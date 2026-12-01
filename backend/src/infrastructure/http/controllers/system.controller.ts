@@ -27,6 +27,7 @@ export class SystemController {
       port: resolved.port ?? 587,
       secure: resolved.secure ?? false,
       user: resolved.user,
+      password: resolved.password,
     });
     res.status(200).json(status);
   };

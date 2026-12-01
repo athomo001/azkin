@@ -305,7 +305,10 @@ interface PurgeResult {
               <div class="flex flex-col sm:flex-row gap-2">
                 <input type="text" [ngModel]="purgeConfirmText()" (ngModelChange)="purgeConfirmText.set($event)" placeholder="Escribe PURGAR para habilitar el botón"
                   class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
-                <button (click)="purgeInstance()" [disabled]="purgeConfirmText() !== 'PURGAR' || isPurging()"
+                <!-- QA-021: reautenticación obligatoria antes de vaciar la instancia. -->
+                <input type="password" autocomplete="current-password" [ngModel]="purgePassword()" (ngModelChange)="purgePassword.set($event)" placeholder="Tu contraseña actual"
+                  class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
+                <button (click)="purgeInstance()" [disabled]="purgeConfirmText() !== 'PURGAR' || !purgePassword() || isPurging()"
                   class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-zinc-800 disabled:text-zinc-600 disabled:cursor-not-allowed text-xs font-bold transition-all shadow-md whitespace-nowrap">
                   {{ isPurging() ? 'Purgando...' : 'Purgar instancia' }}
                 </button>
@@ -343,6 +346,7 @@ export class BackupsPanelComponent {
 
   readonly purgePreview = signal<PurgePreview | null>(null);
   readonly purgeConfirmText = signal('');
+  readonly purgePassword = signal('');
   readonly isPurging = signal(false);
 
   constructor() {
@@ -572,10 +576,10 @@ export class BackupsPanelComponent {
   }
 
   purgeInstance(): void {
-    if (this.purgeConfirmText() !== 'PURGAR' || this.isPurging()) return;
+    if (this.purgeConfirmText() !== 'PURGAR' || !this.purgePassword() || this.isPurging()) return;
 
     this.isPurging.set(true);
-    this.http.post<PurgeResult>('/api/v1/backup/purge', {}).subscribe({
+    this.http.post<PurgeResult>('/api/v1/backup/purge', { currentPassword: this.purgePassword() }).subscribe({
       next: (res) => {
         this.toast.show(
           `Instancia purgada. Se conservó: ${res.keptAdminIdentifier}. Monitores: ${res.deletedMonitors}, canales: ${res.deletedNotifications}, cuentas: ${res.deletedAdmins + res.deletedViewers} eliminadas.`
@@ -587,6 +591,7 @@ export class BackupsPanelComponent {
       },
       error: (err) => {
         this.isPurging.set(false);
+        this.purgePassword.set('');
         this.toast.show(extractApiErrorMessage(err, 'Error al purgar la instancia.'));
       }
     });

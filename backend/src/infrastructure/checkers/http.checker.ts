@@ -228,6 +228,67 @@ async function getCachedDomainExpiry(hostname: string): Promise<DomainExpiryInfo
 }
 
 /**
+ * Agent compartido para monitores con `ignoreTls` (QA-031). Un solo pool para todo el proceso:
+ * reutiliza conexiones keep-alive y limita las simultáneas por origen, para no saturar equipos
+ * con pocas conexiones HTTPS disponibles (BMCs, paneles de hipervisores).
+ */
+const INSECURE_TLS_AGENT = new Agent({
+  connect: { rejectUnauthorized: false },
+  keepAliveTimeout: 4_000,
+  connections: 2,
+});
+
+/** Libera el body de una respuesta que no se va a leer (QA-031). Nunca lanza. */
+export async function discardResponseBody(res: { body: ReadableStream<Uint8Array> | null }): Promise<void> {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // El stream ya estaba cerrado o con error: no hay nada más que liberar.
+  }
+}
+
+/** Metadata best-effort de certificado SSL y dominio, cacheada 24 h por host (ver withDailyCache). */
+async function collectHttpMetadata(
+  target: string,
+): Promise<Pick<CheckResult, "certExpiry" | "certExpiryAt" | "domainExpiry">> {
+  let certExpiry: number | null = null;
+  let certExpiryAt: Date | null = null;
+  let domainExpiry: number | null = null;
+
+  let targetUrl: URL;
+  try {
+    targetUrl = new URL(target);
+  } catch {
+    return { certExpiry, certExpiryAt, domainExpiry };
+  }
+
+  try {
+    if (targetUrl.protocol === "https:") {
+      const sslInfo = await withDailyCache(
+        sslExpiryCache,
+        `${targetUrl.hostname}:${targetUrl.port || "443"}`,
+        () => getSslExpiryInfo(targetUrl.hostname, targetUrl.port ? Number(targetUrl.port) : 443),
+      );
+      certExpiry = sslInfo.days;
+      certExpiryAt = sslInfo.expiresAt;
+    }
+  } catch {
+    // Metadata SSL es best-effort; no debe romper el check principal.
+  }
+
+  try {
+    if (shouldLookupDomainExpiry(targetUrl.hostname)) {
+      const domainInfo = await getCachedDomainExpiry(targetUrl.hostname);
+      domainExpiry = domainInfo.days;
+    }
+  } catch {
+    // Metadata WHOIS/RDAP es best-effort; no debe romper el check principal.
+  }
+
+  return { certExpiry, certExpiryAt, domainExpiry };
+}
+
+/**
  * Estrategia de chequeo para peticiones HTTP/HTTPS (HttpChecker).
  * Soporta headers dinámicos, evasión de WAF de Cloudflare, bypass de certificados SSL (ignoreTls),
  * búsqueda de palabras clave de integridad en el HTML de respuesta y cálculo de expiración de certificados y dominios.
@@ -238,10 +299,6 @@ export class HttpChecker implements ICheckStrategy {
   constructor(private readonly timeoutMs = 15_000) {} // Timeout máximo de 15 segundos según spec
 
   async check(monitor: IMonitor): Promise<CheckResult> {
-    const start = performance.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
     const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     const headers: Record<string, string> = {
       "User-Agent": monitor.userAgent || defaultUserAgent,
@@ -252,50 +309,39 @@ export class HttpChecker implements ICheckStrategy {
       ...monitor.headers,
     };
 
-    const dispatcher = monitor.ignoreTls
-      ? new Agent({ connect: { rejectUnauthorized: false } })
-      : undefined;
+    // QA-031: un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
+    // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
+    const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : undefined;
 
-    // WHOIS/RDAP y expiración SSL no cambian cada 30s; se cachean 24h por host/dominio.
-    let certExpiry: number | null = null;
-    let certExpiryAt: Date | null = null;
-    let domainExpiry: number | null = null;
-
-    let targetUrl: URL | null = null;
+    // QA-033: el timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
+    // del sondeo SSL/RDAP (hasta 4 s + 8 s en cada miss de caché), lo que inflaba el `ping`
+    // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
+    const start = performance.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let result: CheckResult;
     try {
-      targetUrl = new URL(monitor.target);
-    } catch {
-      targetUrl = null;
+      result = await this.request(monitor, headers, dispatcher, controller.signal, start);
+    } finally {
+      clearTimeout(timer);
     }
 
-    if (targetUrl) {
-      try {
-        if (targetUrl.protocol === "https:") {
-          const sslInfo = await withDailyCache(
-            sslExpiryCache,
-            `${targetUrl.hostname}:${targetUrl.port || "443"}`,
-            () => getSslExpiryInfo(targetUrl!.hostname, targetUrl!.port ? Number(targetUrl!.port) : 443),
-          );
-          certExpiry = sslInfo.days;
-          certExpiryAt = sslInfo.expiresAt;
-        }
-      } catch {
-        // Metadata SSL es best-effort; no debe romper el check principal.
-      }
+    // Metadata SSL/WHOIS DESPUÉS de la petición (no en paralelo ni antes): así nunca se abre una
+    // segunda conexión contra el equipo mientras se lo está chequeando (QA-031/033).
+    const metadata = await collectHttpMetadata(monitor.target);
+    return { ...result, ...metadata };
+  }
 
-      try {
-        if (shouldLookupDomainExpiry(targetUrl.hostname)) {
-          const domainInfo = await getCachedDomainExpiry(targetUrl.hostname);
-          domainExpiry = domainInfo.days;
-        }
-      } catch {
-        // Metadata WHOIS/RDAP es best-effort; no debe romper el check principal.
-      }
-    }
-
+  private async request(
+    monitor: IMonitor,
+    headers: Record<string, string>,
+    dispatcher: Agent | undefined,
+    signal: AbortSignal,
+    start: number,
+  ): Promise<CheckResult> {
     try {
       const res = await undiciFetch(monitor.target, {
-        signal: controller.signal,
+        signal,
         redirect: "follow",
         headers,
         dispatcher,
@@ -323,7 +369,8 @@ export class HttpChecker implements ICheckStrategy {
       }
 
       if (!ok) {
-        return { ok: false, ping, msg, certExpiry, certExpiryAt, domainExpiry };
+        await discardResponseBody(res);
+        return { ok: false, ping, msg };
       }
 
       if (monitor.keyword) {
@@ -331,25 +378,28 @@ export class HttpChecker implements ICheckStrategy {
         const contains = bodyText.includes(monitor.keyword);
 
         if (monitor.keywordMethod === "absence" && contains) {
-          return { ok: false, ping, msg: `Keyword found: "${monitor.keyword}"`, certExpiry, certExpiryAt, domainExpiry };
+          return { ok: false, ping, msg: `Keyword found: "${monitor.keyword}"` };
         }
         if ((!monitor.keywordMethod || monitor.keywordMethod === "presence") && !contains) {
-          return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"`, certExpiry, certExpiryAt, domainExpiry };
+          return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"` };
         }
+      } else {
+        // QA-031: sin keyword el body no se necesita, pero hay que liberarlo: un body sin
+        // consumir retiene la conexión hasta el GC, y en equipos con pocas conexiones HTTPS
+        // simultáneas (iLO/XCC/iDRAC, Proxmox) eso termina en timeouts/ECONNRESET intermitentes.
+        await discardResponseBody(res);
       }
 
-      return { ok: true, ping, msg, certExpiry, certExpiryAt, domainExpiry };
+      return { ok: true, ping, msg };
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
-        return { ok: false, ping: null, msg: "timeout", certExpiry, certExpiryAt, domainExpiry };
+        return { ok: false, ping: null, msg: "timeout" };
       }
 
       const fallback = await this.tryHostGatewayFallback(monitor, error, headers, dispatcher, start);
-      if (fallback) return { ...fallback, certExpiry, certExpiryAt, domainExpiry };
+      if (fallback) return fallback;
 
-      return { ok: false, ping: null, msg: extractFetchErrorMessage(error), certExpiry, certExpiryAt, domainExpiry };
-    } finally {
-      clearTimeout(timer);
+      return { ok: false, ping: null, msg: extractFetchErrorMessage(error) };
     }
   }
 
@@ -391,6 +441,7 @@ export class HttpChecker implements ICheckStrategy {
         headers,
         dispatcher,
       });
+      await discardResponseBody(res);
       if (res.status >= 400) return null;
       const ping = Math.round(performance.now() - start);
       const msg = `${res.status} ${res.statusText}`.trim() +

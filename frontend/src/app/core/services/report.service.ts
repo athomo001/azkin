@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 
 export type ReportScopeType = 'all' | 'group' | 'monitor';
-export type ReportFrequency = 'daily' | 'weekly';
+export type ReportFrequency = 'daily' | 'weekly' | 'monthly' | 'interval';
 export type ReportRecipientMode = 'default_alert_email' | 'custom_list';
 
 export interface IReportScope {
@@ -19,10 +19,17 @@ export interface IReportDefinition {
   frequency: ReportFrequency;
   scope: IReportScope[];
   hour: number;
+  minute: number;
   dayOfWeek: number | null;
+  dayOfMonth: number | null;
+  intervalDays: number | null;
+  startDate: string | null;
+  timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
+  nextRunAt: string | null;
   lastSentAt: string | null;
+  lastError: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,7 +40,12 @@ export interface ICreateReportDefinition {
   frequency: ReportFrequency;
   scope: IReportScope[];
   hour: number;
+  minute: number;
   dayOfWeek?: number;
+  dayOfMonth?: number;
+  intervalDays?: number;
+  startDate?: string;
+  timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
 }
@@ -44,7 +56,12 @@ export interface IUpdateReportDefinition {
   frequency?: ReportFrequency;
   scope?: IReportScope[];
   hour?: number;
+  minute?: number;
   dayOfWeek?: number;
+  dayOfMonth?: number;
+  intervalDays?: number;
+  startDate?: string;
+  timezone?: string;
   recipientMode?: ReportRecipientMode;
   recipientEmails?: string[];
 }

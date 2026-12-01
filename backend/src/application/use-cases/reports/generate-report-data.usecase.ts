@@ -4,9 +4,7 @@ import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-reposit
 import { resolveReportScopeMonitors } from "../../services/report-scope-resolver";
 import { IReportScope, ReportFrequency } from "../../../domain/entities/report-definition";
 import { IReportData, ReportMonitorRow } from "../../dto/report-data.dto";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const WEEK_MS = 7 * DAY_MS;
+import { computeReportPeriodStart } from "../../services/report-schedule";
 
 // Margen de seguridad sobre el intervalo configurado de los monitores del reporte para decidir
 // cuándo un hueco entre heartbeats es "el motor de monitoreo estuvo detenido" en vez de un
@@ -19,6 +17,10 @@ const MIN_MAX_INTERVAL_SECONDS = 30 * 60;
 export interface GenerateReportDataInput {
   definitionName: string;
   frequency: ReportFrequency;
+  /** Solo para frequency === "interval": largo del periodo en días. */
+  intervalDays?: number;
+  /** Zona IANA en que se muestran las fechas del informe (PDF/correo). Por defecto UTC. */
+  timezone?: string;
   scope: IReportScope[];
   /** Fin exclusivo del periodo (normalmente "ahora" para descarga bajo demanda o envío). */
   to: Date;
@@ -43,9 +45,9 @@ export class GenerateReportDataUseCase {
   ) {}
 
   async execute(input: GenerateReportDataInput): Promise<IReportData> {
-    const periodMs = input.frequency === "daily" ? DAY_MS : WEEK_MS;
     const to = input.to;
-    const from = new Date(to.getTime() - periodMs);
+    const from = computeReportPeriodStart({ frequency: input.frequency, intervalDays: input.intervalDays }, to);
+    const periodMs = to.getTime() - from.getTime();
     const previousTo = from;
     const previousFrom = new Date(from.getTime() - periodMs);
 
@@ -107,6 +109,7 @@ export class GenerateReportDataUseCase {
     return {
       definitionName: input.definitionName,
       frequency: input.frequency,
+      timezone: input.timezone ?? "UTC",
       from,
       to,
       previousFrom,

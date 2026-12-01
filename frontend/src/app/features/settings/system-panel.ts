@@ -114,7 +114,7 @@ interface MonitoringEngineSettings {
           } @else {
             <div class="bg-zinc-950/60 border border-rose-900/40 rounded-lg p-3 text-[11px]">
               <p class="text-rose-400 font-semibold">No configurado</p>
-              <p class="text-zinc-500 mt-0.5">La recuperación de contraseña no podrá enviar correos hasta configurar AZKIN_SMTP_* en el servidor.</p>
+              <p class="text-zinc-500 mt-0.5">Sin SMTP (host, usuario <strong>y contraseña</strong>), la recuperación de contraseña y los informes programados no envían correos. Configura AZKIN_SMTP_* en el servidor o reutiliza un canal de email.</p>
             </div>
           }
 

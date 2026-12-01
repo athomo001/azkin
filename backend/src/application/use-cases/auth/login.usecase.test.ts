@@ -136,3 +136,20 @@ test("LoginUseCase registra LOGIN_BLOCKED cuando la cuenta está bloqueada", asy
   assert.equal(calls[0].action, "LOGIN_BLOCKED");
   assert.equal(calls[0].actorId, viewer.id);
 });
+
+test("QA-028: con un identificador inexistente igual se ejecuta un compare de bcrypt (tiempo de respuesta parejo)", async () => {
+  let compares = 0;
+  const hasher: IPasswordHasher = {
+    hash: async (plain: string) => `hashed:${plain}`,
+    compare: async () => {
+      compares++;
+      return false;
+    },
+  };
+  const { auditLog } = makeAuditLogSpy();
+  const { tokens } = makeTokens();
+  const useCase = new LoginUseCase(makeUsers(null), hasher, tokens, auditLog);
+
+  await assert.rejects(() => useCase.execute({ identifier: "nadie@azkin.test", password: "x" }));
+  assert.equal(compares, 1);
+});

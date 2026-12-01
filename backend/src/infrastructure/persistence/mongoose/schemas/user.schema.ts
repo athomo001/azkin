@@ -15,6 +15,7 @@ export interface UserDoc {
   resetPasswordTokenHash?: string | null;
   resetPasswordExpiresAt?: Date | null;
   isBlocked: boolean;
+  tokenVersion: number;
   preferences: {
     // Campo legado (pre Modos Temáticos, spec/07-modos-tematicos.md) — se mantiene declarado en
     // el schema SOLO para que documentos viejos con este campo sigan siendo legibles al hacer
@@ -53,6 +54,8 @@ const userSchema = new Schema<UserDoc>(
     resetPasswordTokenHash: { type: String, default: null, select: false, index: true },
     resetPasswordExpiresAt: { type: Date, default: null },
     isBlocked: { type: Boolean, default: false },
+    // QA-004: ver IUser.tokenVersion. Documentos viejos sin el campo se leen como 0.
+    tokenVersion: { type: Number, default: 0 },
     preferences: {
       // Sin `default`: solo debe existir en documentos viejos ya persistidos con este campo (ver
       // comentario en la interfaz `UserDoc` arriba) — nunca lo escribe código nuevo.
