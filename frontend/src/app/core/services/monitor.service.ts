@@ -70,7 +70,8 @@ export interface MonitorEvent {
   monitorName: string;
   target: string;
   timestamp: string;
-  status: 'UP' | 'DOWN' | 'MAINTENANCE' | 'DEGRADED';
+  /** PENDING = fallo en período de reintento, aún no es una caída confirmada (QA-037). */
+  status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
   ping: number | null;
   msg: string | null;
 }
