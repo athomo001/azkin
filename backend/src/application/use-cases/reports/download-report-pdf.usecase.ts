@@ -28,6 +28,8 @@ export class DownloadReportPdfUseCase {
     const data = await this.generateReportData.execute({
       definitionName: definition.name,
       frequency: definition.frequency,
+      intervalDays: definition.intervalDays,
+      timezone: definition.timezone,
       scope: definition.scope,
       to: new Date(),
     });

@@ -267,7 +267,7 @@ export function buildContainer(env: Env): AppContainer {
   const appSmtpSettingsRepo = new MongooseAppSmtpSettingsRepository();
   const maintenanceRepo = new MongooseMaintenanceRepository();
   const monitoringEngineSettingsRepo = new MongooseMonitoringEngineSettingsRepository();
-  const reportDefinitionsRepo = new MongooseReportDefinitionRepository();
+  const reportDefinitionsRepo = new MongooseReportDefinitionRepository(env.reportsDefaultTimeZone);
   const federatedInstancesRepo = new MongooseFederatedInstanceRepository();
   const federationTokensRepo = new MongooseFederationEnrollmentTokenRepository();
   const federatedMonitorLinksRepo = new MongooseFederatedMonitorLinkRepository();
@@ -643,6 +643,7 @@ export function buildContainer(env: Env): AppContainer {
     deleteReportDefinition,
     sendTestReport,
     downloadReportPdf,
+    env.reportsDefaultTimeZone,
   );
   const getMetrics = new GetMetricsUseCase(monitors, heartbeats);
   const metricsController = new MetricsController(getMetrics);
@@ -685,11 +686,12 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/public/v1/monitors", apiKeyAuth, monitorRoutes(monitorController));
   app.use(errorHandler);
 
-  // Tick del cron de informes periódicos (AZ-045): cada 15 minutos evalúa qué definiciones
-  // habilitadas coinciden con su hora/día configurado y las envía. `RunScheduledReportsUseCase`
-  // ya captura errores por definición individualmente; este catch es solo una red de seguridad
-  // ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
-  cron.schedule("*/15 * * * *", () => {
+  // Tick del cron de informes periódicos (AZ-045 / QA-001): cada minuto envía las definiciones
+  // cuyo `nextRunAt` ya venció — así se respeta la hora EXACTA (hh:mm) configurada, en la zona
+  // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
+  // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
+  // seguridad ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
+  cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
     });

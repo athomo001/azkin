@@ -41,7 +41,7 @@ function buildSummaryText(data: IReportData): string {
   const { uptimeRatio, totalIncidents, totalDowntimeSeconds } = data.kpis;
   return [
     `Informe: ${data.definitionName}`,
-    `Periodo: ${formatDateRange(data.from, data.to)}`,
+    `Periodo: ${formatDateRange(data.from, data.to, data.timezone)}`,
     ``,
     `Uptime del periodo: ${formatUptimePercent(uptimeRatio.current)} (${formatSignedPercentPoints(uptimeRatio.delta)} vs. periodo anterior)`,
     `Incidentes totales: ${totalIncidents.current} (${formatSignedInteger(totalIncidents.delta)} vs. periodo anterior)`,
@@ -66,7 +66,7 @@ export function buildSummaryHtml(data: IReportData): string {
   return `
     <div style="font-family: Arial, sans-serif; color: #111827;">
       <h2 style="margin-bottom: 4px;">${escapeHtml(data.definitionName)}</h2>
-      <p style="color:#6b7280; margin-top: 0;">${formatDateRange(data.from, data.to)}</p>
+      <p style="color:#6b7280; margin-top: 0;">${formatDateRange(data.from, data.to, data.timezone)}</p>
       <table cellpadding="6" style="border-collapse: collapse; margin: 12px 0;">
         <tr>
           <td><b>Uptime</b><br>${formatUptimePercent(uptimeRatio.current)}<br><small>${formatSignedPercentPoints(uptimeRatio.delta)}</small></td>
@@ -109,6 +109,8 @@ export class SendReportEmailUseCase {
     const data = await this.generateReportData.execute({
       definitionName: definition.name,
       frequency: definition.frequency,
+      intervalDays: definition.intervalDays,
+      timezone: definition.timezone,
       scope: definition.scope,
       to: now,
     });
@@ -130,7 +132,7 @@ export class SendReportEmailUseCase {
     await this.mailer.send(
       {
         to: recipients.join(", "),
-        subject: `${subjectPrefix}${definition.name} — ${formatDateRange(data.from, data.to)}`,
+        subject: `${subjectPrefix}${definition.name} — ${formatDateRange(data.from, data.to, data.timezone)}`,
         text: buildSummaryText(data),
         html: buildSummaryHtml(data),
         attachments: [{ filename: `${slugify(definition.name)}.pdf`, content: pdfBuffer, contentType: "application/pdf" }],

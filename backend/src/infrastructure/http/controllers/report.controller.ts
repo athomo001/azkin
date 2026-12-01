@@ -16,6 +16,8 @@ export class ReportController {
     private readonly deleteUseCase: DeleteReportDefinitionUseCase,
     private readonly sendTestUseCase: SendTestReportUseCase,
     private readonly downloadPdfUseCase: DownloadReportPdfUseCase,
+    /** Zona usada cuando un cliente de la API no envía `timezone` (AZKIN_TIMEZONE). */
+    private readonly defaultTimeZone: string = "UTC",
   ) {}
 
   list = async (_req: Request, res: Response): Promise<void> => {
@@ -32,7 +34,12 @@ export class ReportController {
       frequency: req.body.frequency,
       scope: req.body.scope,
       hour: req.body.hour,
+      minute: req.body.minute ?? 0,
       dayOfWeek: req.body.dayOfWeek,
+      dayOfMonth: req.body.dayOfMonth,
+      intervalDays: req.body.intervalDays,
+      startDate: req.body.startDate,
+      timezone: req.body.timezone ?? this.defaultTimeZone,
       recipientMode: req.body.recipientMode,
       recipientEmails: req.body.recipientEmails,
     });
@@ -47,7 +54,12 @@ export class ReportController {
       frequency: req.body.frequency,
       scope: req.body.scope,
       hour: req.body.hour,
+      minute: req.body.minute,
       dayOfWeek: req.body.dayOfWeek,
+      dayOfMonth: req.body.dayOfMonth,
+      intervalDays: req.body.intervalDays,
+      startDate: req.body.startDate,
+      timezone: req.body.timezone,
       recipientMode: req.body.recipientMode,
       recipientEmails: req.body.recipientEmails,
     });

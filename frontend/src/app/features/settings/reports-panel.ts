@@ -19,11 +19,45 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 const DAY_LABELS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const FREQUENCY_LABELS: Record<ReportFrequency, string> = {
+  daily: 'Diario',
+  weekly: 'Semanal',
+  monthly: 'Mensual',
+  interval: 'Cada X días',
+};
+
+function resolveBrowserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function listTimezones(browserTz: string): string[] {
+  let zones: string[] = [];
+  try {
+    zones = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+  } catch {
+    zones = [];
+  }
+  return [...new Set([browserTz, 'UTC', ...zones])];
+}
+
+function todayIn(timeZone: string): string {
+  // en-CA formatea como YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+function pad2(n: number): string {
+  return n.toString().padStart(2, '0');
+}
 
 /**
  * Pestaña "Informes": crea/edita definiciones de informes periódicos de disponibilidad (AZ-045),
  * con alcance granular (mismo selector que Mantenimiento/permisos de Viewer), frecuencia
- * diaria/semanal y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
+ * diaria/semanal/mensual/cada X días a una hora exacta en una zona horaria (QA-001/002), y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
  * Admin — sin punto de entrada fuera de `/settings`.
  */
 @Component({
@@ -54,40 +88,75 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
             <div class="space-y-2">
               <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Frecuencia</span>
-              <div class="flex gap-2">
-                <label class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors"
-                  [class.border-orange-500]="form.frequency === 'daily'" [class.border-zinc-850]="form.frequency !== 'daily'">
-                  <input type="radio" name="frequency" value="daily" [(ngModel)]="form.frequency" class="text-orange-500 focus:ring-0">
-                  <span class="text-[11px] font-semibold" [class.text-orange-400]="form.frequency === 'daily'" [class.text-zinc-300]="form.frequency !== 'daily'">Diario</span>
-                </label>
-                <label class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors"
-                  [class.border-orange-500]="form.frequency === 'weekly'" [class.border-zinc-850]="form.frequency !== 'weekly'">
-                  <input type="radio" name="frequency" value="weekly" [(ngModel)]="form.frequency" class="text-orange-500 focus:ring-0">
-                  <span class="text-[11px] font-semibold" [class.text-orange-400]="form.frequency === 'weekly'" [class.text-zinc-300]="form.frequency !== 'weekly'">Semanal</span>
-                </label>
+              <div class="grid grid-cols-2 gap-2">
+                @for (f of frequencyOptions; track f.value) {
+                  <label class="flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors"
+                    [class.border-orange-500]="form.frequency === f.value" [class.border-zinc-850]="form.frequency !== f.value">
+                    <input type="radio" name="frequency" [value]="f.value" [(ngModel)]="form.frequency" class="text-orange-500 focus:ring-0">
+                    <span class="text-[11px] font-semibold" [class.text-orange-400]="form.frequency === f.value" [class.text-zinc-300]="form.frequency !== f.value">{{ f.label }}</span>
+                  </label>
+                }
               </div>
-              <div class="grid gap-2 pt-1" [class.grid-cols-2]="form.frequency === 'weekly'" [class.grid-cols-1]="form.frequency !== 'weekly'">
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
                 @if (form.frequency === 'weekly') {
                   <div>
                     <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Día</label>
                     <select [(ngModel)]="form.dayOfWeek"
                       class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
                       @for (day of dayOptions; track day.value) {
-                        <option [value]="day.value">{{ day.label }}</option>
+                        <option [ngValue]="day.value">{{ day.label }}</option>
                       }
                     </select>
                   </div>
                 }
-                <div>
-                  <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Hora</label>
-                  <select [(ngModel)]="form.hour"
+                @if (form.frequency === 'monthly') {
+                  <div>
+                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Día del mes</label>
+                    <select [(ngModel)]="form.dayOfMonth"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                      @for (d of dayOfMonthOptions; track d) {
+                        <option [ngValue]="d">{{ d }}</option>
+                      }
+                    </select>
+                  </div>
+                }
+                @if (form.frequency === 'interval') {
+                  <div>
+                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Cada (días)</label>
+                    <input type="number" min="1" max="365" [(ngModel)]="form.intervalDays"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                  </div>
+                }
+                <div [class.col-span-2]="form.frequency === 'daily'">
+                  <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Hora exacta</label>
+                  <input type="time" [(ngModel)]="form.time" required
+                    class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]">
+                </div>
+                @if (form.frequency === 'interval') {
+                  <div class="col-span-2">
+                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Primer envío (fecha de inicio)</label>
+                    <input type="date" [(ngModel)]="form.startDate"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]">
+                  </div>
+                }
+                <div class="col-span-2">
+                  <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Zona horaria</label>
+                  <select [(ngModel)]="form.timezone"
                     class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
-                    @for (h of hourOptions; track h) {
-                      <option [value]="h">{{ h.toString().padStart(2, '0') }}:00</option>
+                    @for (tz of timezoneOptions; track tz) {
+                      <option [value]="tz">{{ tz }}{{ tz === browserTimezone ? ' (tu navegador)' : '' }}</option>
                     }
                   </select>
                 </div>
               </div>
+              @if (form.frequency === 'monthly' && form.dayOfMonth > 28) {
+                <p class="text-[10px] text-zinc-500">En los meses que no tienen el día {{ form.dayOfMonth }}, se envía el último día del mes.</p>
+              }
+              @if (form.timezone !== browserTimezone) {
+                <p class="text-[10px] text-amber-400">La zona elegida ({{ form.timezone }}) no es la de tu navegador ({{ browserTimezone }}): el correo llegará a esa hora en {{ form.timezone }}.</p>
+              }
+              <p class="text-[10px] text-zinc-500">{{ schedulePreview() }}</p>
             </div>
 
             <!-- Alcance granular (mismo patrón que Mantenimiento/permisos de Viewer) -->
@@ -205,6 +274,12 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
                   </span>
                 </div>
                 <p class="text-[10px] text-zinc-500">{{ formatSchedule(d) }}</p>
+                @if (d.enabled && d.nextRunAt) {
+                  <p class="text-[10px] text-sky-400">Próximo envío: {{ formatInZone(d.nextRunAt, d.timezone) }}</p>
+                }
+                @if (d.lastError) {
+                  <p class="text-[10px] text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded px-2 py-1" [title]="d.lastError">Último envío falló: {{ d.lastError }}</p>
+                }
                 <div class="flex flex-wrap gap-1">
                   @for (s of d.scope; track $index) {
                     <span class="text-[9px] bg-zinc-950 border border-zinc-900 text-zinc-400 px-1.5 py-0.5 rounded font-mono font-medium">
@@ -214,7 +289,7 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
                 </div>
                 <p class="text-[10px] text-zinc-500 truncate" [title]="recipientSummary(d)">{{ recipientSummary(d) }}</p>
                 @if (d.lastSentAt) {
-                  <p class="text-[9px] text-zinc-600">Último envío: {{ d.lastSentAt | date: 'short' }}</p>
+                  <p class="text-[9px] text-zinc-600">Último envío: {{ formatInZone(d.lastSentAt, d.timezone) }}</p>
                 }
                 <div class="flex items-center justify-end gap-3 border-t border-zinc-900 pt-3 text-[10px] font-bold flex-wrap">
                   <button (click)="onEdit(d)" class="text-zinc-400 hover:text-zinc-200 transition-colors">Editar</button>
@@ -245,7 +320,10 @@ export class ReportsPanelComponent {
   private readonly confirm = inject(ConfirmService);
 
   readonly dayOptions = DAY_LABELS.map((label, value) => ({ value, label }));
-  readonly hourOptions = Array.from({ length: 24 }, (_, i) => i);
+  readonly dayOfMonthOptions = Array.from({ length: 31 }, (_, i) => i + 1);
+  readonly frequencyOptions = (Object.keys(FREQUENCY_LABELS) as ReportFrequency[]).map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
+  readonly browserTimezone = resolveBrowserTimezone();
+  readonly timezoneOptions = listTimezones(this.browserTimezone);
 
   readonly isEditing = signal(false);
   readonly saving = signal(false);
@@ -270,8 +348,12 @@ export class ReportsPanelComponent {
       name: '',
       enabled: true,
       frequency: 'daily' as ReportFrequency,
-      hour: 8,
+      time: '08:00',
       dayOfWeek: 1,
+      dayOfMonth: 1,
+      intervalDays: 3,
+      startDate: todayIn(this.browserTimezone),
+      timezone: this.browserTimezone,
       scope: [] as IReportScope[],
       recipientMode: 'default_alert_email' as ReportRecipientMode,
       recipientEmailsText: '',
@@ -311,10 +393,48 @@ export class ReportsPanelComponent {
     return this.monitorService.monitors().find((m) => m.id === id)?.name ?? id;
   }
 
-  formatSchedule(d: IReportDefinition): string {
-    const time = `${d.hour.toString().padStart(2, '0')}:00`;
-    if (d.frequency === 'daily') return `Diario a las ${time}`;
-    return `Semanal, ${DAY_LABELS[d.dayOfWeek ?? 0]} a las ${time}`;
+  formatSchedule(d: Pick<IReportDefinition, 'frequency' | 'hour' | 'minute' | 'dayOfWeek' | 'dayOfMonth' | 'intervalDays' | 'startDate' | 'timezone'>): string {
+    const time = `${pad2(d.hour)}:${pad2(d.minute ?? 0)}`;
+    const zone = ` (${d.timezone})`;
+    switch (d.frequency) {
+      case 'daily':
+        return `Diario a las ${time}${zone}`;
+      case 'weekly':
+        return `Semanal, ${DAY_LABELS[d.dayOfWeek ?? 0]} a las ${time}${zone}`;
+      case 'monthly':
+        return `Mensual, día ${d.dayOfMonth ?? 1} a las ${time}${zone}`;
+      case 'interval':
+        return `Cada ${d.intervalDays ?? 1} día(s) a las ${time}, desde ${d.startDate ?? 'hoy'}${zone}`;
+    }
+  }
+
+  /** Vista previa en lenguaje natural de la programación del formulario. */
+  schedulePreview(): string {
+    const match = TIME_RE.exec(this.form.time);
+    if (!match) return 'Indica una hora válida (HH:MM).';
+    return this.formatSchedule({
+      frequency: this.form.frequency,
+      hour: Number(match[1]),
+      minute: Number(match[2]),
+      dayOfWeek: this.form.dayOfWeek,
+      dayOfMonth: this.form.dayOfMonth,
+      intervalDays: this.form.intervalDays,
+      startDate: this.form.startDate,
+      timezone: this.form.timezone,
+    });
+  }
+
+  /** Fecha/hora en la zona del informe (no en la del navegador), para que coincida con lo configurado. */
+  formatInZone(iso: string, timeZone: string): string {
+    try {
+      return new Intl.DateTimeFormat('es', {
+        timeZone,
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(iso)) + ` (${timeZone})`;
+    } catch {
+      return new Date(iso).toLocaleString();
+    }
   }
 
   recipientSummary(d: IReportDefinition): string {
@@ -339,8 +459,12 @@ export class ReportsPanelComponent {
       name: definition.name,
       enabled: definition.enabled,
       frequency: definition.frequency,
-      hour: definition.hour,
+      time: `${pad2(definition.hour)}:${pad2(definition.minute ?? 0)}`,
       dayOfWeek: definition.dayOfWeek ?? 1,
+      dayOfMonth: definition.dayOfMonth ?? 1,
+      intervalDays: definition.intervalDays ?? 3,
+      startDate: definition.startDate ?? todayIn(definition.timezone || this.browserTimezone),
+      timezone: definition.timezone || this.browserTimezone,
       scope: [...definition.scope],
       recipientMode: definition.recipientMode,
       recipientEmailsText: definition.recipientEmails.join(', '),
@@ -355,6 +479,21 @@ export class ReportsPanelComponent {
     }
     if (this.form.scope.length === 0) {
       this.toast.show('Debes seleccionar al menos un alcance (todo, grupo o monitor).');
+      return null;
+    }
+
+    const timeMatch = TIME_RE.exec(this.form.time);
+    if (!timeMatch) {
+      this.toast.show('Indica una hora válida (HH:MM).');
+      return null;
+    }
+    const intervalDays = Number(this.form.intervalDays);
+    if (this.form.frequency === 'interval' && (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365)) {
+      this.toast.show('"Cada X días" debe ser un número entero entre 1 y 365.');
+      return null;
+    }
+    if (this.form.frequency === 'interval' && !/^\d{4}-\d{2}-\d{2}$/.test(this.form.startDate)) {
+      this.toast.show('Indica la fecha del primer envío.');
       return null;
     }
 
@@ -376,8 +515,13 @@ export class ReportsPanelComponent {
       enabled: this.form.enabled,
       frequency: this.form.frequency,
       scope: this.form.scope,
-      hour: this.form.hour,
-      dayOfWeek: this.form.frequency === 'weekly' ? this.form.dayOfWeek : undefined,
+      hour: Number(timeMatch[1]),
+      minute: Number(timeMatch[2]),
+      timezone: this.form.timezone,
+      dayOfWeek: this.form.frequency === 'weekly' ? Number(this.form.dayOfWeek) : undefined,
+      dayOfMonth: this.form.frequency === 'monthly' ? Number(this.form.dayOfMonth) : undefined,
+      intervalDays: this.form.frequency === 'interval' ? intervalDays : undefined,
+      startDate: this.form.frequency === 'interval' ? this.form.startDate : undefined,
       recipientMode: this.form.recipientMode,
       recipientEmails,
     };
@@ -410,7 +554,7 @@ export class ReportsPanelComponent {
   }
 
   /** "Enviar ahora": guarda la definición y de inmediato dispara un envío de prueba del periodo
-   * vigente (últimas 24h si es diario, últimos 7 días si es semanal) — sin esperar a la hora
+   * vigente (24 h si es diario, 7 días si es semanal, el mes anterior si es mensual, o los últimos X días) — sin esperar a la hora
    * programada. A diferencia de `onSave()`, deja el formulario en modo edición sobre el informe
    * recién guardado en vez de resetearlo a uno nuevo: si el usuario repite la acción mientras el
    * envío todavía está en curso, actualiza el mismo informe en vez de crear uno duplicado. */

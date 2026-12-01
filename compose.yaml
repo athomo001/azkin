@@ -80,6 +80,8 @@ services:
       # un link/botón clicable y cae a un modo degradado (solo el token en texto plano). Ver
       # AZKIN_APP_URL en .env.example.
       AZKIN_APP_URL: ${AZKIN_APP_URL}
+      # Zona horaria por defecto de informes sin zona propia (ver AZKIN_TIMEZONE en .env.example).
+      AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
       # Seeder del primer administrador — leído directamente del .env raíz
       AZKIN_FIRST_ADMIN_NAME: ${AZKIN_FIRST_ADMIN_NAME}
       AZKIN_FIRST_ADMIN_EMAIL: ${AZKIN_FIRST_ADMIN_EMAIL}

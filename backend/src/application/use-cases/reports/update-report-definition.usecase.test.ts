@@ -22,9 +22,13 @@ function makeDefinition(overrides: Partial<IReportDefinition> = {}): IReportDefi
     frequency: "daily",
     scope: [{ type: "group", value: "Comercial" }],
     hour: 8,
+    minute: 0,
+    timezone: "UTC",
     recipientMode: "custom_list",
     recipientEmails: ["comercial@empresa.com"],
+    nextRunAt: null,
     lastSentAt: null,
+    lastError: null,
     createdBy: "admin-1",
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -40,7 +44,10 @@ function makeRepo(overrides: Partial<IReportDefinitionRepository> = {}): IReport
     findById: async () => null,
     update: async () => null,
     delete: async () => false,
+    claimRun: async () => false,
+    setNextRunAt: async () => undefined,
     markSent: async () => undefined,
+    markFailed: async () => undefined,
     ...overrides,
   };
 }
@@ -63,4 +70,37 @@ test("UpdateReportDefinitionUseCase lanza NotFoundError si no existe", async () 
   const repo = makeRepo({ findById: async () => null });
   const useCase = new UpdateReportDefinitionUseCase(repo, auditLog);
   await assert.rejects(() => useCase.execute("admin-1", "no-existe", {}), NotFoundError);
+});
+
+test("UpdateReportDefinitionUseCase recalcula nextRunAt en la zona horaria de la definicion (QA-001)", async () => {
+  const definition = makeDefinition();
+  let saved: Record<string, unknown> = {};
+  const repo = makeRepo({
+    findById: async () => definition,
+    update: async (_id, data) => {
+      saved = data as Record<string, unknown>;
+      return { ...definition, ...data } as IReportDefinition;
+    },
+  });
+  const clock = () => new Date("2026-12-01T09:59:00Z"); // 04:59 en Lima
+  const useCase = new UpdateReportDefinitionUseCase(repo, auditLog, clock);
+
+  await useCase.execute("admin-1", "r1", { hour: 10, minute: 30, timezone: "America/Lima" });
+
+  assert.equal((saved.nextRunAt as Date).toISOString(), "2026-12-01T15:30:00.000Z");
+});
+
+test("UpdateReportDefinitionUseCase deja nextRunAt en null al deshabilitar", async () => {
+  const definition = makeDefinition();
+  let saved: Record<string, unknown> = {};
+  const repo = makeRepo({
+    findById: async () => definition,
+    update: async (_id, data) => {
+      saved = data as Record<string, unknown>;
+      return { ...definition, ...data } as IReportDefinition;
+    },
+  });
+  const useCase = new UpdateReportDefinitionUseCase(repo, auditLog);
+  await useCase.execute("admin-1", "r1", { enabled: false });
+  assert.equal(saved.nextRunAt, null);
 });

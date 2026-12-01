@@ -1,43 +1,34 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { SendReportEmailUseCase } from "./send-report-email.usecase";
 import { IReportDefinitionRepository } from "../../ports/repositories/report-definition-repository";
-import { IReportDefinition } from "../../../domain/entities/report-definition";
 import { getErrorMessage } from "../../services/get-error-message";
+import { computeNextRunAt, toReportSchedule } from "../../services/report-schedule";
 import { logger } from "../../../infrastructure/logger";
 
-// El cron corre cada 15 minutos (ver composition-root.ts): una definición solo dispara si "ahora"
-// cae dentro de los primeros SCHEDULE_WINDOW_MINUTES de su hora configurada.
-const SCHEDULE_WINDOW_MINUTES = 15;
-// Guarda mínima contra doble envío si el tick corre más de una vez dentro de la misma ventana
-// horaria/día — más simple y robusto que comparar límites exactos de día/semana calendario.
-const MIN_GAP_DAILY_MS = 20 * 60 * 60 * 1000; // 20h
-const MIN_GAP_WEEKLY_MS = 6 * 24 * 60 * 60 * 1000; // 6 días
+/**
+ * Si un envío se detecta con más de este retraso respecto de su `nextRunAt` (ej. el backend estuvo
+ * caído), NO se envía: se reprograma al siguiente. Así el informe nunca llega a una hora distinta
+ * de la configurada — uno de los síntomas reportados ("de repente me llega a cualquier hora").
+ */
+export const LATE_SEND_GRACE_MS = 60 * 60 * 1000;
 
 export interface ScheduledReportRunResult {
   definitionId: string;
   name: string;
   success: boolean;
+  skipped?: boolean;
   error?: string;
 }
 
-function wasSentRecently(definition: IReportDefinition, now: Date): boolean {
-  if (!definition.lastSentAt) return false;
-  const msSinceLastSent = now.getTime() - definition.lastSentAt.getTime();
-  const minGapMs = definition.frequency === "daily" ? MIN_GAP_DAILY_MS : MIN_GAP_WEEKLY_MS;
-  return msSinceLastSent < minGapMs;
-}
-
-function isDue(definition: IReportDefinition, now: Date): boolean {
-  if (definition.hour !== now.getHours()) return false;
-  if (now.getMinutes() >= SCHEDULE_WINDOW_MINUTES) return false;
-  if (definition.frequency === "weekly" && definition.dayOfWeek !== now.getDay()) return false;
-  return !wasSentRecently(definition, now);
-}
-
 /**
- * Invocado por el tick del cron (AZ-045): lista definiciones habilitadas, filtra las que
- * coinciden con la hora/día actual y no se enviaron recientemente, y envía cada una — un fallo en
- * una definición no detiene el envío del resto.
+ * Invocado por el tick del cron (cada minuto, ver composition-root.ts). Para cada definición
+ * habilitada (QA-001):
+ *  - sin `nextRunAt` (dato anterior a QA-001): solo se calcula y guarda, no se envía;
+ *  - con `nextRunAt` futuro: nada;
+ *  - con `nextRunAt` vencido: se reclama atómicamente (`claimRun`) reprogramando al siguiente
+ *    instante ANTES de enviar — así un fallo de SMTP no provoca reintentos en cada tick ni envíos
+ *    duplicados entre réplicas — y luego se envía, salvo que el retraso supere la gracia.
+ * Un fallo en una definición no detiene el resto.
  */
 export class RunScheduledReportsUseCase {
   constructor(
@@ -47,16 +38,45 @@ export class RunScheduledReportsUseCase {
 
   async execute(now: Date = new Date()): Promise<ScheduledReportRunResult[]> {
     const definitions = await this.reports.findEnabled();
-    const due = definitions.filter((definition) => isDue(definition, now));
-
     const results: ScheduledReportRunResult[] = [];
-    for (const definition of due) {
+
+    for (const definition of definitions) {
+      let next: Date;
+      try {
+        next = computeNextRunAt(toReportSchedule(definition), now);
+      } catch (err) {
+        const message = `Programación inválida: ${getErrorMessage(err)}`;
+        logger.error(`[Reports] "${definition.name}": ${message}`);
+        await this.reports.markFailed(definition.id, message);
+        continue;
+      }
+
+      if (!definition.nextRunAt) {
+        await this.reports.setNextRunAt(definition.id, next);
+        continue;
+      }
+      if (definition.nextRunAt.getTime() > now.getTime()) continue;
+
+      const claimed = await this.reports.claimRun(definition.id, definition.nextRunAt, next);
+      if (!claimed) continue; // otro tick/réplica ya lo tomó, o se editó mientras tanto
+
+      const lateMs = now.getTime() - definition.nextRunAt.getTime();
+      if (lateMs > LATE_SEND_GRACE_MS) {
+        logger.warn(
+          `[Reports] "${definition.name}" no se envió: estaba programado para ${definition.nextRunAt.toISOString()} ` +
+            `(${Math.round(lateMs / 60000)} min de retraso). Reprogramado para ${next.toISOString()}.`,
+        );
+        results.push({ definitionId: definition.id, name: definition.name, success: false, skipped: true });
+        continue;
+      }
+
       try {
         await this.sendReportEmail.execute(definition, { now });
         results.push({ definitionId: definition.id, name: definition.name, success: true });
       } catch (err) {
         const message = getErrorMessage(err);
         logger.error(`[Reports] Fallo al enviar informe programado "${definition.name}": ${message}`);
+        await this.reports.markFailed(definition.id, message);
         results.push({ definitionId: definition.id, name: definition.name, success: false, error: message });
       }
     }
