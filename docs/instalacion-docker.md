@@ -52,7 +52,7 @@ para el listado completo y comentado):
 | `AZKIN_MONGO_USER` / `AZKIN_MONGO_PASSWORD` | Credenciales root de MongoDB. El compose construye `AZKIN_MONGO_URI` automáticamente a partir de estas dos — no se define a mano en `.env`. La URI se arma por interpolación directa de texto (sin URL-encoding), así que una contraseña con caracteres especiales (`@ : / % ? #`) rompe el parseo de forma silenciosa; genera una solo alfanumérica con `openssl rand -hex 24`. | credenciales de ejemplo — **cámbialas** |
 | `AZKIN_JWT_SECRET` | Firma los tokens de sesión. | placeholder — **obligatorio cambiar** |
 | `AZKIN_FIRST_ADMIN_NAME` / `_EMAIL` / `_PASSWORD` | Cuenta Admin creada automáticamente al primer arranque (seeder), si no existe ningún Admin aún. | credenciales de ejemplo — **cámbialas** |
-| `AZKIN_TLS_ENCRYPTION_KEY` | Cifra en reposo el secreto compartido de federación de instancias (AZ-049). Vacío = se deriva de `AZKIN_JWT_SECRET` (funciona sin configurar nada, con un warning en el arranque). **En producción, fíjala**: con la clave derivada, rotar `AZKIN_JWT_SECRET` deja ilegibles los secretos de federación guardados (hay que volver a enrolar las instancias) y un único secreto filtrado compromete a la vez sesiones y datos cifrados. Generar con `openssl rand -hex 32`. | vacío (se deriva sola) |
+| `AZKIN_TLS_ENCRYPTION_KEY` | Cifra en reposo el secreto compartido de federación de instancias (AZ-049). Vacío = se deriva de `AZKIN_JWT_SECRET` (funciona sin configurar nada, con un warning en el arranque). **En producción, fíjala**: con la clave derivada, rotar `AZKIN_JWT_SECRET` requiere re-cifrar los secretos de federación guardados (ver [§8b](#8b-rotar-azkin_jwt_secret-o-fijar-azkin_tls_encryption_key-qa-027)) y un único secreto filtrado compromete a la vez sesiones y datos cifrados. Generar con `openssl rand -hex 32`. | vacío (se deriva sola) |
 | `AZKIN_CORS_ORIGIN` | Orígenes permitidos para HTTP/Socket.io. `*` es válido en desarrollo, pero como decisión consciente. | `*` |
 | `AZKIN_APP_URL` | URL pública del frontend, usada para armar el link/botón del correo de "recuperar contraseña". Opcional: si `AZKIN_CORS_ORIGIN` ya es un dominio real (no `*`), se deriva sola de ahí — solo hace falta fijarla si querés una URL distinta. Si ninguna de las dos está configurada como dominio real, ese correo cae a un modo degradado: solo el token en texto plano, sin link clicable (con warning visible en el log de arranque). | vacío — se deriva de `AZKIN_CORS_ORIGIN` |
 | `AZKIN_TIMEZONE` | Zona horaria IANA por defecto de los **informes programados** (ej. `America/Santiago`). Cada informe guarda su propia zona —elegida en Settings → Informes, por defecto la del navegador de quien lo crea— y se envía a la hora exacta configurada en esa zona. Esta variable solo aplica a informes creados antes de esa opción o vía API sin `timezone`. Si queda vacía o no es válida: zona del proceso (en Docker, UTC), con warning en el log de arranque. | vacío |
@@ -271,6 +271,33 @@ Dos mecanismos, no confundir:
 > `spec/03-modelo-datos.md` §8). Tratá el archivo descargado con el mismo cuidado que el acceso
 > directo a Mongo o al `.env`: no lo subas a un repositorio, un chat, o un storage compartido sin
 > cifrar.
+
+---
+
+## 8b. Rotar `AZKIN_JWT_SECRET` o fijar `AZKIN_TLS_ENCRYPTION_KEY` (QA-027)
+
+Si ya tienes instancias federadas enroladas y vas a **fijar `AZKIN_TLS_ENCRYPTION_KEY` por primera vez** (cuando antes estaba vacía y se derivaba de `AZKIN_JWT_SECRET`), **rotar `AZKIN_TLS_ENCRYPTION_KEY`** o **rotar `AZKIN_JWT_SECRET`** sin clave independiente, usa el comando de re-cifrado para migrar los secretos guardados en MongoDB sin perder los vínculos ni volver a enrolar:
+
+1. Respalda `./data/mongodb` (ver §8) y anota el secreto anterior (`AZKIN_JWT_SECRET` o `AZKIN_TLS_ENCRYPTION_KEY` anterior).
+2. Actualiza `.env` con el valor nuevo (`AZKIN_TLS_ENCRYPTION_KEY` y/o `AZKIN_JWT_SECRET`) y recrea el backend:
+   ```bash
+   docker compose up -d backend
+   ```
+3. Ejecuta el re-cifrado dentro del contenedor (usa `-e` para no dejar el secreto anterior en el historial de shell):
+   - Si antes `AZKIN_TLS_ENCRYPTION_KEY` estaba vacía (derivada del JWT anterior):
+     ```bash
+     docker compose exec -e AZKIN_OLD_JWT_SECRET="<jwt-anterior>" backend \
+       node dist/scripts/reencrypt-federation.js --dry-run
+     docker compose exec -e AZKIN_OLD_JWT_SECRET="<jwt-anterior>" backend \
+       node dist/scripts/reencrypt-federation.js
+     ```
+   - Si antes ya tenías una `AZKIN_TLS_ENCRYPTION_KEY` explícita y la rotaste:
+     ```bash
+     docker compose exec -e AZKIN_OLD_TLS_ENCRYPTION_KEY="<clave-anterior-64-hex>" backend \
+       node dist/scripts/reencrypt-federation.js
+     ```
+
+El comando es **idempotente** (si un registro ya usa la clave nueva, lo omite sin fallar) y registra la acción en auditoría (`FEDERATION_SECRETS_REENCRYPTED`). Usa `--help` para ver todas las opciones.
 
 ---
 

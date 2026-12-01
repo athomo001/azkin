@@ -8,7 +8,7 @@ import { SVGRenderer } from 'echarts/renderers';
 import { Subscription } from 'rxjs';
 
 echarts.use([SVGRenderer]);
-import { MonitorService, IMonitor, IHeartbeat, MonitorEvent } from '../../core/services/monitor.service';
+import { MonitorService, IMonitor, IHeartbeat, MonitorEvent, MonitorFlappingSummary } from '../../core/services/monitor.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
 import { AuthService } from '../../core/services/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -481,6 +481,93 @@ type HistoryRangeOption = {
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 3a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-.778.099-1.533.284-2.253" />
                     </svg>
                   </div>
+                </div>
+              }
+
+              <!-- QA-035: Tarjeta de caídas cortas (24 h) -->
+              @if (monitorFlapping(); as flap) {
+                <div class="bg-zinc-900/20 border border-zinc-900/80 p-4 rounded-2xl space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-zinc-300">Caídas cortas ({{ flap.windowHours }} h)</span>
+                      @if (flap.transitions > 0 || flap.failures > 0) {
+                        <span class="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
+                          {{ flap.transitions }} {{ flap.transitions === 1 ? 'transición' : 'transiciones' }}
+                        </span>
+                      } @else {
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
+                          Estable
+                        </span>
+                      }
+                    </div>
+                    <span class="text-[10px] font-mono text-zinc-500">{{ flap.checks }} chequeos</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Transiciones</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-amber-400]="flap.transitions > 0"
+                        [class.text-emerald-400]="flap.transitions === 0">
+                        {{ flap.transitions }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Fallos (DOWN / PENDING)</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-rose-400]="flap.failures > 0"
+                        [class.text-zinc-300]="flap.failures === 0">
+                        {{ flap.failures }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Recuperados en reintento</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-amber-300]="flap.recoveredOnRetry > 0"
+                        [class.text-zinc-300]="flap.recoveredOnRetry === 0">
+                        {{ flap.recoveredOnRetry }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Motivo más frecuente</span>
+                      @if (flap.topErrorCode) {
+                        <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <span class="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-bold">
+                            {{ flap.topErrorCode }}
+                          </span>
+                          <span class="text-xs font-mono text-zinc-400">×{{ flap.topErrorCount }}</span>
+                        </div>
+                      } @else {
+                        <span class="text-xs font-semibold text-zinc-500 mt-1 block">
+                          {{ flap.failures === 0 ? 'Sin fallos en 24 h' : 'Sin código clasificado' }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+
+                  @if (flap.topErrorHint) {
+                    <p class="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-3 py-2">
+                      {{ flap.topErrorHint }}
+                    </p>
+                  }
+
+                  @if (flap.errors.length > 1) {
+                    <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Desglose:</span>
+                      @for (err of flap.errors; track err.errorCode) {
+                        <button type="button"
+                          (click)="eventErrorFilter.set(eventErrorFilter() === err.errorCode ? '' : err.errorCode)"
+                          class="px-2 py-0.5 rounded-md border text-[10px] font-mono transition-colors"
+                          [class]="eventErrorFilter() === err.errorCode ? 'border-orange-500/50 bg-orange-500/15 text-orange-300' : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200'">
+                          {{ err.errorCode }} ({{ err.count }})
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else if (isLoadingFlapping()) {
+                <div class="bg-zinc-900/20 border border-zinc-900/60 px-4 py-3 rounded-2xl text-xs text-zinc-500">
+                  Cargando resumen de caídas cortas (24 h)…
                 </div>
               }
 
@@ -1240,6 +1327,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /** QA-035: monitor sobre el que se abrió "Probar ahora" (null = modal cerrado). */
   readonly checkNowMonitor = signal<IMonitor | null>(null);
+  /** QA-035: resumen de caídas cortas (24 h) del monitor seleccionado. */
+  readonly monitorFlapping = signal<MonitorFlappingSummary | null>(null);
+  readonly isLoadingFlapping = signal(false);
   /** QA-036: monitores en modo debug (sin alertas). */
   readonly debugMonitorsCount = computed(() => this.monitorService.monitors().filter((m) => m.debugMode).length);
 
@@ -1408,10 +1498,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
           monitorName: current.name,
           target: current.target ?? '',
           timestamp: hb.timestamp,
-          status: hb.status === 1 || hb.status === 'UP' ? 'UP' : (hb.status === 3 || hb.status === 'MAINTENANCE' ? 'MAINTENANCE' : (hb.status === 4 || hb.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
+          status: statusStr,
           ping: hb.latency ?? hb.ping ?? null,
-          msg: hb.msg ?? null
+          msg: hb.msg ?? null,
+          errorCode: hb.errorCode ?? null,
+          debug: hb.debug ?? false,
         });
+
+        if (statusStr !== current.status || statusStr === 'DOWN' || statusStr === 'PENDING' || statusStr === 'DEGRADED') {
+          this.loadMonitorFlapping(current.id);
+        }
       }
 
       // Si el grupo está seleccionado, actualizar la latencia y estado del monitor dentro del grupo en caliente
@@ -1549,6 +1645,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   resetSelection(): void {
     this.selectedMonitor.set(null);
     this.selectedGroup.set(null);
+    this.monitorFlapping.set(null);
+    this.isLoadingFlapping.set(false);
     this.historyPoints.set([]);
     this.eventsTableRows.set([]);
     this.chartResizeObserver?.disconnect();
@@ -1581,10 +1679,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.selectedMonitor.set(monitor);
     this.historyPoints.set([]);
+    this.monitorFlapping.set(null);
     this.federatedSeriesMap.set(new Map());
     this.chartResizeObserver?.disconnect();
     this.chart?.dispose();
     this.chart = null;
+
+    this.loadMonitorFlapping(monitor.id);
 
     // Cargar historial de latencia según la ventana de tiempo seleccionada
     this.monitorService.getHistory(monitor.id, this.selectedHistoryDurationMs()).subscribe({
@@ -1643,11 +1744,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  private loadMonitorFlapping(monitorId: string): void {
+    this.isLoadingFlapping.set(true);
+    this.monitorService.getMonitorFlapping(monitorId).subscribe({
+      next: (data) => {
+        if (this.selectedMonitorId() !== monitorId) return;
+        this.monitorFlapping.set(data);
+        this.isLoadingFlapping.set(false);
+      },
+      error: () => {
+        if (this.selectedMonitorId() !== monitorId) return;
+        this.monitorFlapping.set(null);
+        this.isLoadingFlapping.set(false);
+      },
+    });
+  }
+
   /**
    * Selecciona un grupo en el sidebar y carga las estadísticas combinadas
    */
   selectGroup(groupName: string): void {
     this.selectedMonitor.set(null);
+    this.monitorFlapping.set(null);
+    this.isLoadingFlapping.set(false);
     this.isGroupIncidentDrawerOpen.set(true);
     this.historyPoints.set([]);
     this.chartResizeObserver?.disconnect();

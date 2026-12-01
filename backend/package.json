@@ -13,7 +13,8 @@
     "start": "node dist/main.js",
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test \"src/**/*.test.ts\""
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "reencrypt-federation": "tsx src/scripts/reencrypt-federation.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

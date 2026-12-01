@@ -9,7 +9,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 ### Added
 
 - **Modo debug por monitor (QA-036):** toggle «Modo debug (diagnóstico)» en el formulario del monitor (1 h / 36 h / 7 días / sin límite). En debug el monitor se chequea igual pero no envía alertas, no cuenta en el uptime ni en los informes, y cada chequeo guarda una traza detallada (DNS, conexiones abiertas, HTTP, redirecciones, cabeceras enmascaradas, 2 KB de body, certificado TLS, cadena de error, decisión del motor y alerta que se habría enviado) en `monitor_debug_traces` (15 días, tope 100.000 por monitor). Nueva pestaña **Ajustes → Debug** con estadísticas, gráfico de tiempos por etapa, errores agrupados, resumen automático, recomendaciones aplicables, exportación JSON/NDJSON/CSV/ZIP y borrado por rango. Todo queda auditado.
-- **«Probar ahora» y código de error estructurado (QA-035):** chequeo único con detalle por etapa y sugerencia; cada heartbeat lleva `errorCode` (DNS, CONN_REFUSED, CONN_RESET, TIMEOUT, TLS_SELF_SIGNED, HTTP_5XX…). La tabla de eventos muestra el motivo completo, etiquetas (reintento, vía host.docker.internal, ISP Outage) y filtro por tipo de fallo. Endpoint `GET /api/v1/stats/monitor/:id/flapping` (transiciones y motivo más frecuente en 24 h).
+- **«Probar ahora» y código de error estructurado (QA-035):** chequeo único con detalle por etapa y sugerencia; cada heartbeat lleva `errorCode` (DNS, CONN_REFUSED, CONN_RESET, TIMEOUT, TLS_SELF_SIGNED, HTTP_5XX…). La tabla de eventos muestra el motivo completo, etiquetas (reintento, vía host.docker.internal, ISP Outage) y filtro por tipo de fallo. Endpoint `GET /api/v1/stats/monitor/:id/flapping` y tarjeta «Caídas cortas (24 h)» en el detalle del monitor (transiciones, fallos, recuperados en reintento y motivo más frecuente).
 - **Endpoint push (QA-020):** `GET/POST /api/v1/push/:pushToken` con rate limit; la URL se muestra en el formulario del monitor.
 - **Informes a la hora exacta y en la zona horaria del informe (QA-001/002):** frecuencias diaria, semanal, mensual y cada X días; `lastError` visible, recuperación de envíos atrasados (≤60 min) y reclamo atómico contra duplicados (QA-006/007/008).
 
@@ -30,7 +30,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Security
 
-- Viewers reciben cabeceras HTTP enmascaradas, sin `pushToken` ni credenciales en el target (QA-019); API keys dejan de funcionar si su admin está bloqueado, con rate limit por credencial (QA-023); herramientas DNS con resolver solo para Admin (QA-024); tiempos de respuesta parejos en login (QA-028); targets validados como host/IP (QA-029); la federación no sigue redirecciones (QA-030); warning de arranque si la clave de cifrado se deriva de `AZKIN_JWT_SECRET` (QA-027, parcial).
+- Viewers reciben cabeceras HTTP enmascaradas, sin `pushToken` ni credenciales en el target (QA-019); API keys dejan de funcionar si su admin está bloqueado, con rate limit por credencial (QA-023); herramientas DNS con resolver solo para Admin (QA-024); tiempos de respuesta parejos en login (QA-028); targets validados como host/IP (QA-029); la federación no sigue redirecciones (QA-030); warning de arranque si la clave de cifrado se deriva de `AZKIN_JWT_SECRET` y comando idempotente `node dist/scripts/reencrypt-federation.js` para re-cifrar secretos de federación al rotar claves (QA-027).
 
 ## [1.5.0] - 2026-08-24
 
