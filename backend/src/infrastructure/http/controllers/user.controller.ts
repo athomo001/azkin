@@ -11,7 +11,9 @@ import { SetAdminBlockedUseCase } from "../../../application/use-cases/users/set
 import { DeleteAdminUseCase } from "../../../application/use-cases/users/delete-admin.usecase";
 import { ListThemeModesUseCase } from "../../../application/use-cases/theme-modes/list-theme-modes.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
-import { IPasswordHasher } from "../../../application/ports/services/security";
+import { IPasswordHasher, ITokenService } from "../../../application/ports/services/security";
+import { issueSessionTokens } from "../../../application/services/session-tokens";
+import { respondWithSession } from "../session-cookie";
 import { IAuditLogRepository } from "../../../application/ports/repositories/audit-log-repository";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
 import { NotFoundError, UnauthorizedError, ValidationError } from "../../../domain/errors/domain-error";
@@ -31,6 +33,7 @@ export class UserController {
     private readonly hasher: IPasswordHasher,
     private readonly auditLog: IAuditLogRepository,
     private readonly listThemeModes: ListThemeModesUseCase,
+    private readonly tokens: ITokenService,
   ) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
@@ -212,7 +215,28 @@ export class UserController {
       targetType: "user",
       targetIds: [userId],
     });
-    res.status(200).json({ message: "Contraseña actualizada exitosamente" });
+    // QA-004: changePassword incrementó tokenVersion, así que TODAS las sesiones de la cuenta
+    // (otros equipos, TVs, un atacante con un token robado) quedaron invalidadas — incluida esta.
+    // Se reemite la sesión actual para que quien cambió la contraseña no sea expulsado.
+    const updated = await this.usersRepo.findById(userId);
+    if (!updated) {
+      throw new NotFoundError("Usuario no encontrado");
+    }
+    const { token, refreshToken } = issueSessionTokens(this.tokens, updated);
+    respondWithSession(req, res, 200, {
+      token,
+      refreshToken,
+      user: {
+        id: updated.id,
+        email: updated.email,
+        username: updated.username,
+        role: updated.role,
+        adminId: updated.adminId,
+        permissions: updated.permissions,
+        isTvSessionEnabled: updated.isTvSessionEnabled ?? false,
+        preferences: { themeMode: updated.preferences?.themeMode ?? null },
+      },
+    });
   };
 
   changeViewerPassword = async (req: Request, res: Response): Promise<void> => {

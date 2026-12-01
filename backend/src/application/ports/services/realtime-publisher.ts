@@ -1,9 +1,16 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
+import { IMonitor } from "../../../domain/entities/monitor";
+
+/** Lo mínimo del monitor que necesita el publicador para decidir quién puede ver su heartbeat. */
+export type HeartbeatAudience = Pick<IMonitor, "id" | "group">;
 
 export interface IRealtimePublisher {
-  /** Emite el heartbeat exclusivamente a la room del usuario dueño. */
-  publishHeartbeat(userId: string, beat: IHeartbeat): void;
+  /**
+   * Emite el heartbeat a todos los Admins (pool global, sin aislamiento entre Admins — spec/03 §8)
+   * y solo a los Viewers con permiso sobre ese monitor (QA-017: mismo filtro que la API REST).
+   */
+  publishHeartbeat(monitor: HeartbeatAudience, beat: IHeartbeat): void;
   /** Emite notificación en tiempo real de nueva instancia federada enrolada. */
   publishFederationEnrolled(userId: string, label: string): void;
   /** Avisa que hay monitores/vínculos federados nuevos o actualizados (auto-vinculación terminada,

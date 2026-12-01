@@ -6,11 +6,9 @@ import { RefreshUseCase } from "../../../application/use-cases/auth/refresh.usec
 import { RequestPasswordResetUseCase } from "../../../application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "../../../application/use-cases/auth/reset-password.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
-import { AuthOutput } from "../../../application/dtos/auth-output";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, respondWithSession } from "../session-cookie";
 
-const REFRESH_COOKIE_NAME = "refreshToken";
-const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class AuthController {
   constructor(
@@ -23,26 +21,14 @@ export class AuthController {
     private readonly appUrl?: string,
   ) {}
 
-  /** Persiste el refresh token como cookie HttpOnly y devuelve solo `{ token, user }` al cliente. */
-  private respondWithSession(req: Request, res: Response, status: number, result: AuthOutput): void {
-    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
-      httpOnly: true,
-      secure: req.secure || req.headers["x-forwarded-proto"] === "https",
-      sameSite: "lax",
-      path: "/api/v1/auth",
-      maxAge: REFRESH_COOKIE_MAX_AGE_MS,
-    });
-    res.status(status).json({ token: result.token, user: result.user });
-  }
-
   register = async (req: Request, res: Response): Promise<void> => {
     const result = await this.registerUseCase.execute(req.body);
-    this.respondWithSession(req, res, 201, result);
+    respondWithSession(req, res, 201, result);
   };
 
   login = async (req: Request, res: Response): Promise<void> => {
     const result = await this.loginUseCase.execute(req.body);
-    this.respondWithSession(req, res, 200, result);
+    respondWithSession(req, res, 200, result);
   };
 
   /**
@@ -55,12 +41,12 @@ export class AuthController {
       throw new UnauthorizedError("No hay sesión que renovar");
     }
     const result = await this.refreshUseCase.execute({ token: refreshToken });
-    this.respondWithSession(req, res, 200, result);
+    respondWithSession(req, res, 200, result);
   };
 
   /** Limpia la cookie de refresh. El access token en memoria del cliente se descarta localmente. */
   logout = async (_req: Request, res: Response): Promise<void> => {
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: "/api/v1/auth" });
+    res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
     res.status(200).json({ message: "Sesión cerrada correctamente." });
   };
 

@@ -4,6 +4,7 @@ import { HeartbeatSummary } from "../../../application/ports/repositories/heartb
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { GroupOverview } from "../../../application/use-cases/stats/get-group-overview.usecase";
 import { maskSecret } from "../../../application/services/notification-secrets";
+import { stripUrlCredentials } from "../../../application/services/monitor-secrets";
 
 /**
  * Mapea una entidad Monitor y su resumen de estado a un DTO de respuesta HTTP limpio y serializable.
@@ -12,17 +13,27 @@ import { maskSecret } from "../../../application/services/notification-secrets";
  * monitor-secrets.ts) en texto plano — las necesita para editar el monitor, mismo criterio que ya
  * aplica notification-secrets.ts al propio formulario de edición; cualquier otro rol (Viewer,
  * incluso con permiso sobre ese monitor puntual) las recibe enmascaradas.
+ *
+ * QA-019: lo mismo aplica a los `headers` HTTP personalizados (suelen llevar `Authorization: Bearer`
+ * o una API key del servicio monitoreado: se enmascara cada valor), al `pushToken` (se omite: es la
+ * credencial del endpoint push) y a las credenciales embebidas en el `target` (`user:pass@`).
  */
 export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>, role: string) {
+  const isAdmin = role === "admin";
   const maskIfNeeded = (value: string | undefined | null): string | null => {
     if (!value) return value ?? null;
-    return role === "admin" ? value : maskSecret(value);
+    return isAdmin ? value : maskSecret(value);
   };
+  const headers = monitor.headers
+    ? isAdmin
+      ? monitor.headers
+      : Object.fromEntries(Object.entries(monitor.headers).map(([k, v]) => [k, maskSecret(String(v))]))
+    : null;
   return {
     id: monitor.id,
     name: monitor.name,
     type: monitor.type,
-    target: monitor.target,
+    target: isAdmin ? monitor.target : stripUrlCredentials(monitor.target),
     port: monitor.port,
     portProtocol: monitor.portProtocol ?? "tcp",
     interval: monitor.interval,
@@ -34,13 +45,13 @@ export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>,
     notificationIds: monitor.notificationIds,
     ignoreTls: monitor.ignoreTls ?? false,
     sameHostAsAzkin: monitor.sameHostAsAzkin ?? false,
-    headers: monitor.headers ?? null,
+    headers,
     userAgent: monitor.userAgent ?? null,
     keyword: monitor.keyword ?? null,
     keywordMethod: monitor.keywordMethod ?? null,
     dnsResolver: monitor.dnsResolver ?? null,
     dnsRecordType: monitor.dnsRecordType ?? null,
-    pushToken: monitor.pushToken ?? null,
+    pushToken: isAdmin ? (monitor.pushToken ?? null) : null,
     createdAt: monitor.createdAt.toISOString(),
     updatedAt: monitor.updatedAt.toISOString(),
     lastStatus: monitor.lastStatus ?? null,

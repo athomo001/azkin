@@ -117,7 +117,7 @@ function makeRealtime(): IRealtimePublisher & { published: IHeartbeat[] } {
   const published: IHeartbeat[] = [];
   return {
     published,
-    publishHeartbeat: (_userId, beat) => {
+    publishHeartbeat: (_monitor, beat) => {
       published.push(beat);
     },
   };

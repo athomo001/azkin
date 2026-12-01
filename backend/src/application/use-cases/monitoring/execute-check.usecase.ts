@@ -129,7 +129,7 @@ export class ExecuteCheckUseCase {
     };
 
     await this.heartbeats.save(beat);
-    this.realtime.publishHeartbeat(monitor.userId, beat);
+    this.realtime.publishHeartbeat(monitor, beat);
 
     // Alerta solo en transición confirmada UP/DOWN/DEGRADED (PENDING no dispara).
     const prevStatus = ctx.lastStatus;
@@ -254,7 +254,7 @@ export class ExecuteCheckUseCase {
     };
 
     await this.heartbeats.save(beat);
-    this.realtime.publishHeartbeat(monitor.userId, beat);
+    this.realtime.publishHeartbeat(monitor, beat);
 
     for (const notifId of monitor.notificationIds) {
       await this.notifier.notify({
@@ -290,7 +290,7 @@ export class ExecuteCheckUseCase {
     };
 
     await this.heartbeats.save(beat);
-    this.realtime.publishHeartbeat(monitor.userId, beat);
+    this.realtime.publishHeartbeat(monitor, beat);
 
     return {
       status: MonitorStatus.MAINTENANCE,

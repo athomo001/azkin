@@ -123,7 +123,7 @@ export class InMemoryScheduler implements IScheduler {
 
     try {
       await this.heartbeatRepo.save(beat);
-      this.realtime.publishHeartbeat(scheduled.monitor.userId, beat);
+      this.realtime.publishHeartbeat(scheduled.monitor, beat);
 
       // Alerta de transición confirmada
       const lastStatus = scheduled.lastStatus;
@@ -178,7 +178,7 @@ export class InMemoryScheduler implements IScheduler {
 
     try {
       await this.heartbeatRepo.save(beat);
-      this.realtime.publishHeartbeat(scheduled.monitor.userId, beat);
+      this.realtime.publishHeartbeat(scheduled.monitor, beat);
 
       const lastStatus = scheduled.lastStatus;
       if (lastStatus !== null && lastStatus !== status) {

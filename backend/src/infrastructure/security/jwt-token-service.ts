@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import jwt from "jsonwebtoken";
-import { ITokenService, TokenType } from "../../application/ports/services/security";
+import { ITokenService, TokenType, VerifiedToken } from "../../application/ports/services/security";
 import { UnauthorizedError } from "../../domain/errors/domain-error";
 import { IUserPermission } from "../../domain/entities/user";
 
@@ -8,6 +8,7 @@ interface AzkinJwtPayload extends jwt.JwtPayload {
   adminId?: string;
   permissions?: IUserPermission[];
   typ?: TokenType;
+  tv?: number;
 }
 
 const JWT_ALGORITHM = "HS256" as const;
@@ -25,9 +26,10 @@ export class JwtTokenService implements ITokenService {
     adminId?: string,
     permissions?: IUserPermission[],
     expiresInSecondsOverride?: number,
+    tokenVersion = 0,
   ): string {
     const expiresIn = expiresInSecondsOverride ?? this.expiresInSeconds;
-    return jwt.sign({ sub: userId, role, adminId, permissions, typ: type }, this.secret, {
+    return jwt.sign({ sub: userId, role, adminId, permissions, typ: type, tv: tokenVersion }, this.secret, {
       expiresIn,
       algorithm: JWT_ALGORITHM,
     });
@@ -36,7 +38,7 @@ export class JwtTokenService implements ITokenService {
   verify(
     token: string,
     expectedType?: TokenType,
-  ): { userId: string; role: string; adminId?: string; permissions?: IUserPermission[] } {
+  ): VerifiedToken {
     try {
       const payload = jwt.verify(token, this.secret, { algorithms: [JWT_ALGORITHM] }) as AzkinJwtPayload;
       if (!payload.sub || typeof payload.sub !== "string" || !payload.role || typeof payload.role !== "string") {
@@ -50,6 +52,7 @@ export class JwtTokenService implements ITokenService {
         role: payload.role,
         adminId: payload.adminId,
         permissions: payload.permissions,
+        tokenVersion: typeof payload.tv === "number" ? payload.tv : 0,
       };
     } catch (error) {
       if (error instanceof UnauthorizedError) throw error;

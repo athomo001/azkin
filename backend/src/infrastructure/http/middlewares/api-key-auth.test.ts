@@ -6,6 +6,8 @@ import { Request, Response } from "express";
 import { makeApiKeyAuth } from "./api-key-auth";
 import { IApiKeyRepository } from "../../../application/ports/repositories/api-key-repository";
 import { IApiKey } from "../../../domain/entities/api-key";
+import { IUserRepository } from "../../../application/ports/repositories/user-repository";
+import { IUser } from "../../../domain/entities/user";
 import { UnauthorizedError, ForbiddenError } from "../../../domain/errors/domain-error";
 
 const PLAIN_KEY = "azk_test-key-value";
@@ -24,6 +26,10 @@ function makeApiKey(overrides: Partial<IApiKey> = {}): IApiKey {
     revokedAt: null,
     ...overrides,
   };
+}
+
+function makeUsers(owner: Partial<IUser> | null = { id: "admin-1", role: "admin", isBlocked: false }): IUserRepository {
+  return { findById: async () => owner } as unknown as IUserRepository;
 }
 
 function fakeReq(headers: Record<string, string>, method = "GET"): Request {
@@ -45,7 +51,7 @@ function makeRepo(apiKey: IApiKey | null): IApiKeyRepository & { touched: string
 }
 
 test("apiKeyAuth rechaza la petición si falta el header X-API-Key", async () => {
-  const middleware = makeApiKeyAuth(makeRepo(null));
+  const middleware = makeApiKeyAuth(makeRepo(null), makeUsers());
   let calledWith: unknown;
   await middleware(fakeReq({}), {} as Response, (err?: unknown) => {
     calledWith = err;
@@ -54,7 +60,7 @@ test("apiKeyAuth rechaza la petición si falta el header X-API-Key", async () =>
 });
 
 test("apiKeyAuth rechaza una key inexistente o revocada", async () => {
-  const middleware = makeApiKeyAuth(makeRepo(null));
+  const middleware = makeApiKeyAuth(makeRepo(null), makeUsers());
   let calledWith: unknown;
   await middleware(fakeReq({ "x-api-key": PLAIN_KEY }), {} as Response, (err?: unknown) => {
     calledWith = err;
@@ -64,7 +70,7 @@ test("apiKeyAuth rechaza una key inexistente o revocada", async () => {
 
 test("apiKeyAuth rechaza con ForbiddenError una key de solo lectura usada en un método de escritura", async () => {
   const apiKey = makeApiKey({ scopes: ["read"] });
-  const middleware = makeApiKeyAuth(makeRepo(apiKey));
+  const middleware = makeApiKeyAuth(makeRepo(apiKey), makeUsers());
   let calledWith: unknown;
   await middleware(fakeReq({ "x-api-key": PLAIN_KEY }, "POST"), {} as Response, (err?: unknown) => {
     calledWith = err;
@@ -75,7 +81,7 @@ test("apiKeyAuth rechaza con ForbiddenError una key de solo lectura usada en un 
 test("apiKeyAuth puebla el contexto de request y continúa con una key válida de scope suficiente", async () => {
   const apiKey = makeApiKey({ scopes: ["read", "write"] });
   const repo = makeRepo(apiKey);
-  const middleware = makeApiKeyAuth(repo);
+  const middleware = makeApiKeyAuth(repo, makeUsers());
   const req = fakeReq({ "x-api-key": PLAIN_KEY }, "POST");
   let calledWith: unknown = "not-called";
   await middleware(req, {} as Response, (err?: unknown) => {
@@ -86,4 +92,24 @@ test("apiKeyAuth puebla el contexto de request y continúa con una key válida d
   assert.equal(req.userRole, "admin");
   assert.equal(req.adminId, "admin-1");
   assert.deepEqual(req.permissions, []);
+});
+
+test("QA-023: apiKeyAuth rechaza una key cuyo Admin dueño fue bloqueado", async () => {
+  const apiKey = makeApiKey({ scopes: ["read", "write"] });
+  const middleware = makeApiKeyAuth(makeRepo(apiKey), makeUsers({ id: "admin-1", role: "admin", isBlocked: true }));
+  let calledWith: unknown;
+  await middleware(fakeReq({ "x-api-key": PLAIN_KEY }), {} as Response, (err?: unknown) => {
+    calledWith = err;
+  });
+  assert.ok(calledWith instanceof UnauthorizedError);
+});
+
+test("QA-023: apiKeyAuth rechaza una key cuyo Admin dueño fue eliminado", async () => {
+  const apiKey = makeApiKey({ scopes: ["read"] });
+  const middleware = makeApiKeyAuth(makeRepo(apiKey), makeUsers(null));
+  let calledWith: unknown;
+  await middleware(fakeReq({ "x-api-key": PLAIN_KEY }), {} as Response, (err?: unknown) => {
+    calledWith = err;
+  });
+  assert.ok(calledWith instanceof UnauthorizedError);
 });

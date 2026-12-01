@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService, AuthResponse } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
@@ -134,8 +134,10 @@ export class ProfileComponent {
       this.showToastFeedback('Las contraseñas no coinciden.');
       return;
     }
-    this.http.put('/api/v1/users/profile/password', { currentPassword, newPassword }).subscribe({
-      next: () => {
+    this.http.put<AuthResponse>('/api/v1/users/profile/password', { currentPassword, newPassword }).subscribe({
+      next: (res) => {
+        // QA-004: el cambio cerró todas las sesiones de la cuenta; el backend reemite esta.
+        this.authService.adoptSession(res);
         this.profileForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
         this.showToastFeedback('Contraseña actualizada exitosamente.');
       },

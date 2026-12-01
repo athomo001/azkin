@@ -203,6 +203,7 @@ import { makeVerifyPeerSecret } from "./infrastructure/http/middlewares/verify-p
 
 import { makeAuthGuard } from "./infrastructure/http/middlewares/auth-guard";
 import { makeApiKeyAuth } from "./infrastructure/http/middlewares/api-key-auth";
+import { makeCredentialRateLimiter } from "./infrastructure/http/middlewares/rate-limit";
 import { makeMetricsAuth } from "./infrastructure/http/middlewares/metrics-auth";
 import { errorHandler } from "./infrastructure/http/middlewares/error-handler";
 import { licenseNotice } from "./infrastructure/http/middlewares/license-notice";
@@ -307,7 +308,7 @@ export function buildContainer(env: Env): AppContainer {
   });
 
   // Tiempo real + alertas
-  const publisher = new SocketIoGateway(io, tokens);
+  const publisher = new SocketIoGateway(io, tokens, users);
   const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
 
   // Checkers + concurrencia
@@ -456,6 +457,7 @@ export function buildContainer(env: Env): AppContainer {
     hasher,
     auditLog,
     listThemeModes,
+    tokens,
   );
   const backupController = new BackupController(
     createBackup,
@@ -650,7 +652,10 @@ export function buildContainer(env: Env): AppContainer {
 
   // Rutas
   const authGuard = makeAuthGuard(tokens, users);
-  const apiKeyAuth = makeApiKeyAuth(apiKeysRepo);
+  const apiKeyAuth = makeApiKeyAuth(apiKeysRepo, users);
+  // QA-023: límites por credencial (ver makeCredentialRateLimiter).
+  const publicApiRateLimit = makeCredentialRateLimiter("x-api-key", 300, 1);
+  const federationPeerRateLimit = makeCredentialRateLimiter("x-federation-secret", 300, 1);
   const metricsAuth = makeMetricsAuth(env);
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", version: appVersion, uptimeSeconds: Math.floor(process.uptime()) });
@@ -680,10 +685,10 @@ export function buildContainer(env: Env): AppContainer {
   // sesión JWT — la autorización es el secreto compartido en el header X-Federation-Secret (ver
   // verify-peer-secret.ts), no un certificado de cliente ni un listener dedicado.
   const verifyPeerSecret = makeVerifyPeerSecret(federatedInstancesRepo, decryptPrivateKey, federationEncryptionKey);
-  app.use("/api/v1/federation/peer", federationPeerRoutes(federationPeerController, verifyPeerSecret));
+  app.use("/api/v1/federation/peer", federationPeerRateLimit, federationPeerRoutes(federationPeerController, verifyPeerSecret));
   // API pública autenticada por API Key en vez de sesión JWT — reutiliza el mismo
   // MonitorController/monitorRoutes, sin duplicar lógica de negocio.
-  app.use("/api/public/v1/monitors", apiKeyAuth, monitorRoutes(monitorController));
+  app.use("/api/public/v1/monitors", publicApiRateLimit, apiKeyAuth, monitorRoutes(monitorController));
   app.use(errorHandler);
 
   // Tick del cron de informes periódicos (AZ-045 / QA-001): cada minuto envía las definiciones
