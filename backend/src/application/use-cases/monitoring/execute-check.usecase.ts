@@ -12,6 +12,11 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
 import { NetworkDiagnostics } from "../../../infrastructure/services/network-diagnostics";
+import { IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-debug-trace-repository";
+import { isDebugActive } from "../../services/debug-mode";
+import { classifyCheckError } from "../../services/check-error-code";
+import { stripUrlCredentials } from "../../services/monitor-secrets";
+import { IMonitorDebugTrace } from "../../../domain/entities/monitor-debug-trace";
 import { logger } from "../../../infrastructure/logger";
 
 /** Estado runtime que aporta el scheduler para decidir reintentos/transiciones. */
@@ -58,12 +63,18 @@ export class ExecuteCheckUseCase {
     // para que el usuario quede al tanto del veredicto final, en vez de perderse la resolución.
     // Configurable en caliente desde /settings → Sistema (mismo patrón que los otros dos campos).
     private readonly monitoringConfig: IMonitoringEngineConfigResolver,
+    // QA-036: destino de las trazas del modo debug. Opcional para no romper llamadores/tests.
+    private readonly debugTraces?: IMonitorDebugTraceRepository,
   ) {}
 
   async execute(monitor: IMonitor, ctx: CheckContext): Promise<CheckOutcome> {
+    const startedAt = performance.now();
+    // QA-036: en modo debug el chequeo corre igual (mismo intervalo, reintentos y aceleración),
+    // pero no envía alertas, su heartbeat queda fuera del uptime/informes y se guarda una traza.
+    const debug = isDebugActive(monitor);
     const activeMaintenance = findActiveMaintenanceForMonitor(monitor, await this.maintenance.findActive());
     if (activeMaintenance) {
-      return this.recordMaintenanceBeat(monitor, ctx, activeMaintenance.name);
+      return this.recordMaintenanceBeat(monitor, ctx, activeMaintenance.name, debug, startedAt);
     }
 
     const { degradedLatencyMs, acceleratedIntervalSeconds, flapThreshold, flapWindowSeconds } =
@@ -73,13 +84,15 @@ export class ExecuteCheckUseCase {
     // confirmada, Azkin la revise más seguido (cada 15s) que durante la fase de verificación.
     const effectiveAcceleratedSeconds = Math.max(acceleratedIntervalSeconds, monitor.retryInterval);
 
-    const result = await this.registry.resolve(monitor.type).check(monitor);
+    const result = await this.registry.resolve(monitor.type).check(monitor, { debug });
 
     let status: MonitorStatus;
     let retryAttempts = ctx.retryAttempts;
     let nextDelaySeconds: number;
     let isLocalNetworkDown = false;
+    let networkChecked = false;
     let beatMsg = result.msg;
+    let rule: string;
 
     if (result.ok) {
       retryAttempts = 0;
@@ -90,29 +103,44 @@ export class ExecuteCheckUseCase {
         status = MonitorStatus.DEGRADED;
         nextDelaySeconds = effectiveAcceleratedSeconds;
         beatMsg = `Latencia alta: ${result.ping}ms (umbral ${degradedLatencyMs}ms)`;
+        rule = `Respuesta correcta pero latencia ${result.ping} ms > umbral ${degradedLatencyMs} ms → DEGRADED; próximo chequeo acelerado`;
       } else {
         status = MonitorStatus.UP;
         nextDelaySeconds = monitor.interval;
+        rule = `Chequeo correcto${result.ping !== null ? ` (${result.ping} ms ≤ umbral ${degradedLatencyMs} ms)` : ""} → UP`;
       }
     } else {
       // Si el chequeo falla, verificar si es debido a la falta de conexión local a Internet.
       // QA-032: solo para objetivos de Internet. Para un objetivo de LAN (o el propio servidor)
       // la salida a Internet es irrelevante: no se consulta, no se atribuye el fallo a un
       // "ISP Outage" y la alerta no se suprime por esa razón.
-      isLocalNetworkDown = isLanTarget(monitor) ? false : await NetworkDiagnostics.checkIsLocalNetworkDown();
+      networkChecked = !isLanTarget(monitor);
+      isLocalNetworkDown = networkChecked ? await NetworkDiagnostics.checkIsLocalNetworkDown() : false;
 
       if (retryAttempts < monitor.retries) {
         retryAttempts += 1;
         status = MonitorStatus.PENDING;
         nextDelaySeconds = monitor.retryInterval;
+        rule = `Chequeo fallido, reintento ${retryAttempts} de ${monitor.retries} → PENDING (todavía no es una caída confirmada)`;
       } else {
         status = MonitorStatus.DOWN;
         retryAttempts = 0;
         // Polling adaptativo: mientras el monitor no esté UP, se chequea más seguido para
         // registrar la curva de recuperación sin esperar el intervalo normal configurado.
         nextDelaySeconds = effectiveAcceleratedSeconds;
+        rule = monitor.retries > 0
+          ? `Chequeo fallido tras agotar ${monitor.retries} reintento(s) → DOWN confirmado; próximo chequeo acelerado`
+          : "Chequeo fallido sin reintentos configurados → DOWN; próximo chequeo acelerado";
       }
     }
+
+    // QA-035: tipo de fallo estructurado (para todos los monitores, no solo en debug).
+    const errorCode =
+      status === MonitorStatus.UP
+        ? null
+        : status === MonitorStatus.DEGRADED
+          ? "LATENCY"
+          : classifyCheckError({ msg: result.msg, systemCode: result.detail?.systemCode ?? null, httpStatus: result.detail?.httpStatus ?? null });
 
     const beat: IHeartbeat = {
       monitorId: monitor.id,
@@ -126,10 +154,20 @@ export class ExecuteCheckUseCase {
       certExpiryAt: (result as any).certExpiryAt,
       domainExpiry: (result as any).domainExpiry,
       isLocalNetworkDown,
+      debug,
+      errorCode,
     };
 
     await this.heartbeats.save(beat);
     this.realtime.publishHeartbeat(monitor, beat);
+
+    // Decisión de alerta, registrada en la traza de debug.
+    let alertDecision: IMonitorDebugTrace["alert"] = {
+      wouldNotify: false,
+      eventType: null,
+      channels: monitor.notificationIds.length,
+      suppressedBy: status === MonitorStatus.PENDING ? "reintento en curso (PENDING no alerta)" : "sin cambio de estado",
+    };
 
     // Alerta solo en transición confirmada UP/DOWN/DEGRADED (PENDING no dispara).
     const prevStatus = ctx.lastStatus;
@@ -164,6 +202,7 @@ export class ExecuteCheckUseCase {
             logger.warn(
               `[Diagnóstico de Red] Alerta omitida para monitor ${monitor.name} debido a ISP Outage local.`
             );
+            alertDecision = { ...alertDecision, suppressedBy: "posible corte de Internet del servidor (ISP Outage)" };
           }
         } else if (isFlapping) {
           if (isTransition) {
@@ -171,7 +210,18 @@ export class ExecuteCheckUseCase {
               `[Anti-flapping] Monitor ${monitor.name} osciló ${recentTransitionTimestamps.length} veces en ` +
               `${flapWindowSeconds}s — alerta suprimida hasta que se estabilice (umbral: ${flapThreshold}).`,
             );
+            alertDecision = {
+              ...alertDecision,
+              suppressedBy: `flapping: ${recentTransitionTimestamps.length} transiciones en ${flapWindowSeconds} s (umbral ${flapThreshold})`,
+            };
           }
+        } else if (lastNotifiedStatus !== status && debug) {
+          // QA-036: en debug no se notifica, pero se registra qué se habría enviado. Se da por
+          // "notificado" para que al salir del modo debug no llegue una ráfaga de alertas viejas.
+          const eventType: AlertEventType =
+            status === MonitorStatus.DOWN ? "DOWN" : status === MonitorStatus.DEGRADED ? "DEGRADED" : "RECOVERED";
+          alertDecision = { wouldNotify: true, eventType, channels: monitor.notificationIds.length, suppressedBy: "modo debug" };
+          lastNotifiedStatus = status;
         } else if (lastNotifiedStatus !== status) {
           // Cubre tanto la transición "normal" (se dispara en el mismo beat) como la alerta de
           // "estado actual" tras un período de flapping ya calmado (se dispara en un beat sin
@@ -192,6 +242,7 @@ export class ExecuteCheckUseCase {
             });
           }
           lastNotifiedStatus = status;
+          alertDecision = { wouldNotify: true, eventType, channels: monitor.notificationIds.length, suppressedBy: null };
 
           // Heurística post-caída (fire-and-forget, solo HTTP): un DOWN confirmado puede en
           // realidad ser un servidor vivo a nivel de red cuya app dejó de responder. No se
@@ -207,11 +258,36 @@ export class ExecuteCheckUseCase {
         // notificar todavía, así que tampoco hay "deuda" de notificación pendiente sobre este
         // estado inicial — evita que el próximo beat calmado se confunda con un settle real.
         lastNotifiedStatus = status;
+        alertDecision = { ...alertDecision, suppressedBy: "primer chequeo desde que se agendó el monitor" };
       }
       lastStatus = status;
     }
 
+    if (debug) {
+      await this.saveTrace({
+        monitorId: monitor.id,
+        timestamp: beat.timestamp,
+        trigger: "scheduled",
+        durationMs: Math.round(performance.now() - startedAt),
+        context: buildTraceContext(monitor, ctx),
+        result: { ok: result.ok, ping: result.ping, msg: beat.msg, errorCode, detail: result.detail ?? null },
+        network: { checked: networkChecked, localNetworkDown: isLocalNetworkDown },
+        decision: { status: MonitorStatus[status], rule, nextDelaySeconds },
+        alert: alertDecision,
+      });
+    }
+
     return { status, lastStatus, retryAttempts, nextDelaySeconds, recentTransitionTimestamps, lastNotifiedStatus };
+  }
+
+  /** Una traza que no se pudo guardar nunca debe interrumpir el monitoreo. */
+  private async saveTrace(trace: IMonitorDebugTrace): Promise<void> {
+    if (!this.debugTraces) return;
+    try {
+      await this.debugTraces.save(trace);
+    } catch (error) {
+      logger.error(`[Debug] No se pudo guardar la traza del monitor ${trace.monitorId}: ${String(error)}`);
+    }
   }
 
   /**
@@ -279,6 +355,8 @@ export class ExecuteCheckUseCase {
     monitor: IMonitor,
     ctx: CheckContext,
     windowName: string,
+    debug = false,
+    startedAt = performance.now(),
   ): Promise<CheckOutcome> {
     const beat: IHeartbeat = {
       monitorId: monitor.id,
@@ -287,10 +365,25 @@ export class ExecuteCheckUseCase {
       ping: null,
       msg: `En mantenimiento: ${windowName}`,
       isLocalNetworkDown: false,
+      debug,
     };
 
     await this.heartbeats.save(beat);
     this.realtime.publishHeartbeat(monitor, beat);
+
+    if (debug) {
+      await this.saveTrace({
+        monitorId: monitor.id,
+        timestamp: beat.timestamp,
+        trigger: "scheduled",
+        durationMs: Math.round(performance.now() - startedAt),
+        context: buildTraceContext(monitor, ctx),
+        result: { ok: true, ping: null, msg: beat.msg, errorCode: null, detail: null },
+        network: { checked: false, localNetworkDown: false },
+        decision: { status: "MAINTENANCE", rule: `Ventana de mantenimiento vigente ("${windowName}"): no se ejecuta el checker`, nextDelaySeconds: monitor.interval },
+        alert: { wouldNotify: false, eventType: null, channels: monitor.notificationIds.length, suppressedBy: "mantenimiento" },
+      });
+    }
 
     return {
       status: MonitorStatus.MAINTENANCE,
@@ -301,4 +394,31 @@ export class ExecuteCheckUseCase {
       lastNotifiedStatus: ctx.lastNotifiedStatus !== undefined ? ctx.lastNotifiedStatus : ctx.lastStatus,
     };
   }
+}
+
+/** Configuración efectiva y motivo del chequeo, para la traza de debug (QA-036). */
+export function buildTraceContext(monitor: IMonitor, ctx: CheckContext, manual = false): IMonitorDebugTrace["context"] {
+  const prev = ctx.lastStatus;
+  const reason: IMonitorDebugTrace["context"]["reason"] = manual
+    ? "manual"
+    : ctx.retryAttempts > 0
+      ? "retry"
+      : prev === MonitorStatus.DOWN || prev === MonitorStatus.DEGRADED
+        ? "accelerated"
+        : "normal";
+  return {
+    monitorName: monitor.name,
+    type: monitor.type,
+    target: stripUrlCredentials(monitor.target ?? ""),
+    interval: monitor.interval,
+    retries: monitor.retries,
+    retryInterval: monitor.retryInterval,
+    ignoreTls: monitor.ignoreTls === true,
+    sameHostAsAzkin: monitor.sameHostAsAzkin === true,
+    keyword: monitor.keyword ?? null,
+    keywordMethod: monitor.keywordMethod ?? null,
+    retryAttempt: ctx.retryAttempts,
+    reason,
+    previousStatus: prev === null ? null : MonitorStatus[prev],
+  };
 }

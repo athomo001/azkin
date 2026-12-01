@@ -76,6 +76,11 @@ export class MongooseMonitorRepository implements IMonitorRepository {
     return doc ? this.toDomain(doc) : null;
   }
 
+  async findInDebug(): Promise<IMonitor[]> {
+    const docs = await MonitorModel.find({ debugMode: true });
+    return docs.map((doc) => this.toDomain(doc));
+  }
+
   async update(id: string, data: UpdateMonitorData): Promise<IMonitor | null> {
     if (!Types.ObjectId.isValid(id)) return null;
 
@@ -172,6 +177,9 @@ export class MongooseMonitorRepository implements IMonitorRepository {
       lastOutageStartedAt: doc.lastOutageStartedAt ?? null,
       ongoingOutageStartedAt: doc.ongoingOutageStartedAt ?? null,
       outageRecoveryUpSince: doc.outageRecoveryUpSince ?? null,
+      debugMode: doc.debugMode ?? false,
+      debugUntil: doc.debugUntil ?? null,
+      debugStartedBy: doc.debugStartedBy ?? null,
 
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,

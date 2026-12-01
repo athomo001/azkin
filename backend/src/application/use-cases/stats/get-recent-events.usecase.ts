@@ -12,6 +12,8 @@ export interface RecentEventOutput {
   status: EventStatusLabel;
   ping: number | null;
   msg: string | null;
+  errorCode: string | null;
+  debug: boolean;
 }
 
 /**
@@ -52,6 +54,8 @@ export class GetRecentEventsUseCase {
         status: toEventStatusLabel(event.status),
         ping: event.ping,
         msg: event.msg,
+        errorCode: event.errorCode ?? null,
+        debug: event.debug ?? false,
       };
     });
   }

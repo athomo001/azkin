@@ -1,7 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import net from "net";
 import dgram from "dgram";
-import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
 
@@ -16,28 +16,37 @@ export class PortChecker implements ICheckStrategy {
 
   constructor(private readonly timeoutMs = 10_000) {}
 
-  async check(monitor: IMonitor): Promise<CheckResult> {
+  async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     const port = monitor.port ?? 0;
     const protocol = monitor.portProtocol ?? "tcp";
     const start = performance.now();
 
     const result = await this.attempt(protocol, monitor.target, port, this.timeoutMs);
-    if (result.ok) return { ok: true, ping: Math.round(performance.now() - start), msg: result.msg };
+    // QA-036: detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
+    const detail: CheckDetail | undefined = options.debug
+      ? {
+          systemCode: result.code ?? null,
+          connection: { host: monitor.target, port, protocol, ok: result.ok, ms: Math.round(performance.now() - start), code: result.code ?? null },
+        }
+      : undefined;
+    if (result.ok) return { ok: true, ping: Math.round(performance.now() - start), msg: result.msg, detail };
 
     // Ver same-host-fallback.ts: un servicio en el mismo servidor que Azkin puede no ser
     // alcanzable vía su IP LAN desde dentro del contenedor, aunque esté perfectamente arriba.
     if (shouldAttemptHostGatewayFallback(monitor.target, monitor.sameHostAsAzkin, result.code)) {
       const fallback = await this.attempt(protocol, HOST_GATEWAY_HOSTNAME, port, 5_000);
+      if (detail) detail.hostGatewayFallback = { attempted: true, host: HOST_GATEWAY_HOSTNAME, ok: fallback.ok, msg: fallback.msg, usedAsResult: fallback.ok };
       if (fallback.ok) {
         return {
           ok: true,
           ping: Math.round(performance.now() - start),
           msg: `Connected to ${monitor.target}:${port} (vía ${HOST_GATEWAY_HOSTNAME}, no alcanzable directamente desde el contenedor)`,
+          detail,
         };
       }
     }
 
-    return { ok: false, ping: null, msg: result.msg };
+    return { ok: false, ping: null, msg: result.msg, detail };
   }
 
   private attempt(protocol: "tcp" | "udp", host: string, port: number, timeoutMs: number): Promise<AttemptResult> {

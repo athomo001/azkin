@@ -20,3 +20,15 @@ export function stripUrlCredentials(target: string): string {
     return target;
   }
 }
+
+/** Cabeceras cuyo valor suele ser una credencial: se enmascaran en las trazas de debug (QA-036). */
+const SENSITIVE_HEADER_PATTERN = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-federation-secret)$|token|secret|password|apikey|api-key/i;
+
+/** Enmascara los valores de cabeceras sensibles; el resto se conserva tal cual. */
+export function maskHeaderValues(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    out[key] = SENSITIVE_HEADER_PATTERN.test(key) ? "••••" : value;
+  }
+  return out;
+}

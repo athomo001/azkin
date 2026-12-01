@@ -77,6 +77,12 @@ export interface IMonitor {
   ongoingOutageStartedAt?: Date | null;
   outageRecoveryUpSince?: Date | null;
 
+  // QA-036: modo debug — el monitor se sigue chequeando igual, pero no envía alertas, no cuenta en
+  // el uptime ni en los informes, y cada chequeo guarda una traza detallada (monitor_debug_traces).
+  debugMode?: boolean;
+  debugUntil?: Date | null; // null = sin vencimiento
+  debugStartedBy?: string | null;
+
   createdAt: Date;
   updatedAt: Date;
 }

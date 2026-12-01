@@ -50,6 +50,9 @@ export interface MonitorDoc {
   lastOutageStartedAt?: Date | null;
   ongoingOutageStartedAt?: Date | null;
   outageRecoveryUpSince?: Date | null;
+  debugMode?: boolean;
+  debugUntil?: Date | null;
+  debugStartedBy?: string | null;
 
   createdAt: Date;
   updatedAt: Date;
@@ -125,6 +128,10 @@ const monitorSchema = new Schema<MonitorDoc>(
     lastOutageStartedAt: { type: Date, default: null },
     ongoingOutageStartedAt: { type: Date, default: null },
     outageRecoveryUpSince: { type: Date, default: null },
+    // QA-036: modo debug (ver IMonitor.debugMode).
+    debugMode: { type: Boolean, default: false, index: true },
+    debugUntil: { type: Date, default: null },
+    debugStartedBy: { type: String, default: null },
   },
   { timestamps: true, versionKey: false },
 );

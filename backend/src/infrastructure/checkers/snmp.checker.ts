@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import dgram from "dgram";
-import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
 import { getErrorMessage } from "../../application/services/get-error-message";
 
@@ -80,7 +80,26 @@ export class SnmpChecker implements ICheckStrategy {
 
   constructor(private readonly timeoutMs = 5000) {}
 
-  async check(monitor: IMonitor): Promise<CheckResult> {
+  async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
+    const result = await this.run(monitor);
+    if (!options.debug) return result;
+    // QA-036: parámetros de la consulta para la traza (nunca la community ni las claves v3).
+    return {
+      ...result,
+      detail: {
+        snmp: {
+          target: monitor.target,
+          port: monitor.snmpPort || 161,
+          version: monitor.snmpVersion ?? "v2c",
+          oid: monitor.snmpOid || "1.3.6.1.2.1.1.5.0",
+          ok: result.ok,
+          ms: result.ping,
+        },
+      },
+    };
+  }
+
+  private async run(monitor: IMonitor): Promise<CheckResult> {
     const start = performance.now();
     const port = monitor.snmpPort || 161;
     const community = monitor.snmpCommunity || "public";

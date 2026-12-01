@@ -43,6 +43,8 @@ export class GetMonitorEventsUseCase {
       status: toEventStatusLabel(beat.status),
       ping: beat.ping,
       msg: beat.msg,
+      errorCode: beat.errorCode ?? null,
+      debug: beat.debug ?? false,
     }));
   }
 }

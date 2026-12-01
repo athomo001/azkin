@@ -12,4 +12,8 @@ export interface IHeartbeat {
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
   isLocalNetworkDown?: boolean;
+  /** QA-036: generado con el monitor en modo debug — fuera del uptime y de los informes. */
+  debug?: boolean;
+  /** QA-035: tipo de fallo estructurado (DNS, CONN_REFUSED, TIMEOUT, TLS_SELF_SIGNED…). */
+  errorCode?: string | null;
 }

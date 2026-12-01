@@ -1,5 +1,5 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
 import { Resolver } from "dns/promises";
 import { promise as pingPromise } from "ping";
@@ -27,7 +27,14 @@ export class DnsChecker implements ICheckStrategy {
     private readonly reachabilityTimeoutSeconds = 5,
   ) {}
 
-  async check(monitor: IMonitor): Promise<CheckResult> {
+  async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
+    const result = await this.run(monitor);
+    // El detalle (registros devueltos) solo viaja en debug (QA-036).
+    if (!options.debug) delete result.detail;
+    return result;
+  }
+
+  private async run(monitor: IMonitor): Promise<CheckResult> {
     const start = performance.now();
     const resolver = new Resolver();
 
@@ -48,19 +55,30 @@ export class DnsChecker implements ICheckStrategy {
       const records = await Promise.race([promise, timeoutPromise]);
       const ping = Math.round(performance.now() - start);
 
+      // QA-036: registros devueltos y servidor consultado, para la traza de debug.
+      const detail = { dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, ms: ping, records: JSON.parse(JSON.stringify(records ?? [])) } };
       if (!records || (Array.isArray(records) && records.length === 0)) {
-        return { ok: false, ping, msg: `No se encontraron registros del tipo ${recordType}` };
+        return { ok: false, ping, msg: `No se encontraron registros del tipo ${recordType}`, detail };
       }
 
       // Devuelve éxito y una descripción ligera de los registros devueltos
       const count = Array.isArray(records) ? records.length : 1;
-      return { ok: true, ping, msg: `Resuelto: ${count} registro(s) tipo ${recordType}` };
+      return { ok: true, ping, msg: `Resuelto: ${count} registro(s) tipo ${recordType}`, detail };
     } catch (error) {
       const queryError = getErrorMessage(error, "resolución fallida");
       const msg = monitor.dnsResolver
         ? await this.describeFailure(monitor.dnsResolver, queryError)
         : queryError;
-      return { ok: false, ping: null, msg };
+      const code = (error as { code?: unknown })?.code;
+      return {
+        ok: false,
+        ping: null,
+        msg,
+        detail: {
+          systemCode: typeof code === "string" ? code : null,
+          dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, error: queryError },
+        },
+      };
     }
   }
 
