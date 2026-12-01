@@ -212,15 +212,17 @@ export class QuickStatsPanelComponent {
   readonly selectMonitor = output<string>();
 
   readonly totalMonitors = computed(() => this.monitorService.monitors().length);
-  readonly activeCount = computed(() => this.monitorService.monitors().filter(m => m.isActive).length);
+  readonly activeCount = computed(() => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode).length);
   readonly downCount = computed(() => countActiveMonitorsByStatus(this.monitorService.monitors(), 'DOWN'));
   readonly degradedCount = computed(() => countActiveMonitorsByStatus(this.monitorService.monitors(), 'DEGRADED'));
   readonly pendingCount = computed(() => countActiveMonitorsByStatus(this.monitorService.monitors(), 'PENDING'));
-  readonly isAnyMonitorLocalNetworkDown = computed(() => this.monitorService.monitors().some(m => m.isLocalNetworkDown));
+  readonly isAnyMonitorLocalNetworkDown = computed(() =>
+    this.monitorService.monitors().some(m => m.isActive && !m.debugMode && m.isLocalNetworkDown),
+  );
   readonly incidentMonitors = computed(() =>
     this.monitorService
       .monitors()
-      .filter(m => m.isActive && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
+      .filter(m => m.isActive && !m.debugMode && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
       .sort((a, b) => {
         const aTime = a.lastCheckedAt ? new Date(a.lastCheckedAt).getTime() : 0;
         const bTime = b.lastCheckedAt ? new Date(b.lastCheckedAt).getTime() : 0;

@@ -1,6 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import http from "http";
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from "undici";
 import { discardResponseBody, extractFetchErrorMessage, HttpChecker } from "./http.checker";
 import { IMonitor } from "../../domain/entities/monitor";
@@ -135,4 +136,46 @@ test("QA-031: un 200 sin keyword sigue siendo UP tras liberar el body", async ()
   const result = await withMockedResponse(200, {}, () => new HttpChecker().check(makeMonitor()));
   assert.equal(result.ok, true);
   assert.equal(result.msg, "200 OK");
+});
+
+test("QA-036 verbose: HttpChecker en modo debug registra TCP, redirecciones, headers en bruto y enmascara secretos", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/start") {
+      res.writeHead(302, { Location: "/final", "X-Debug-Hop": "hop1" });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html", "Set-Cookie": "sid=super-secret-cookie" });
+    res.end("<html><body>OK_PANEL</body></html>");
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address() as { port: number };
+    const result = await new HttpChecker().check(
+      makeMonitor({
+        target: `http://127.0.0.1:${addr.port}/start`,
+        headers: { Authorization: "Bearer token-super-secreto", "X-Custom": "visible" },
+        keyword: "OK_PANEL",
+      }),
+      { debug: true },
+    );
+
+    assert.equal(result.ok, true);
+    const rawLog = (result.detail?.rawLog ?? []) as string[];
+    const joined = rawLog.join("\n");
+
+    assert.match(joined, /\* Inicio HTTP\(S\):/);
+    assert.match(joined, /\* Socket TCP conectado:/);
+    assert.match(joined, /> GET \/start HTTP\/1\.1/);
+    assert.match(joined, /\* Redirección #1 \(302\)/);
+    assert.match(joined, /> GET \/final HTTP\/1\.1/);
+    assert.match(joined, /< HTTP\/1\.1 200 OK/);
+    assert.match(joined, /Keyword "OK_PANEL".*ENCONTRADA/);
+    assert.ok(!joined.includes("token-super-secreto"), "No debe filtrar Authorization en rawLog");
+    assert.ok(!joined.includes("super-secret-cookie"), "No debe filtrar Set-Cookie en rawLog");
+    assert.equal((result.detail?.redirects as unknown[])?.length, 1);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

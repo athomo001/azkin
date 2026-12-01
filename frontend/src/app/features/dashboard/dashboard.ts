@@ -1309,9 +1309,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // Getters reactivos de contadores basados en el listado de monitores
   readonly totalMonitors = () => this.monitorService.monitors().length;
-  readonly activeCount = () => this.monitorService.monitors().filter(m => m.isActive).length;
-  readonly downCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'DOWN').length;
-  readonly pendingCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'PENDING').length;
+  readonly activeCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode).length;
+  readonly downCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'DOWN').length;
+  readonly pendingCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'PENDING').length;
   /** QA-035: filtro de la tabla de eventos por tipo de fallo ('' = todos, '__failures' = solo fallos). */
   readonly eventErrorFilter = signal<string>('');
   readonly eventErrorCodes = computed(() =>
@@ -1338,14 +1338,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   readonly maintenanceCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'MAINTENANCE').length;
-  readonly degradedCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'DEGRADED').length;
+  readonly degradedCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'DEGRADED').length;
   readonly groupIncidentMonitors = computed(() => {
     const group = this.selectedGroup();
     const monitors: IMonitor[] = group?.monitors ?? [];
     const severityOrder: Record<string, number> = { DOWN: 0, DEGRADED: 1, PENDING: 2 };
 
     return monitors
-      .filter((m) => m.isActive && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
+      // QA-036: los monitores en modo debug se diagnostican aparte y no disparan incidencias/alertas del grupo.
+      .filter((m) => m.isActive && !m.debugMode && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
       .sort((left, right) => {
         const severityDiff = (severityOrder[left.status] ?? 99) - (severityOrder[right.status] ?? 99);
         if (severityDiff !== 0) return severityDiff;
@@ -1410,20 +1411,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     return {
       groups: Object.entries(groupsMap).map(([name, monitors]) => {
-        // Para calcular el uptime promedio consolidado del grupo, consideramos
-        // únicamente aquellos monitores que están activos y tienen historial de uptime.
-        const active = monitors.filter(x => x.isActive && x.uptime24h !== null && x.uptime24h !== undefined);
-        const uptime = active.length === 0 ? 1.0 : active.reduce((sum, x) => sum + (x.uptime24h ?? 1), 0) / active.length;
-
-        // Determinar el peor estado consolidado basándose exclusivamente en los monitores activos.
-        // Un monitor pausado (inactivo) no debe propagar su estado caído al grupo.
-        let status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED' = 'UP';
-        const activeMonitors = monitors.filter(x => x.isActive);
-        if (activeMonitors.some(x => x.status === 'DOWN')) status = 'DOWN';
-        else if (activeMonitors.some(x => x.status === 'DEGRADED')) status = 'DEGRADED';
-        else if (activeMonitors.some(x => x.status === 'PENDING')) status = 'PENDING';
-        else if (activeMonitors.some(x => x.status === 'MAINTENANCE')) status = 'MAINTENANCE';
-
+        const { uptime, status } = this.summarizeGroupMonitors(monitors);
         const isCollapsed = !!this.collapsedGroups()[name];
 
         return { name, monitors, uptime, status, isCollapsed };
@@ -1528,20 +1516,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           return m;
         });
 
-        // Para la actualización en caliente, separamos los monitores activos para realizar
-        // la consolidación de latencia y estado del grupo sin que afecten los inactivos/pausados.
-        const activeMonitors = updatedMonitors.filter((m: any) => m.isActive);
-
-        // Recalcular latencia promedio del grupo considerando solo elementos activos.
-        const upMonitors = activeMonitors.filter((m: any) => m.lastPing !== undefined && m.lastPing !== null);
-        const avgPing = upMonitors.length > 0 ? Math.round(upMonitors.reduce((sum: number, m: any) => sum + (m.lastPing ?? 0), 0) / upMonitors.length) : 0;
-
-        // Determinar el peor estado consolidado del grupo usando solo monitores activos.
-        let groupStatus: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED' = 'UP';
-        if (activeMonitors.some((x: any) => x.status === 'DOWN')) groupStatus = 'DOWN';
-        else if (activeMonitors.some((x: any) => x.status === 'DEGRADED')) groupStatus = 'DEGRADED';
-        else if (activeMonitors.some((x: any) => x.status === 'PENDING')) groupStatus = 'PENDING';
-        else if (activeMonitors.some((x: any) => x.status === 'MAINTENANCE')) groupStatus = 'MAINTENANCE';
+        const { avgPing, status: groupStatus } = this.summarizeGroupMonitors(updatedMonitors);
 
         this.selectedGroup.set({
           ...currentGroup,
@@ -1776,10 +1751,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const g = this.groupedMonitors().groups.find(x => x.name === groupName);
     if (!g) return;
 
-    // Se obtienen únicamente los monitores que están activos y tienen una latencia válida
-    // para no contaminar el promedio inicial del grupo con valores de monitores en pausa.
-    const upMonitors = g.monitors.filter(m => m.isActive && m.lastPing !== undefined && m.lastPing !== null);
-    const avgPing = upMonitors.length > 0 ? Math.round(upMonitors.reduce((sum, m) => sum + (m.lastPing ?? 0), 0) / upMonitors.length) : 0;
+    const { avgPing } = this.summarizeGroupMonitors(g.monitors);
 
     this.selectedGroup.set({
       group: groupName,
@@ -1816,15 +1788,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const group = this.groupedMonitors().groups.find((g) => g.name === groupName);
     if (!group) return;
 
-    const activeMonitors = group.monitors.filter((m) => m.isActive);
-    const upMonitors = activeMonitors.filter((m) => m.lastPing !== undefined && m.lastPing !== null);
-    const avgPing = upMonitors.length > 0 ? Math.round(upMonitors.reduce((sum, m) => sum + (m.lastPing ?? 0), 0) / upMonitors.length) : 0;
-
-    let nextStatus: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED' = 'UP';
-    if (activeMonitors.some((m) => m.status === 'DOWN')) nextStatus = 'DOWN';
-    else if (activeMonitors.some((m) => m.status === 'DEGRADED')) nextStatus = 'DEGRADED';
-    else if (activeMonitors.some((m) => m.status === 'PENDING')) nextStatus = 'PENDING';
-    else if (activeMonitors.some((m) => m.status === 'MAINTENANCE')) nextStatus = 'MAINTENANCE';
+    const { avgPing, status: nextStatus } = this.summarizeGroupMonitors(group.monitors);
 
     const previousGroup = this.selectedGroup();
     const nextGroup = {
@@ -1844,12 +1808,38 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const nextMonitor = nextGroup.monitors[index] as IMonitor | undefined;
         return m.id !== nextMonitor?.id
           || m.status !== nextMonitor?.status
+          || m.debugMode !== nextMonitor?.debugMode
           || m.lastCheckedAt !== nextMonitor?.lastCheckedAt;
       });
 
     if (groupChanged) {
       this.selectedGroup.set(nextGroup);
     }
+  }
+
+  /**
+   * Consolida estado, latencia promedio y uptime 24 h de un grupo excluyendo monitores pausados y
+   * monitores en modo debug (QA-036: se diagnostican aparte y no contaminan alertas ni uptime).
+   */
+  private summarizeGroupMonitors(monitors: IMonitor[]): {
+    uptime: number;
+    avgPing: number;
+    status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
+  } {
+    const countable = monitors.filter((m) => m.isActive && !m.debugMode);
+    const withUptime = countable.filter((m) => m.uptime24h !== null && m.uptime24h !== undefined);
+    const uptime = withUptime.length === 0 ? 1.0 : withUptime.reduce((sum, m) => sum + (m.uptime24h ?? 1), 0) / withUptime.length;
+
+    const withPing = countable.filter((m) => m.lastPing !== undefined && m.lastPing !== null);
+    const avgPing = withPing.length > 0 ? Math.round(withPing.reduce((sum, m) => sum + (m.lastPing ?? 0), 0) / withPing.length) : 0;
+
+    let status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED' = 'UP';
+    if (countable.some((m) => m.status === 'DOWN')) status = 'DOWN';
+    else if (countable.some((m) => m.status === 'DEGRADED')) status = 'DEGRADED';
+    else if (countable.some((m) => m.status === 'PENDING')) status = 'PENDING';
+    else if (countable.some((m) => m.status === 'MAINTENANCE')) status = 'MAINTENANCE';
+
+    return { uptime, avgPing, status };
   }
 
   toggleGroupIncidentDrawer(): void {
@@ -2458,6 +2448,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.selectMonitor(monitor);
       this.showSuccessToast('Monitor creado y agendado con éxito.');
     }
+    this.syncSelectedMonitorAndGroupFromService();
     this.loadRecentIncidents();
   }
 

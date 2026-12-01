@@ -80,10 +80,10 @@ export class GroupDashboardComponent implements OnInit, OnDestroy {
     return el.clientWidth > 0 && el.clientHeight > 0;
   }
 
-  // Computed — filtra los monitores del grupo en estado DOWN para mostrar el panel de caídas
+  // Computed — filtra los monitores del grupo en estado DOWN (excluyendo debug/pausados) para el panel de caídas
   readonly downMonitors = () =>
     this.monitorService.monitors().filter(m =>
-      m.group === this.groupName() && m.status === 'DOWN'
+      m.group === this.groupName() && m.isActive && !m.debugMode && m.status === 'DOWN'
     );
 
   ngOnInit(): void {

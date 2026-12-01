@@ -2,6 +2,7 @@
 import net from "net";
 import dgram from "dgram";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
 
@@ -20,21 +21,30 @@ export class PortChecker implements ICheckStrategy {
     const port = monitor.port ?? 0;
     const protocol = monitor.portProtocol ?? "tcp";
     const start = performance.now();
+    const rawLog = options.debug ? new RawDebugLogger(start) : undefined;
+    rawLog?.log(`* Iniciando chequeo de puerto ${protocol.toUpperCase()} hacia ${monitor.target}:${port} (timeout=${this.timeoutMs}ms)`);
 
     const result = await this.attempt(protocol, monitor.target, port, this.timeoutMs);
+    const ms = Math.round(performance.now() - start);
+    rawLog?.log(
+      `* Resultado ${protocol.toUpperCase()} ${monitor.target}:${port} en ${ms} ms: ok=${result.ok}${result.code ? ` [${result.code}]` : ""} — ${result.msg}`,
+    );
     // QA-036: detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
     const detail: CheckDetail | undefined = options.debug
       ? {
           systemCode: result.code ?? null,
-          connection: { host: monitor.target, port, protocol, ok: result.ok, ms: Math.round(performance.now() - start), code: result.code ?? null },
+          connection: { host: monitor.target, port, protocol, ok: result.ok, ms, code: result.code ?? null },
+          rawLog: rawLog!.entries(),
         }
       : undefined;
-    if (result.ok) return { ok: true, ping: Math.round(performance.now() - start), msg: result.msg, detail };
+    if (result.ok) return { ok: true, ping: ms, msg: result.msg, detail };
 
     // Ver same-host-fallback.ts: un servicio en el mismo servidor que Azkin puede no ser
     // alcanzable vía su IP LAN desde dentro del contenedor, aunque esté perfectamente arriba.
     if (shouldAttemptHostGatewayFallback(monitor.target, monitor.sameHostAsAzkin, result.code)) {
+      rawLog?.log(`* Reintento fallback ${protocol.toUpperCase()} hacia ${HOST_GATEWAY_HOSTNAME}:${port}…`);
       const fallback = await this.attempt(protocol, HOST_GATEWAY_HOSTNAME, port, 5_000);
+      rawLog?.log(`* Fallback resultado: ok=${fallback.ok}${fallback.code ? ` [${fallback.code}]` : ""} — ${fallback.msg}`);
       if (detail) detail.hostGatewayFallback = { attempted: true, host: HOST_GATEWAY_HOSTNAME, ok: fallback.ok, msg: fallback.msg, usedAsResult: fallback.ok };
       if (fallback.ok) {
         return {

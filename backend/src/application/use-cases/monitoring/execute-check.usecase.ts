@@ -16,6 +16,7 @@ import { IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-d
 import { isDebugActive } from "../../services/debug-mode";
 import { classifyCheckError } from "../../services/check-error-code";
 import { stripUrlCredentials } from "../../services/monitor-secrets";
+import { appendRawLogEntries } from "../../services/raw-debug-log";
 import { IMonitorDebugTrace } from "../../../domain/entities/monitor-debug-trace";
 import { logger } from "../../../infrastructure/logger";
 
@@ -264,13 +265,21 @@ export class ExecuteCheckUseCase {
     }
 
     if (debug) {
+      const traceDetail = result.detail ?? null;
+      appendRawLogEntries(traceDetail, startedAt, [
+        ...(networkChecked
+          ? [`* Diagnóstico ISP Outage (target público): ${isLocalNetworkDown ? "sin conectividad externa (ISP Outage)" : "Internet OK"}`]
+          : []),
+        `* Decisión motor: ${MonitorStatus[status]}${errorCode ? ` (errorCode=${errorCode})` : ""} — ${rule} | próximo chequeo en ${nextDelaySeconds}s`,
+        `* Decisión alerta: ${alertDecision.wouldNotify ? `habría enviado ${alertDecision.eventType} por ${alertDecision.channels} canal(es)` : "no aplica"}${alertDecision.suppressedBy ? ` — suprimida por: ${alertDecision.suppressedBy}` : ""}`,
+      ]);
       await this.saveTrace({
         monitorId: monitor.id,
         timestamp: beat.timestamp,
         trigger: "scheduled",
         durationMs: Math.round(performance.now() - startedAt),
         context: buildTraceContext(monitor, ctx),
-        result: { ok: result.ok, ping: result.ping, msg: beat.msg, errorCode, detail: result.detail ?? null },
+        result: { ok: result.ok, ping: result.ping, msg: beat.msg, errorCode, detail: traceDetail },
         network: { checked: networkChecked, localNetworkDown: isLocalNetworkDown },
         decision: { status: MonitorStatus[status], rule, nextDelaySeconds },
         alert: alertDecision,

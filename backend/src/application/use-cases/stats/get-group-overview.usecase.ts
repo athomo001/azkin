@@ -9,6 +9,7 @@ import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
 import { NotFoundError } from "../../../domain/errors/domain-error";
 import { filterMonitorsByPermission } from "../../services/monitor-access-policy";
 import { combineMonitorStatus } from "../../services/combine-monitor-status";
+import { isDebugActive } from "../../services/debug-mode";
 
 export interface MonitorHistoryPoints {
   monitorId: string;
@@ -91,9 +92,9 @@ export class GetGroupOverviewUseCase {
 
     const history = await Promise.all(historyPromises);
 
-    // Se filtran únicamente los monitores que están activos para no penalizar el estado
-    // consolidado del grupo con el último estado registrado de un monitor pausado.
-    const activeMonitors = monitorsWithStatus.filter((m) => m.isActive);
+    // Se filtran únicamente los monitores activos y fuera de modo debug (QA-036) para no
+    // penalizar el estado consolidado del grupo con monitores pausados o en diagnóstico.
+    const activeMonitors = monitorsWithStatus.filter((m) => m.isActive && !isDebugActive(m));
     const overallStatus = activeMonitors.length === 0
       ? MonitorStatus.PENDING
       : combineMonitorStatus(activeMonitors.map((m) => m.lastStatus));
@@ -108,10 +109,9 @@ export class GetGroupOverviewUseCase {
   }
 
   private averagePing(monitors: (IMonitor & HeartbeatSummary)[]): number | null {
-    // Se filtran únicamente los monitores activos para calcular el promedio de latencia,
-    // previniendo que los pings históricos de elementos en pausa afecten el promedio actual.
+    // Excluye monitores en pausa o en modo debug (QA-036).
     const pings = monitors
-      .filter((m) => m.isActive)
+      .filter((m) => m.isActive && !isDebugActive(m))
       .map((m) => m.lastPing)
       .filter((p): p is number => p !== null);
     if (pings.length === 0) return null;

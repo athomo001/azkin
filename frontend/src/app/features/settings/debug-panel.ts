@@ -18,7 +18,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
-import { describeTraceStages, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
+import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
 
 /**
  * QA-036: Ajustes → Debug. Lista los monitores en modo debug (y los que conservan trazas) con sus
@@ -306,6 +306,19 @@ import { describeTraceStages, TRACE_STATUS_COLORS } from '../../core/utils/debug
               </div>
             </div>
             <details class="text-xs" open>
+              <summary class="cursor-pointer text-zinc-400 font-bold">Log en bruto (verbose)</summary>
+              @if (rawLog(d); as logText) {
+                <div class="mt-2 space-y-1.5">
+                  <div class="flex justify-end">
+                    <button (click)="copyRawLog(d)" class="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[11px] text-zinc-300">Copiar log</button>
+                  </div>
+                  <pre class="bg-black/80 border border-zinc-800 rounded-xl p-3 overflow-x-auto max-h-80 overflow-y-auto font-mono text-[11px] leading-relaxed text-emerald-200/90 whitespace-pre-wrap break-all">{{ logText }}</pre>
+                </div>
+              } @else {
+                <p class="mt-2 text-zinc-500">Esta traza es anterior al log en bruto; las nuevas trazas ya lo incluyen.</p>
+              }
+            </details>
+            <details class="text-xs">
               <summary class="cursor-pointer text-zinc-400 font-bold">Traza completa (JSON)</summary>
               <pre class="mt-2 bg-black/60 border border-zinc-800 rounded-xl p-3 overflow-x-auto text-[11px] text-zinc-300 whitespace-pre-wrap break-all">{{ d | json }}</pre>
             </details>
@@ -566,6 +579,16 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
 
   stages(d: DebugTrace): { label: string; value: string }[] {
     return describeTraceStages(d);
+  }
+
+  rawLog(d: DebugTrace): string {
+    return extractRawDebugLog(d);
+  }
+
+  copyRawLog(d: DebugTrace): void {
+    const text = extractRawDebugLog(d);
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).then(() => this.toast.show('Log en bruto copiado.'));
   }
 
   copyTrace(d: DebugTrace): void {
