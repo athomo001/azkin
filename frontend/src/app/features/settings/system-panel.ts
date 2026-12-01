@@ -6,6 +6,7 @@ import { HttpClient } from '@angular/common/http';
 import { LanguageService } from '../../core/services/language.service';
 import { ToastService } from '../../core/services/toast.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { SystemService, IInstanceIdentityResponse } from '../../core/services/system.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 interface SmtpStatus {
@@ -48,6 +49,31 @@ interface MonitoringEngineSettings {
   imports: [CommonModule, FormsModule],
   template: `
     <div class="max-w-6xl mx-auto space-y-6">
+      <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">
+        <div class="p-6 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-white tracking-tight">{{ lang.t('settings.system.instanceIdTitle') }}</h3>
+              <p class="text-[11px] text-zinc-500 mt-0.5">{{ lang.t('settings.system.instanceIdDesc') }}</p>
+            </div>
+            @if (instanceIdentity()?.sponsorUnlocked) {
+              <span class="shrink-0 text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
+                {{ lang.t('settings.system.sponsorVerified') }}
+              </span>
+            }
+          </div>
+          @if (instanceIdentity(); as identity) {
+            <div class="bg-zinc-950/60 border border-zinc-900 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <code class="font-mono text-[11px] text-zinc-300 break-all select-all">{{ identity.instanceId }}</code>
+              <button (click)="copyInstanceId(identity.instanceId)"
+                class="shrink-0 text-[10px] text-orange-500 hover:text-orange-400 font-bold px-2.5 py-1.5 rounded-lg border border-zinc-800 hover:border-orange-500/40 transition-colors uppercase tracking-wider">
+                {{ lang.t('settings.system.instanceIdCopy') }}
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">
         <div class="p-6 space-y-4">
           <div>
@@ -256,9 +282,11 @@ export class SystemPanelComponent {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   private readonly notificationService = inject(NotificationService);
+  private readonly systemService = inject(SystemService);
   public readonly lang = inject(LanguageService);
 
   readonly generatedTlsKey = signal<string | null>(null);
+  readonly instanceIdentity = signal<IInstanceIdentityResponse | null>(null);
 
   readonly smtpStatus = signal<SmtpStatus | null>(null);
   readonly isSendingTestEmail = signal(false);
@@ -283,10 +311,22 @@ export class SystemPanelComponent {
   };
 
   constructor() {
+    this.loadInstanceIdentity();
     this.loadSmtpStatus();
     this.notificationService.loadChannels().subscribe();
     this.loadAppSmtpChannel();
     this.loadMonitoringSettings();
+  }
+
+  loadInstanceIdentity(): void {
+    this.systemService.getInstanceIdentity().subscribe({
+      next: (identity) => this.instanceIdentity.set(identity),
+      error: () => {}
+    });
+  }
+
+  copyInstanceId(id: string): void {
+    navigator.clipboard.writeText(id).then(() => this.toast.show(this.lang.t('settings.system.instanceIdCopied')));
   }
 
   loadSmtpStatus(): void {

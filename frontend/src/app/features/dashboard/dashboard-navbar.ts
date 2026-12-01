@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ThemeModeSummary } from '../../core/services/theme-mode.service';
+import { SystemService } from '../../core/services/system.service';
 import { DnsToolsModalComponent } from './dns-tools-modal';
 
 /**
@@ -28,7 +29,22 @@ import { DnsToolsModalComponent } from './dns-tools-modal';
         <h1 class="text-2xl font-black text-orange-500 tracking-tight cursor-pointer hover:opacity-85 transition-opacity" (click)="logoClick.emit()">Azkin</h1>
         <span class="text-xs text-zinc-500 border border-zinc-800 px-2 py-0.5 rounded bg-zinc-900/80">PROD</span>
       </div>
-      <div class="flex items-center space-x-6">
+      <div class="flex flex-wrap items-center gap-4 lg:gap-6">
+        @if (systemService.sponsorVisible()) {
+          <a
+            [href]="systemService.sponsorUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            [title]="lang.t('sponsor.tooltip')"
+            [class]="sponsorButtonClass()"
+            class="inline-flex items-center rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white font-extrabold tracking-wide shadow-lg shadow-pink-500/30 hover:shadow-pink-500/50 hover:scale-[1.03] active:scale-95 transition-all"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" [class]="sponsorIconClass()" class="animate-pulse shrink-0">
+              <path d="m11.645 20.91-.007-.003-.022-.012a15.247 15.247 0 0 1-.383-.218 25.18 25.18 0 0 1-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0 1 12 5.052 5.5 5.5 0 0 1 16.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 0 1-4.244 3.17 15.247 15.247 0 0 1-.383.219l-.022.012-.007.004-.003.001a.752.752 0 0 1-.704 0l-.003-.001Z" />
+            </svg>
+            <span class="hidden sm:inline">{{ lang.t('sponsor.cta') }}</span>
+          </a>
+        }
         <button (click)="isDnsToolOpen.set(true)" class="text-zinc-400 hover:text-orange-500 transition-colors p-1.5 rounded-lg border border-zinc-800 bg-zinc-950/40" [title]="lang.t('dnsTool.button')">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253" />
@@ -123,6 +139,7 @@ export class DashboardNavbarComponent {
   readonly authService = inject(AuthService);
   readonly lang = inject(LanguageService);
   readonly themeService = inject(ThemeService);
+  readonly systemService = inject(SystemService);
   private readonly router = inject(Router);
 
   readonly activeModeId = input.required<string | null>();
@@ -133,6 +150,28 @@ export class DashboardNavbarComponent {
 
   readonly isThemeMenuOpen = signal(false);
   readonly isDnsToolOpen = signal(false);
+
+  private static readonly SPONSOR_BUTTON_TIERS = [
+    'gap-2 px-3.5 py-1.5 text-xs',
+    'gap-2 px-4 py-2 text-sm',
+    'gap-2.5 px-5 py-2.5 text-base',
+    'gap-3 px-6 py-3 text-lg ring-2 ring-pink-300/70',
+    'gap-3.5 px-8 py-4 text-xl ring-4 ring-amber-300/80 shadow-xl shadow-pink-500/60',
+  ];
+
+  private static readonly SPONSOR_ICON_TIERS = [
+    'w-4 h-4',
+    'w-5 h-5',
+    'w-5 h-5',
+    'w-6 h-6',
+    'w-7 h-7',
+  ];
+
+  readonly sponsorButtonClass = () =>
+    DashboardNavbarComponent.SPONSOR_BUTTON_TIERS[this.systemService.sponsorScaleLevel()];
+
+  readonly sponsorIconClass = () =>
+    DashboardNavbarComponent.SPONSOR_ICON_TIERS[this.systemService.sponsorScaleLevel()];
 
   /** Emoji del botón: el del modo activo, o 🎭 (neutral, D3) si no hay ninguno activo. */
   readonly activeModeEmoji = () => {

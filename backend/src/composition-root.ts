@@ -31,6 +31,7 @@ import { MongooseFederatedMonitorLinkRepository } from "./infrastructure/persist
 import { MongooseFederatedHeartbeatRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federated-heartbeat.repository";
 import { MongooseFederationSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federation-settings.repository";
 import { MongooseThemeModeSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-theme-mode-settings.repository";
+import { MongooseInstanceIdentityRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
 
 // Services
 import { JwtTokenService } from "./infrastructure/security/jwt-token-service";
@@ -136,6 +137,8 @@ import { GetAppSmtpChannelUseCase } from "./application/use-cases/system/get-app
 import { SetAppSmtpChannelUseCase } from "./application/use-cases/system/set-app-smtp-channel.usecase";
 import { GetMonitoringEngineSettingsUseCase } from "./application/use-cases/system/get-monitoring-engine-settings.usecase";
 import { SetMonitoringEngineSettingsUseCase } from "./application/use-cases/system/set-monitoring-engine-settings.usecase";
+import { GetSponsorStatusUseCase } from "./application/use-cases/system/get-sponsor-status.usecase";
+import { GetInstanceIdentityUseCase } from "./application/use-cases/system/get-instance-identity.usecase";
 
 // Use cases de Modos Temáticos (spec/07-modos-tematicos.md)
 import { ListThemeModesUseCase } from "./application/use-cases/theme-modes/list-theme-modes.usecase";
@@ -304,6 +307,7 @@ export function buildContainer(env: Env): AppContainer {
   const federatedHeartbeatsRepo = new MongooseFederatedHeartbeatRepository();
   const federationSettingsRepo = new MongooseFederationSettingsRepository();
   const themeModeSettingsRepo = new MongooseThemeModeSettingsRepository();
+  const instanceIdentityRepo = new MongooseInstanceIdentityRepository();
   // Dirección pública guardada una sola vez por el Admin (ver SetFederationOwnUrlUseCase) — se
   // reutiliza al invitar y al unirse, en vez de pedirla a mano en cada una. `null` si todavía no
   // se configuró (los use-cases que la necesitan lanzan un error claro pidiendo configurarla).
@@ -463,6 +467,8 @@ export function buildContainer(env: Env): AppContainer {
     flapWindowSeconds: env.flapWindowSeconds,
   });
   const setMonitoringEngineSettings = new SetMonitoringEngineSettingsUseCase(monitoringEngineSettingsRepo, auditLog);
+  const getSponsorStatus = new GetSponsorStatusUseCase(instanceIdentityRepo);
+  const getInstanceIdentity = new GetInstanceIdentityUseCase(instanceIdentityRepo);
 
   // Instanciación de Use cases de Modos Temáticos (spec/07-modos-tematicos.md)
   const listThemeModes = new ListThemeModesUseCase(themeModesScanner, themeModeSettingsRepo);
@@ -542,6 +548,8 @@ export function buildContainer(env: Env): AppContainer {
     setAppSmtpChannel,
     getMonitoringEngineSettings,
     setMonitoringEngineSettings,
+    getSponsorStatus,
+    getInstanceIdentity,
   );
   const apiKeyController = new ApiKeyController(createApiKey, listApiKeys, revokeApiKey, deleteApiKey);
   const themeModeController = new ThemeModeController(listThemeModes, setThemeModeSettings, "/theme-assets");
@@ -726,7 +734,7 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/v1/users", authGuard, userRoutes(userController));
   app.use("/api/v1/backup", authGuard, backupRoutes(backupController));
   app.use("/api/v1/notifications", authGuard, notificationRoutes(notificationController));
-  app.use("/api/v1/system", authGuard, systemRoutes(systemController));
+  app.use("/api/v1/system", systemRoutes(systemController, authGuard));
   app.use("/api/v1/api-keys", authGuard, apiKeyRoutes(apiKeyController));
   app.use("/api/v1/audit-log", authGuard, auditLogRoutes(auditLogController));
   app.use("/api/v1/maintenance", authGuard, maintenanceRoutes(maintenanceController));

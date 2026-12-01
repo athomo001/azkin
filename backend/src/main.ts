@@ -6,10 +6,15 @@ import { logger } from "./infrastructure/logger";
 import { seedFirstAdmin } from "./infrastructure/config/seed-first-admin";
 import { MongooseUserRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-user.repository";
 import { BcryptPasswordHasher } from "./infrastructure/security/bcrypt-password-hasher";
+import { MongooseInstanceIdentityRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
+import { generateBase62InstanceId } from "./application/services/sponsor-unlock";
 
 async function bootstrap(): Promise<void> {
   await connectMongo(env.mongoUri);
   logger.info("Connected to MongoDB");
+
+  // Asegurar que la identidad única persistente (64 chars) exista desde el primer arranque.
+  await new MongooseInstanceIdentityRepository().getOrCreate(() => generateBase62InstanceId());
 
   // Ejecutar el seeder del primer admin antes de arrancar el contenedor de DI
   await seedFirstAdmin(new MongooseUserRepository(), new BcryptPasswordHasher(), env);
