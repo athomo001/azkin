@@ -4,7 +4,7 @@ Todos los cambios notables de **Azkin** se documentan aquí.
 
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y sigue [Versionado Semántico](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [1.5.1] - 2026-12-01
 
 ### Added
 
