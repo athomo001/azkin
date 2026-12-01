@@ -1,7 +1,9 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import tls from "tls";
-import { Agent, fetch as undiciFetch } from "undici";
-import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import dns from "dns";
+import { Agent, Dispatcher, fetch as undiciFetch, getGlobalDispatcher } from "undici";
+import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
 
@@ -18,7 +20,26 @@ interface CachedEntry<T> {
 interface SslExpiryInfo {
   days: number | null;
   expiresAt: Date | null;
+  /** QA-036: datos del certificado para la traza de debug (mismo sondeo diario, sin conexión extra). */
+  cert?: TlsCertSummary | null;
 }
+
+export interface TlsCertSummary {
+  subject: string | null;
+  issuer: string | null;
+  subjectAltName: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  selfSigned: boolean;
+  /** Si el certificado valida contra las CAs del contenedor (independiente de `ignoreTls`). */
+  authorized: boolean;
+  authorizationError: string | null;
+  protocol: string | null;
+  cipher: string | null;
+}
+
+/** Tope del fragmento de body guardado en la traza de debug. */
+export const DEBUG_BODY_SNIPPET_BYTES = 2048;
 
 interface DomainExpiryInfo {
   days: number | null;
@@ -41,6 +62,14 @@ export function extractFetchErrorMessage(error: unknown): string {
     return error.message;
   }
   return "request failed";
+}
+
+function safeOrigin(target: string): string {
+  try {
+    return new URL(target).origin;
+  } catch {
+    return "";
+  }
 }
 
 function isIpAddress(hostname: string): boolean {
@@ -139,15 +168,30 @@ function getSslExpiryInfo(host: string, port = 443): Promise<SslExpiryInfo> {
         },
         () => {
           const cert = socket.getPeerCertificate();
+          const summary: TlsCertSummary | null =
+            cert && Object.keys(cert).length > 0
+              ? {
+                  subject: formatDn(cert.subject),
+                  issuer: formatDn(cert.issuer),
+                  subjectAltName: cert.subjectaltname ?? null,
+                  validFrom: cert.valid_from ?? null,
+                  validTo: cert.valid_to ?? null,
+                  selfSigned: formatDn(cert.subject) === formatDn(cert.issuer),
+                  authorized: socket.authorized,
+                  authorizationError: socket.authorizationError ? String(socket.authorizationError) : null,
+                  protocol: socket.getProtocol() ?? null,
+                  cipher: socket.getCipher()?.name ?? null,
+                }
+              : null;
           socket.destroy();
           if (cert && cert.valid_to) {
             const expiryDate = new Date(cert.valid_to);
             if (Number.isFinite(expiryDate.getTime())) {
-              resolve({ days: computeDaysUntil(expiryDate), expiresAt: expiryDate });
+              resolve({ days: computeDaysUntil(expiryDate), expiresAt: expiryDate, cert: summary });
               return;
             }
           }
-          resolve({ days: null, expiresAt: null });
+          resolve({ days: null, expiresAt: null, cert: summary });
         },
       );
       socket.on("error", () => {
@@ -162,6 +206,12 @@ function getSslExpiryInfo(host: string, port = 443): Promise<SslExpiryInfo> {
       resolve({ days: null, expiresAt: null });
     }
   });
+}
+
+function formatDn(dn: unknown): string | null {
+  if (!dn || typeof dn !== "object") return null;
+  const parts = Object.entries(dn as Record<string, unknown>).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join("+") : String(v)}`);
+  return parts.length ? parts.join(", ") : null;
 }
 
 function extractRdapExpirationDate(payload: unknown): Date | null {
@@ -250,16 +300,17 @@ export async function discardResponseBody(res: { body: ReadableStream<Uint8Array
 /** Metadata best-effort de certificado SSL y dominio, cacheada 24 h por host (ver withDailyCache). */
 async function collectHttpMetadata(
   target: string,
-): Promise<Pick<CheckResult, "certExpiry" | "certExpiryAt" | "domainExpiry">> {
+): Promise<Pick<CheckResult, "certExpiry" | "certExpiryAt" | "domainExpiry"> & { cert: TlsCertSummary | null }> {
   let certExpiry: number | null = null;
   let certExpiryAt: Date | null = null;
   let domainExpiry: number | null = null;
+  let cert: TlsCertSummary | null = null;
 
   let targetUrl: URL;
   try {
     targetUrl = new URL(target);
   } catch {
-    return { certExpiry, certExpiryAt, domainExpiry };
+    return { certExpiry, certExpiryAt, domainExpiry, cert };
   }
 
   try {
@@ -271,6 +322,7 @@ async function collectHttpMetadata(
       );
       certExpiry = sslInfo.days;
       certExpiryAt = sslInfo.expiresAt;
+      cert = sslInfo.cert ?? null;
     }
   } catch {
     // Metadata SSL es best-effort; no debe romper el check principal.
@@ -285,7 +337,77 @@ async function collectHttpMetadata(
     // Metadata WHOIS/RDAP es best-effort; no debe romper el check principal.
   }
 
-  return { certExpiry, certExpiryAt, domainExpiry };
+  return { certExpiry, certExpiryAt, domainExpiry, cert };
+}
+
+/** Código de sistema de un error de undici/Node (`ECONNREFUSED`, `CERT_HAS_EXPIRED`…). */
+function extractSystemCode(error: unknown): string | null {
+  const cause = (error as { cause?: { code?: unknown } })?.cause;
+  if (cause && typeof cause.code === "string") return cause.code;
+  const own = (error as { code?: unknown })?.code;
+  return typeof own === "string" ? own : null;
+}
+
+/** Cadena de `cause` completa (mensaje + código) para la traza. */
+function describeErrorChain(error: unknown): { message: string; code: string | null }[] {
+  const chain: { message: string; code: string | null }[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 5; depth++) {
+    if (current instanceof Error) {
+      const code = (current as { code?: unknown }).code;
+      chain.push({ message: current.message, code: typeof code === "string" ? code : null });
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      chain.push({ message: String(current), code: null });
+      break;
+    }
+  }
+  return chain;
+}
+
+/** Sockets abiertos/ocupados hacia el origen del objetivo, según el pool de undici (QA-031). */
+function snapshotConnections(dispatcher: Dispatcher, origin: string): Record<string, number> | null {
+  try {
+    const stats = (dispatcher as unknown as { stats?: Record<string, Record<string, number>> }).stats;
+    const entry = stats?.[origin];
+    if (!entry) return { connected: 0, free: 0, pending: 0, queued: 0, running: 0, size: 0 };
+    return {
+      connected: entry.connected ?? 0,
+      free: entry.free ?? 0,
+      pending: entry.pending ?? 0,
+      queued: entry.queued ?? 0,
+      running: entry.running ?? 0,
+      size: entry.size ?? 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Lee como mucho `maxBytes` del body y libera el resto de la conexión. */
+async function readBodySnippet(res: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
+  if (!res.body) return { text: "", truncated: false };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  try {
+    while (size < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+    if (size >= maxBytes) truncated = true;
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // ya cerrado
+    }
+  }
+  const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  return { text: buffer.subarray(0, maxBytes).toString("utf8"), truncated };
 }
 
 /**
@@ -298,7 +420,8 @@ export class HttpChecker implements ICheckStrategy {
 
   constructor(private readonly timeoutMs = 15_000) {} // Timeout máximo de 15 segundos según spec
 
-  async check(monitor: IMonitor): Promise<CheckResult> {
+  async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
+    const debug = options.debug === true;
     const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     const headers: Record<string, string> = {
       "User-Agent": monitor.userAgent || defaultUserAgent,
@@ -313,6 +436,20 @@ export class HttpChecker implements ICheckStrategy {
     // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
     const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : undefined;
 
+    // QA-036: detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
+    // conexión contra el equipo) y se toma una foto de los sockets ya abiertos hacia ese origen.
+    const detail: CheckDetail | undefined = debug ? { stages: {} } : undefined;
+    if (detail) {
+      await this.collectPreRequestDetail(monitor, dispatcher ?? getGlobalDispatcher(), detail);
+      detail.request = {
+        method: "GET",
+        url: stripUrlCredentials(monitor.target),
+        ignoreTls: monitor.ignoreTls === true,
+        headers: maskHeaderValues(headers),
+        timeoutMs: this.timeoutMs,
+      };
+    }
+
     // QA-033: el timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
     // del sondeo SSL/RDAP (hasta 4 s + 8 s en cada miss de caché), lo que inflaba el `ping`
     // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
@@ -321,15 +458,42 @@ export class HttpChecker implements ICheckStrategy {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let result: CheckResult;
     try {
-      result = await this.request(monitor, headers, dispatcher, controller.signal, start);
+      result = await this.request(monitor, headers, dispatcher, controller.signal, start, detail);
     } finally {
       clearTimeout(timer);
     }
 
     // Metadata SSL/WHOIS DESPUÉS de la petición (no en paralelo ni antes): así nunca se abre una
     // segunda conexión contra el equipo mientras se lo está chequeando (QA-031/033).
-    const metadata = await collectHttpMetadata(monitor.target);
-    return { ...result, ...metadata };
+    const { cert, ...metadata } = await collectHttpMetadata(monitor.target);
+    if (detail) {
+      detail.tls = cert;
+      detail.connectionsAfter = snapshotConnections(dispatcher ?? getGlobalDispatcher(), safeOrigin(monitor.target));
+    }
+    return { ...result, ...metadata, detail };
+  }
+
+  private async collectPreRequestDetail(monitor: IMonitor, dispatcher: Dispatcher, detail: CheckDetail): Promise<void> {
+    let url: URL;
+    try {
+      url = new URL(monitor.target);
+    } catch {
+      return;
+    }
+    const stages = detail.stages as Record<string, unknown>;
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    if (!isIpAddress(host)) {
+      const dnsStart = performance.now();
+      try {
+        const addresses = await dns.promises.lookup(host, { all: true });
+        stages.dns = { ok: true, ms: Math.round(performance.now() - dnsStart), addresses: addresses.map((a) => a.address) };
+      } catch (error) {
+        stages.dns = { ok: false, ms: Math.round(performance.now() - dnsStart), error: extractFetchErrorMessage(error), code: extractSystemCode(error) };
+      }
+    } else {
+      stages.dns = { skipped: true, reason: "el objetivo es una IP" };
+    }
+    detail.connectionsBefore = snapshotConnections(dispatcher, url.origin);
   }
 
   private async request(
@@ -338,6 +502,7 @@ export class HttpChecker implements ICheckStrategy {
     dispatcher: Agent | undefined,
     signal: AbortSignal,
     start: number,
+    detail?: CheckDetail,
   ): Promise<CheckResult> {
     try {
       const res = await undiciFetch(monitor.target, {
@@ -349,6 +514,18 @@ export class HttpChecker implements ICheckStrategy {
 
       const ping = Math.round(performance.now() - start);
       let ok = res.status < 400;
+      if (detail) {
+        detail.httpStatus = res.status;
+        detail.response = {
+          status: res.status,
+          statusText: res.statusText,
+          finalUrl: stripUrlCredentials(res.url || monitor.target),
+          redirected: res.redirected,
+          // Tiempo hasta recibir las cabeceras: incluye DNS + TCP + TLS + espera del servidor.
+          ttfbMs: ping,
+          headers: maskHeaderValues(Object.fromEntries(res.headers.entries())),
+        };
+      }
 
       const isCloudflare = res.headers.get("server")?.toLowerCase().includes("cloudflare") ||
                            res.headers.get("cf-ray") !== null ||
@@ -369,13 +546,18 @@ export class HttpChecker implements ICheckStrategy {
       }
 
       if (!ok) {
-        await discardResponseBody(res);
+        await this.finishBody(res, detail, start);
         return { ok: false, ping, msg };
       }
 
       if (monitor.keyword) {
         const bodyText = await res.text();
         const contains = bodyText.includes(monitor.keyword);
+        if (detail) {
+          (detail.response as Record<string, unknown>).totalMs = Math.round(performance.now() - start);
+          detail.body = { snippet: bodyText.slice(0, DEBUG_BODY_SNIPPET_BYTES), truncated: bodyText.length > DEBUG_BODY_SNIPPET_BYTES, bytes: Buffer.byteLength(bodyText) };
+          detail.keyword = { keyword: monitor.keyword, method: monitor.keywordMethod ?? "presence", found: contains };
+        }
 
         if (monitor.keywordMethod === "absence" && contains) {
           return { ok: false, ping, msg: `Keyword found: "${monitor.keyword}"` };
@@ -387,20 +569,36 @@ export class HttpChecker implements ICheckStrategy {
         // QA-031: sin keyword el body no se necesita, pero hay que liberarlo: un body sin
         // consumir retiene la conexión hasta el GC, y en equipos con pocas conexiones HTTPS
         // simultáneas (iLO/XCC/iDRAC, Proxmox) eso termina en timeouts/ECONNRESET intermitentes.
-        await discardResponseBody(res);
+        await this.finishBody(res, detail, start);
       }
 
       return { ok: true, ping, msg };
     } catch (error) {
+      if (detail) {
+        detail.systemCode = extractSystemCode(error);
+        detail.error = { chain: describeErrorChain(error), elapsedMs: Math.round(performance.now() - start) };
+      }
       if (error instanceof Error && error.name === "AbortError") {
+        if (detail) detail.systemCode = "ETIMEDOUT";
         return { ok: false, ping: null, msg: "timeout" };
       }
 
-      const fallback = await this.tryHostGatewayFallback(monitor, error, headers, dispatcher, start);
+      const fallback = await this.tryHostGatewayFallback(monitor, error, headers, dispatcher, start, detail);
       if (fallback) return fallback;
 
       return { ok: false, ping: null, msg: extractFetchErrorMessage(error) };
     }
+  }
+
+  /** Sin debug descarta el body (QA-031); en debug guarda hasta 2 KB y libera el resto. */
+  private async finishBody(res: { body: ReadableStream<Uint8Array> | null }, detail: CheckDetail | undefined, start: number): Promise<void> {
+    if (!detail) {
+      await discardResponseBody(res);
+      return;
+    }
+    const { text, truncated } = await readBodySnippet(res, DEBUG_BODY_SNIPPET_BYTES);
+    (detail.response as Record<string, unknown>).totalMs = Math.round(performance.now() - start);
+    detail.body = { snippet: text, truncated };
   }
 
   /**
@@ -420,6 +618,7 @@ export class HttpChecker implements ICheckStrategy {
     headers: Record<string, string>,
     dispatcher: Agent | undefined,
     start: number,
+    detail?: CheckDetail,
   ): Promise<CheckResult | null> {
     const code = (originalError as { cause?: { code?: string } })?.cause?.code;
 
@@ -431,6 +630,8 @@ export class HttpChecker implements ICheckStrategy {
     }
     if (!shouldAttemptHostGatewayFallback(fallbackUrl.hostname, monitor.sameHostAsAzkin, code)) return null;
     fallbackUrl.hostname = HOST_GATEWAY_HOSTNAME;
+    const fallbackTrace: Record<string, unknown> = { attempted: true, url: stripUrlCredentials(fallbackUrl.toString()) };
+    if (detail) detail.hostGatewayFallback = fallbackTrace;
 
     const fallbackController = new AbortController();
     const fallbackTimer = setTimeout(() => fallbackController.abort(), 5_000);
@@ -442,12 +643,15 @@ export class HttpChecker implements ICheckStrategy {
         dispatcher,
       });
       await discardResponseBody(res);
+      fallbackTrace.status = res.status;
       if (res.status >= 400) return null;
+      fallbackTrace.usedAsResult = true;
       const ping = Math.round(performance.now() - start);
       const msg = `${res.status} ${res.statusText}`.trim() +
         ` (vía ${HOST_GATEWAY_HOSTNAME}: ${monitor.target} no alcanzable directamente desde el contenedor)`;
       return { ok: true, ping, msg };
-    } catch {
+    } catch (error) {
+      fallbackTrace.error = extractFetchErrorMessage(error);
       return null;
     } finally {
       clearTimeout(fallbackTimer);

@@ -1,4 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+import { IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-debug-trace-repository";
+import { IMonitorDebugTrace } from "../../../domain/entities/monitor-debug-trace";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ExecuteCheckUseCase } from "./execute-check.usecase";
@@ -602,4 +604,81 @@ test("QA-032: objetivo público con 'sin Internet' conserva el error original y 
     assert.match(heartbeats.saved[0].msg ?? "", /^timeout · posible corte de Internet/);
     assert.equal(notifier.events.length, 0, "para objetivos públicos se mantiene la supresión por ISP Outage");
   });
+});
+
+function makeTraceRepo(): IMonitorDebugTraceRepository & { traces: IMonitorDebugTrace[] } {
+  const traces: IMonitorDebugTrace[] = [];
+  return {
+    traces,
+    save: async (t) => {
+      traces.push(t);
+    },
+    list: async () => [],
+    stream: async function* () {},
+    count: async () => 0,
+    deleteRange: async () => 0,
+  };
+}
+
+test("QA-036: en modo debug una caída confirmada NO notifica, marca el heartbeat y guarda la traza con la alerta que se habría enviado", async () => {
+  const heartbeats = makeHeartbeats();
+  const notifier = makeNotifier();
+  const traces = makeTraceRepo();
+  const useCase = new ExecuteCheckUseCase(
+    makeRegistry({ ok: false, ping: null, msg: "connect ECONNREFUSED 10.0.0.5:443", detail: { systemCode: "ECONNREFUSED" } }),
+    heartbeats,
+    makeRealtime(),
+    notifier,
+    makeMaintenanceRepo([]),
+    makeConfigResolver(),
+    traces,
+  );
+
+  const outcome = await useCase.execute(makeMonitor({ debugMode: true, debugUntil: null }), { lastStatus: MonitorStatus.UP, retryAttempts: 0 });
+
+  assert.equal(outcome.status, MonitorStatus.DOWN);
+  assert.equal(notifier.events.length, 0, "el modo debug no envía alertas");
+  assert.equal(heartbeats.saved[0].debug, true, "el heartbeat queda fuera del uptime/informes");
+  assert.equal(heartbeats.saved[0].errorCode, "CONN_REFUSED");
+  assert.equal(traces.traces.length, 1);
+  const trace = traces.traces[0];
+  assert.equal(trace.decision.status, "DOWN");
+  assert.equal(trace.alert.wouldNotify, true);
+  assert.equal(trace.alert.eventType, "DOWN");
+  assert.equal(trace.alert.suppressedBy, "modo debug");
+  assert.equal(trace.result.errorCode, "CONN_REFUSED");
+});
+
+test("QA-036: un modo debug vencido vuelve a notificar aunque el cron todavía no lo haya apagado", async () => {
+  const notifier = makeNotifier();
+  const traces = makeTraceRepo();
+  const useCase = new ExecuteCheckUseCase(
+    makeRegistry({ ok: false, ping: null, msg: "timeout" }),
+    makeHeartbeats(),
+    makeRealtime(),
+    notifier,
+    makeMaintenanceRepo([]),
+    makeConfigResolver(),
+    traces,
+  );
+
+  await useCase.execute(makeMonitor({ debugMode: true, debugUntil: new Date(Date.now() - 1000) }), { lastStatus: MonitorStatus.UP, retryAttempts: 0 });
+
+  assert.equal(notifier.events.length, 1);
+  assert.equal(traces.traces.length, 0);
+});
+
+test("QA-035: sin debug, el heartbeat igual lleva el errorCode clasificado", async () => {
+  const heartbeats = makeHeartbeats();
+  const useCase = new ExecuteCheckUseCase(
+    makeRegistry({ ok: false, ping: null, msg: "self-signed certificate" }),
+    heartbeats,
+    makeRealtime(),
+    makeNotifier(),
+    makeMaintenanceRepo([]),
+    makeConfigResolver(),
+  );
+  await useCase.execute(makeMonitor(), { lastStatus: MonitorStatus.UP, retryAttempts: 0 });
+  assert.equal(heartbeats.saved[0].errorCode, "TLS_SELF_SIGNED");
+  assert.equal(heartbeats.saved[0].debug, false);
 });

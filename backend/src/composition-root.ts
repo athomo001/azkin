@@ -36,6 +36,14 @@ import { MongooseThemeModeSettingsRepository } from "./infrastructure/persistenc
 import { JwtTokenService } from "./infrastructure/security/jwt-token-service";
 import { BcryptPasswordHasher } from "./infrastructure/security/bcrypt-password-hasher";
 import { SocketIoGateway } from "./infrastructure/realtime/socketio.gateway";
+import { MongooseMonitorDebugTraceRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-monitor-debug-trace.repository";
+import { SetMonitorDebugUseCase } from "./application/use-cases/debug/set-monitor-debug.usecase";
+import { ExpireDebugModesUseCase } from "./application/use-cases/debug/expire-debug-modes.usecase";
+import { DeleteDebugTracesUseCase } from "./application/use-cases/debug/delete-debug-traces.usecase";
+import { CheckNowUseCase } from "./application/use-cases/debug/check-now.usecase";
+import { GetDebugDataUseCase } from "./application/use-cases/debug/get-debug-data.usecase";
+import { DebugController } from "./infrastructure/http/controllers/debug.controller";
+import { debugRoutes } from "./infrastructure/http/routes/debug.routes";
 import { MultichannelNotifier } from "./infrastructure/notifier/multichannel-notifier";
 import { CheckerRegistry } from "./infrastructure/checkers/registry";
 import { HttpChecker } from "./infrastructure/checkers/http.checker";
@@ -339,6 +347,8 @@ export function buildContainer(env: Env): AppContainer {
   );
 
   // Motor de monitoreo
+  // QA-036: trazas del modo debug (colección propia, TTL 15 días).
+  const debugTracesRepo = new MongooseMonitorDebugTraceRepository();
   const executeCheck = new ExecuteCheckUseCase(
     registry,
     heartbeats,
@@ -346,6 +356,7 @@ export function buildContainer(env: Env): AppContainer {
     notifier,
     maintenanceRepo,
     monitoringConfigResolver,
+    debugTracesRepo,
   );
   const scheduler = new InMemoryScheduler(monitors, executeCheck, heartbeats, publisher, notifier, env.firstCheckDelayMs);
 
@@ -358,6 +369,19 @@ export function buildContainer(env: Env): AppContainer {
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
   const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog);
+  // QA-035/036: modo debug y "Probar ahora".
+  const expireDebugModes = new ExpireDebugModesUseCase(monitors, scheduler, auditLog);
+  const debugController = new DebugController(
+    new SetMonitorDebugUseCase(monitors, scheduler, auditLog, debugTracesRepo),
+    new DeleteDebugTracesUseCase(debugTracesRepo, monitors, auditLog),
+    new CheckNowUseCase(monitors, registry, monitoringConfigResolver, debugTracesRepo),
+    new GetDebugDataUseCase(monitors, debugTracesRepo),
+    updateMonitor,
+    debugTracesRepo,
+    auditLog,
+    users,
+    appVersion,
+  );
   const deleteMonitor = new DeleteMonitorUseCase(monitors, heartbeats, scheduler, auditLog);
   const bulkDeleteMonitors = new BulkDeleteMonitorsUseCase(monitors, heartbeats, scheduler, auditLog);
   const bulkImportMonitorsFromCsv = new BulkImportMonitorsFromCsvUseCase(monitors, scheduler, auditLog);
@@ -709,6 +733,8 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/v1/theme-modes", authGuard, themeModeRoutes(themeModeController));
   // Sin requireRole: disponible para cualquier rol autenticado, igual que /monitors.
   app.use("/api/v1/tools", authGuard, toolsRoutes(toolsController));
+  // QA-035/036: modo debug y "Probar ahora" (solo Admin, ver debug.routes.ts).
+  app.use("/api/v1/debug", authGuard, debugRoutes(debugController));
   // Sin authGuard a nivel de mount: /enrollments es pública (la llama el backend de la instancia
   // remota, no un usuario con sesión); /tokens e /instances aplican authGuard+requireRole("admin")
   // dentro del propio router (ver federation.routes.ts), igual que auth.routes.ts con /login.
@@ -731,6 +757,10 @@ export function buildContainer(env: Env): AppContainer {
   cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
+    });
+    // QA-036: mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
+    expireDebugModes.execute().catch((err) => {
+      logger.error(`[Debug] Fallo al vencer modos debug: ${getErrorMessage(err)}`);
     });
   });
 

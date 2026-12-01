@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { promise as pingPromise } from "ping";
-import { CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME } from "./same-host-fallback";
 import { isHostOrIp } from "../../application/services/target-validation";
@@ -10,7 +10,7 @@ export class PingChecker implements ICheckStrategy {
 
   constructor(private readonly timeoutSeconds = 10) {}
 
-  async check(monitor: IMonitor): Promise<CheckResult> {
+  async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     // QA-029: defensa en profundidad para monitores que no pasaron por el schema de la API (CSV,
     // import de activos/respaldos): el target va como argumento al binario `ping`.
     if (!isHostOrIp(monitor.target)) {
@@ -18,10 +18,25 @@ export class PingChecker implements ICheckStrategy {
     }
     try {
       const res = await pingPromise.probe(monitor.target, { timeout: this.timeoutSeconds });
+      // QA-036: salida del ping (pérdida, RTT y stdout recortado) para la traza de debug.
+      const raw = res as unknown as Record<string, unknown>;
+      const detail = options.debug
+        ? {
+            ping: {
+              alive: res.alive,
+              host: raw.numeric_host ?? monitor.target,
+              packetLoss: raw.packetLoss ?? null,
+              min: raw.min ?? null,
+              avg: raw.avg ?? null,
+              max: raw.max ?? null,
+              output: typeof raw.output === "string" ? raw.output.slice(0, 2048) : null,
+            },
+          }
+        : undefined;
       if (res.alive) {
         const time = typeof res.time === "number" ? res.time : Number(res.time);
         const ping = Number.isFinite(time) ? Math.round(time) : null;
-        return { ok: true, ping, msg: `alive (${ping ?? "?"} ms)` };
+        return { ok: true, ping, msg: `alive (${ping ?? "?"} ms)`, detail };
       }
 
       // Ver same-host-fallback.ts: un servicio en el mismo servidor que Azkin puede no
@@ -41,7 +56,7 @@ export class PingChecker implements ICheckStrategy {
         }
       }
 
-      return { ok: false, ping: null, msg: "host unreachable" };
+      return { ok: false, ping: null, msg: "host unreachable", detail };
     } catch (error) {
       const reason = error instanceof Error ? error.message : "ping failed";
       return { ok: false, ping: null, msg: reason };

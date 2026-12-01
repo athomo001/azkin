@@ -29,6 +29,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       certExpiryAt: beat.certExpiryAt,
       domainExpiry: beat.domainExpiry,
       isLocalNetworkDown: beat.isLocalNetworkDown ?? false,
+      debug: beat.debug ?? false,
+      errorCode: beat.errorCode ?? null,
     });
   }
 
@@ -55,6 +57,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       certExpiryAt: doc.certExpiryAt ?? null,
       domainExpiry: doc.domainExpiry ?? null,
       isLocalNetworkDown: doc.isLocalNetworkDown ?? false,
+      debug: doc.debug ?? false,
+      errorCode: doc.errorCode ?? null,
     }));
   }
 
@@ -76,6 +80,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       certExpiryAt: doc.certExpiryAt ?? null,
       domainExpiry: doc.domainExpiry ?? null,
       isLocalNetworkDown: doc.isLocalNetworkDown ?? false,
+      debug: doc.debug ?? false,
+      errorCode: doc.errorCode ?? null,
     }));
   }
 
@@ -100,6 +106,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       certExpiryAt: doc.certExpiryAt ?? null,
       domainExpiry: doc.domainExpiry ?? null,
       isLocalNetworkDown: doc.isLocalNetworkDown ?? false,
+      debug: doc.debug ?? false,
+      errorCode: doc.errorCode ?? null,
     }));
   }
 
@@ -134,6 +142,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
             monitorId: mId,
             timestamp: { $gte: since },
             status: { $nin: [MonitorStatus.MAINTENANCE, MonitorStatus.PENDING] },
+            // QA-036: los beats de un monitor en modo debug no cuentan en el uptime.
+            debug: { $ne: true },
           },
         },
         {
@@ -198,6 +208,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       status: doc.status,
       ping: doc.ping ?? null,
       msg: doc.msg ?? null,
+      errorCode: doc.errorCode ?? null,
+      debug: doc.debug ?? false,
     }));
   }
 
@@ -216,6 +228,8 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       const docs = await HeartbeatModel.find({
         monitorId: mId,
         timestamp: { $gte: from, $lt: to },
+        // QA-036: los beats en modo debug no cuentan en los informes.
+        debug: { $ne: true },
       })
         .sort({ timestamp: 1 })
         .select("timestamp status");

@@ -5,6 +5,7 @@ import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { GroupOverview } from "../../../application/use-cases/stats/get-group-overview.usecase";
 import { maskSecret } from "../../../application/services/notification-secrets";
 import { stripUrlCredentials } from "../../../application/services/monitor-secrets";
+import { isDebugActive } from "../../../application/services/debug-mode";
 
 /**
  * Mapea una entidad Monitor y su resumen de estado a un DTO de respuesta HTTP limpio y serializable.
@@ -78,6 +79,10 @@ export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>,
     certExpiryAt: monitor.certExpiryAt ? monitor.certExpiryAt.toISOString() : null,
     domainExpiry: monitor.domainExpiry ?? null,
     isLocalNetworkDown: monitor.isLocalNetworkDown ?? false,
+
+    // QA-036: todos los roles ven la etiqueta DEBUG; el detalle (trazas) es solo para Admin.
+    debugMode: isDebugActive(monitor),
+    debugUntil: monitor.debugUntil ? new Date(monitor.debugUntil).toISOString() : null,
   };
 }
 

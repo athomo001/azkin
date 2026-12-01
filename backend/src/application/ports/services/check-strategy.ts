@@ -9,11 +9,28 @@ export interface CheckResult {
   certExpiry?: number | null;
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
+  /**
+   * QA-035/036: detalle por etapa del chequeo (DNS, conexión, TLS, HTTP, salida del ping…). Solo se
+   * completa cuando se pide `debug` (modo debug del monitor o "Probar ahora"); los campos dependen
+   * del tipo de checker. `systemCode`/`httpStatus` alimentan la clasificación de `errorCode`.
+   */
+  detail?: CheckDetail;
+}
+
+export interface CheckDetail {
+  systemCode?: string | null;
+  httpStatus?: number | null;
+  [key: string]: unknown;
+}
+
+export interface CheckOptions {
+  /** Recolectar el detalle por etapa (más costoso: lee hasta 2 KB del body, mide DNS…). */
+  debug?: boolean;
 }
 
 export interface ICheckStrategy {
   readonly type: MonitorType;
-  check(monitor: IMonitor): Promise<CheckResult>;
+  check(monitor: IMonitor, options?: CheckOptions): Promise<CheckResult>;
 }
 
 export interface ICheckerRegistry {

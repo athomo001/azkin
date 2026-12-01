@@ -11,6 +11,8 @@ export interface HeartbeatDoc {
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
   isLocalNetworkDown?: boolean;
+  debug?: boolean;
+  errorCode?: string | null;
 }
 
 const THIRTY_DAYS_IN_SECONDS = 60 * 60 * 24 * 30;
@@ -26,6 +28,10 @@ const heartbeatSchema = new Schema<HeartbeatDoc>(
     certExpiryAt: { type: Date, default: null },
     domainExpiry: { type: Number, default: null },
     isLocalNetworkDown: { type: Boolean, default: false },
+    // QA-036: beat de un monitor en modo debug (fuera del uptime y de los informes).
+    debug: { type: Boolean, default: false },
+    // QA-035: tipo de fallo estructurado (ver application/services/check-error-code.ts).
+    errorCode: { type: String, default: null },
   },
   {
     timeseries: {

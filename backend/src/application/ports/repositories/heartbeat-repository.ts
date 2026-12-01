@@ -24,6 +24,8 @@ export interface RecentEventRecord {
   status: number;
   ping: number | null;
   msg: string | null;
+  errorCode?: string | null;
+  debug?: boolean;
 }
 
 export interface IHeartbeatRepository {

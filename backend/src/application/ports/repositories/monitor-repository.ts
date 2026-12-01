@@ -88,6 +88,9 @@ export interface UpdateMonitorData {
   lastOutageStartedAt?: Date | null;
   ongoingOutageStartedAt?: Date | null;
   outageRecoveryUpSince?: Date | null;
+  debugMode?: boolean;
+  debugUntil?: Date | null;
+  debugStartedBy?: string | null;
 }
 
 /**
@@ -101,6 +104,8 @@ export interface IMonitorRepository {
   findById(id: string): Promise<IMonitor | null>;
   /** QA-020: monitor pasivo (`type: "push"`) dueño de ese token, o null. */
   findByPushToken(pushToken: string): Promise<IMonitor | null>;
+  /** QA-036: monitores con el modo debug activo (vencidos incluidos: los desactiva el cron). */
+  findInDebug(): Promise<IMonitor[]>;
   update(id: string, data: UpdateMonitorData): Promise<IMonitor | null>;
   delete(id: string): Promise<boolean>;
   /** Borra múltiples monitores. Devuelve la cantidad realmente eliminada. */
