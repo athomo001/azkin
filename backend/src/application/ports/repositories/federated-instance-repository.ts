@@ -28,3 +28,12 @@ export interface IFederatedInstanceRepository {
   markSyncSuccess(id: string, at: Date): Promise<void>;
   setNotifiedDown(id: string, notifiedDown: boolean): Promise<void>;
 }
+
+/**
+ * Puerto acotado para la rotación/re-cifrado de secretos de federación (QA-027).
+ * Separado de `IFederatedInstanceRepository` para no acoplar los mocks de casos de uso regulares.
+ */
+export interface IFederationSecretReencryptionRepository {
+  findAll(): Promise<IFederatedInstance[]>;
+  updateEncryptedSecret(id: string, remoteSecretEncrypted: string): Promise<void>;
+}

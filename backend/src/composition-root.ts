@@ -43,6 +43,7 @@ import { DeleteDebugTracesUseCase } from "./application/use-cases/debug/delete-d
 import { CheckNowUseCase } from "./application/use-cases/debug/check-now.usecase";
 import { GetDebugDataUseCase } from "./application/use-cases/debug/get-debug-data.usecase";
 import { DebugController } from "./infrastructure/http/controllers/debug.controller";
+import { GetMonitorFlappingUseCase } from "./application/use-cases/stats/get-monitor-flapping.usecase";
 import { debugRoutes } from "./infrastructure/http/routes/debug.routes";
 import { MultichannelNotifier } from "./infrastructure/notifier/multichannel-notifier";
 import { CheckerRegistry } from "./infrastructure/checkers/registry";
@@ -496,7 +497,7 @@ export function buildContainer(env: Env): AppContainer {
     bulkAssignNotification,
     bulkUpdateMonitors,
   );
-  const statsController = new StatsController(getHistory, getGroups, getGroupOverview, getRecentEvents, getMonitorEvents, getGroupEvents);
+  const statsController = new StatsController(getHistory, getGroups, getGroupOverview, getRecentEvents, getMonitorEvents, getGroupEvents, new GetMonitorFlappingUseCase(monitors, heartbeats));
   const userController = new UserController(
     listViewers,
     createViewer,

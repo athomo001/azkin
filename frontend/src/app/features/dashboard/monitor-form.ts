@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { MonitorService, IMonitor } from '../../core/services/monitor.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { LanguageService } from '../../core/services/language.service';
+import { DebugService, DebugDuration, DEBUG_DURATION_OPTIONS } from '../../core/services/debug.service';
+import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
 
@@ -121,6 +123,47 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
                   <p class="mt-2 text-[11px] leading-relaxed text-sky-400 bg-sky-500/10 border border-sky-500/20 rounded-lg px-3 py-2 animate-fade-in">
                     {{ lang.t('monitor.modal.sameHostHint') }}
                   </p>
+                }
+              </div>
+            }
+
+            <!-- QA-036: modo debug — sin alertas, registra cada chequeo con el máximo detalle. -->
+            @if (formModel.type !== 'push') {
+              <div class="rounded-xl border px-3 py-3 space-y-2"
+                [class]="debugEnabled ? 'border-fuchsia-500/40 bg-fuchsia-500/10' : 'border-zinc-800 bg-zinc-950/40'">
+                <div class="flex items-center gap-2">
+                  <input type="checkbox" [(ngModel)]="debugEnabled" id="debugMode"
+                    class="rounded border-zinc-800 text-fuchsia-500 focus:ring-0 cursor-pointer">
+                  <label for="debugMode" class="text-xs font-bold cursor-pointer select-none"
+                    [class]="debugEnabled ? 'text-fuchsia-300' : 'text-zinc-300'">
+                    {{ lang.t('monitor.modal.debugLabel') }}
+                  </label>
+                  @if (debugActiveUntil()) {
+                    <span class="ml-auto text-[10px] text-fuchsia-300">{{ debugActiveUntil() }}</span>
+                  }
+                </div>
+                <p class="text-[11px] leading-relaxed text-zinc-500">{{ lang.t('monitor.modal.debugHint') }}</p>
+                @if (debugEnabled) {
+                  <div class="flex items-center gap-2 animate-fade-in">
+                    <label class="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">{{ lang.t('monitor.modal.debugDuration') }}</label>
+                    <select [(ngModel)]="debugDuration"
+                      class="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-fuchsia-500 text-white">
+                      @for (opt of debugDurations; track opt.value) {
+                        <option [value]="opt.value">{{ opt.label }}</option>
+                      }
+                    </select>
+                    @if (wasInDebug) {
+                      <span class="text-[10px] text-zinc-500">{{ lang.t('monitor.modal.debugExtendHint') }}</span>
+                    }
+                  </div>
+                  @if (debugDuration === 'unlimited') {
+                    <p class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">{{ lang.t('monitor.modal.debugUnlimitedWarn') }}</p>
+                  }
+                } @else if (wasInDebug) {
+                  <label class="flex items-center gap-2 text-[11px] text-zinc-400 animate-fade-in">
+                    <input type="checkbox" [(ngModel)]="debugDeleteTraces" class="rounded border-zinc-800 text-rose-500 focus:ring-0">
+                    {{ lang.t('monitor.modal.debugDeleteTraces') }}
+                  </label>
                 }
               </div>
             }
@@ -430,6 +473,7 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
 export class MonitorFormComponent implements OnInit {
   private readonly monitorService = inject(MonitorService);
   private readonly notificationService = inject(NotificationService);
+  private readonly debugService = inject(DebugService);
   public readonly lang = inject(LanguageService);
 
   /** `null` = modo creación; un monitor = modo edición. */
@@ -460,9 +504,54 @@ export class MonitorFormComponent implements OnInit {
 
   formModel = this.getEmptyForm();
 
+  // QA-036: modo debug. Se guarda aparte (POST /api/v1/debug/monitors/:id) después del monitor.
+  readonly debugDurations = DEBUG_DURATION_OPTIONS;
+  debugEnabled = false;
+  debugDuration: DebugDuration = '36h';
+  debugDeleteTraces = false;
+  wasInDebug = false;
+  /** Si se tocó la duración/estado (activar con el monitor ya en debug = extender). */
+  private initialDebugDuration: DebugDuration = '36h';
+
+  readonly debugActiveUntil = computed(() => {
+    const m = this.monitor();
+    if (!m?.debugMode) return null;
+    return m.debugUntil ? `${this.lang.t('monitor.modal.debugUntil')} ${new Date(m.debugUntil).toLocaleString()}` : this.lang.t('monitor.modal.debugNoLimit');
+  });
+
   ngOnInit(): void {
     const monitor = this.monitor();
     this.formModel = monitor ? this.buildFormFromMonitor(monitor) : this.getEmptyForm();
+    this.wasInDebug = monitor?.debugMode === true;
+    this.debugEnabled = this.wasInDebug;
+    this.debugDuration = this.wasInDebug && !monitor?.debugUntil ? 'unlimited' : '36h';
+    this.initialDebugDuration = this.debugDuration;
+  }
+
+  /** Aplica el cambio de modo debug (si lo hubo) y luego emite `saved`. */
+  private finishSave(monitor: IMonitor): void {
+    const changed =
+      this.debugEnabled !== this.wasInDebug || (this.debugEnabled && this.debugDuration !== this.initialDebugDuration);
+    if (!changed || monitor.type === 'push') {
+      this.isSubmitting.set(false);
+      this.saved.emit(monitor);
+      return;
+    }
+    this.debugService
+      .setDebug(monitor.id, this.debugEnabled, this.debugEnabled ? this.debugDuration : undefined, this.debugDeleteTraces)
+      .subscribe({
+        next: (state) => {
+          this.isSubmitting.set(false);
+          const updated = { ...monitor, debugMode: state.debugMode, debugUntil: state.debugUntil };
+          this.monitorService.monitors.update((list) => list.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+          this.saved.emit(updated);
+        },
+        error: (err) => {
+          this.isSubmitting.set(false);
+          this.formError.set(extractApiErrorMessage(err, 'El monitor se guardó, pero no se pudo cambiar el modo debug.'));
+          this.saved.emit(monitor);
+        },
+      });
   }
 
   private getEmptyForm() {
@@ -700,18 +789,12 @@ export class MonitorFormComponent implements OnInit {
     const currentMonitor = this.monitor();
     if (this.isEditing() && currentMonitor) {
       this.monitorService.update(currentMonitor.id, payload).subscribe({
-        next: (updated) => {
-          this.isSubmitting.set(false);
-          this.saved.emit(updated);
-        },
+        next: (updated) => this.finishSave(updated),
         error: () => this.isSubmitting.set(false)
       });
     } else {
       this.monitorService.create(payload).subscribe({
-        next: (created) => {
-          this.isSubmitting.set(false);
-          this.saved.emit(created);
-        },
+        next: (created) => this.finishSave(created),
         error: () => this.isSubmitting.set(false)
       });
     }

@@ -8,7 +8,7 @@ import { SVGRenderer } from 'echarts/renderers';
 import { Subscription } from 'rxjs';
 
 echarts.use([SVGRenderer]);
-import { MonitorService, IMonitor, IHeartbeat, MonitorEvent } from '../../core/services/monitor.service';
+import { MonitorService, IMonitor, IHeartbeat, MonitorEvent, MonitorFlappingSummary } from '../../core/services/monitor.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
 import { AuthService } from '../../core/services/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
@@ -31,6 +31,8 @@ import { MonitorFormComponent } from './monitor-form';
 import { GroupBulkEditComponent } from './group-bulk-edit';
 import { BadgeStatusComponent } from '../../shared/components/badge-status';
 import { FederatedComparisonComponent } from '../../shared/components/federated-comparison';
+import { CheckNowModalComponent } from '../../shared/components/check-now-modal';
+import { ERROR_CODE_HINTS } from '../../core/utils/debug-trace.util';
 
 type HistoryRangeOption = {
   label: string;
@@ -40,7 +42,7 @@ type HistoryRangeOption = {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SkeletonLoaderComponent, QuickStatsPanelComponent, ConfirmModalComponent, ToastComponent, DashboardNavbarComponent, MonitorFormComponent, GroupBulkEditComponent, BadgeStatusComponent, FederatedComparisonComponent],
+  imports: [CommonModule, RouterModule, FormsModule, SkeletonLoaderComponent, QuickStatsPanelComponent, ConfirmModalComponent, ToastComponent, DashboardNavbarComponent, MonitorFormComponent, GroupBulkEditComponent, BadgeStatusComponent, FederatedComparisonComponent, CheckNowModalComponent],
   template: `
     <div class="min-h-screen bg-zinc-950 text-white flex flex-col font-sans transition-colors duration-300">
       <app-dashboard-navbar [activeModeId]="themeModeService.activeModeId()" [availableModes]="themeModeService.availableModes()" (logoClick)="resetSelection()" (selectMode)="themeModeService.setActiveMode($event)" />
@@ -202,7 +204,7 @@ type HistoryRangeOption = {
                               </span>
                             }
                             <div class="truncate flex flex-col">
-                              <span class="text-xs font-bold text-zinc-300 group-hover:text-white transition-colors truncate">{{ m.name }}</span>
+                              <span class="text-xs font-bold text-zinc-300 group-hover:text-white transition-colors truncate">{{ m.name }}@if (m.debugMode) { <span class="ml-1 px-1 rounded bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-300 text-[8px] font-black align-middle" title="Modo debug: sin alertas">DEBUG</span> }</span>
                               <span class="text-[9px] text-zinc-600 truncate">{{ m.target || 'Push Activo' }}</span>
                             </div>
                           </div>
@@ -257,7 +259,7 @@ type HistoryRangeOption = {
                       </span>
                     }
                     <div class="truncate flex flex-col">
-                      <span class="text-xs font-black text-zinc-300 group-hover:text-orange-500 transition-colors truncate">{{ m.name }}</span>
+                      <span class="text-xs font-black text-zinc-300 group-hover:text-orange-500 transition-colors truncate">{{ m.name }}@if (m.debugMode) { <span class="ml-1 px-1 rounded bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-300 text-[8px] font-black align-middle" title="Modo debug: sin alertas">DEBUG</span> }</span>
                       <span class="text-[10px] text-zinc-500 truncate">{{ m.target || 'Push Activo' }}</span>
                     </div>
                   </div>
@@ -274,6 +276,17 @@ type HistoryRangeOption = {
 
          <!-- COLUMNA DERECHA: Detalle del Monitor Seleccionado o Panel de Quick Stats -->
         <main class="flex-1 bg-zinc-950 p-6 overflow-y-auto flex flex-col justify-between">
+          @if (checkNowMonitor(); as cm) {
+            <app-check-now-modal [monitorId]="cm.id" [monitorName]="cm.name" (close)="checkNowMonitor.set(null)" />
+          }
+          <!-- QA-036: aviso de monitores sin alertas por estar en modo debug -->
+          @if (authService.isAdmin() && debugMonitorsCount() > 0) {
+            <a [routerLink]="['/settings']" [queryParams]="{ tab: 'debug' }"
+              class="mb-4 flex items-center justify-between gap-3 px-4 py-2 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-200 text-xs hover:bg-fuchsia-500/20 transition-colors">
+              <span><strong>{{ debugMonitorsCount() }}</strong> monitor(es) en modo debug: no envían alertas ni cuentan en el uptime.</span>
+              <span class="font-bold">Ver análisis →</span>
+            </a>
+          }
           @if (selectedMonitorId()) {
             <!-- VISTA DETALLADA DEL MONITOR -->
             <div class="space-y-6 flex-1">
@@ -303,6 +316,12 @@ type HistoryRangeOption = {
                       </span>
                     }
                     <h2 class="text-2xl font-black tracking-tight text-white">{{ selectedMonitor()?.name }}</h2>
+                    @if (selectedMonitor()?.debugMode) {
+                      <span class="px-2.5 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-black uppercase tracking-wider"
+                        [title]="selectedMonitor()?.debugUntil ? 'Modo debug hasta ' + (selectedMonitor()?.debugUntil | date:'dd/MM HH:mm') : 'Modo debug sin vencimiento'">
+                        DEBUG · sin alertas
+                      </span>
+                    }
                   </div>
                   <p class="text-xs text-zinc-500 mt-1">
                     Objetivo: <span class="text-zinc-400 font-semibold">{{ selectedMonitor()?.target || 'Webhook URL pasivo' }}</span>
@@ -343,6 +362,13 @@ type HistoryRangeOption = {
                       </button>
                     }
 
+                    <!-- QA-035: Probar ahora (chequeo único con detalle por etapa) -->
+                    @if (selectedMonitor()?.type !== 'push') {
+                      <button (click)="checkNowMonitor.set(selectedMonitor()!)" title="Probar ahora: chequeo único con detalle por etapa"
+                        class="px-3 py-2 bg-zinc-900 hover:bg-orange-950/30 border border-zinc-850 hover:border-orange-700 rounded-xl text-xs font-bold text-zinc-300 hover:text-orange-300 transition-all shadow-md">
+                        Probar ahora
+                      </button>
+                    }
                     <button (click)="openEditForm(selectedMonitor()!)" aria-label="Editar monitor" title="Editar monitor"
                       class="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-850 rounded-xl text-zinc-400 hover:text-white transition-all shadow-md">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
@@ -458,6 +484,93 @@ type HistoryRangeOption = {
                 </div>
               }
 
+              <!-- QA-035: Tarjeta de caídas cortas (24 h) -->
+              @if (monitorFlapping(); as flap) {
+                <div class="bg-zinc-900/20 border border-zinc-900/80 p-4 rounded-2xl space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-zinc-300">Caídas cortas ({{ flap.windowHours }} h)</span>
+                      @if (flap.transitions > 0 || flap.failures > 0) {
+                        <span class="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
+                          {{ flap.transitions }} {{ flap.transitions === 1 ? 'transición' : 'transiciones' }}
+                        </span>
+                      } @else {
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
+                          Estable
+                        </span>
+                      }
+                    </div>
+                    <span class="text-[10px] font-mono text-zinc-500">{{ flap.checks }} chequeos</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Transiciones</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-amber-400]="flap.transitions > 0"
+                        [class.text-emerald-400]="flap.transitions === 0">
+                        {{ flap.transitions }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Fallos (DOWN / PENDING)</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-rose-400]="flap.failures > 0"
+                        [class.text-zinc-300]="flap.failures === 0">
+                        {{ flap.failures }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Recuperados en reintento</span>
+                      <span class="text-lg font-black mt-0.5 block"
+                        [class.text-amber-300]="flap.recoveredOnRetry > 0"
+                        [class.text-zinc-300]="flap.recoveredOnRetry === 0">
+                        {{ flap.recoveredOnRetry }}
+                      </span>
+                    </div>
+                    <div class="rounded-xl border border-zinc-900 bg-zinc-950/40 px-3 py-2">
+                      <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">Motivo más frecuente</span>
+                      @if (flap.topErrorCode) {
+                        <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                          <span class="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-bold">
+                            {{ flap.topErrorCode }}
+                          </span>
+                          <span class="text-xs font-mono text-zinc-400">×{{ flap.topErrorCount }}</span>
+                        </div>
+                      } @else {
+                        <span class="text-xs font-semibold text-zinc-500 mt-1 block">
+                          {{ flap.failures === 0 ? 'Sin fallos en 24 h' : 'Sin código clasificado' }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+
+                  @if (flap.topErrorHint) {
+                    <p class="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-3 py-2">
+                      {{ flap.topErrorHint }}
+                    </p>
+                  }
+
+                  @if (flap.errors.length > 1) {
+                    <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase tracking-wider font-bold">Desglose:</span>
+                      @for (err of flap.errors; track err.errorCode) {
+                        <button type="button"
+                          (click)="eventErrorFilter.set(eventErrorFilter() === err.errorCode ? '' : err.errorCode)"
+                          class="px-2 py-0.5 rounded-md border text-[10px] font-mono transition-colors"
+                          [class]="eventErrorFilter() === err.errorCode ? 'border-orange-500/50 bg-orange-500/15 text-orange-300' : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200'">
+                          {{ err.errorCode }} ({{ err.count }})
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              } @else if (isLoadingFlapping()) {
+                <div class="bg-zinc-900/20 border border-zinc-900/60 px-4 py-3 rounded-2xl text-xs text-zinc-500">
+                  Cargando resumen de caídas cortas (24 h)…
+                </div>
+              }
+
               <!-- Historial visual (Uptime Blocks Heatmap) -->
               <div class="bg-zinc-900/20 border border-zinc-900/60 p-4 rounded-2xl space-y-3">
                 <div class="flex items-center justify-between text-xs text-zinc-400">
@@ -514,6 +627,13 @@ type HistoryRangeOption = {
                 <div class="p-4 bg-zinc-900/40 border-b border-zinc-900 flex flex-wrap justify-between items-center gap-2">
                   <span class="text-xs font-black text-zinc-300 uppercase tracking-wider">Revisiones recientes (últimos 30 min)</span>
                   <div class="flex flex-wrap items-center gap-2">
+                    <!-- QA-035: filtro por tipo de fallo -->
+                    <select [ngModel]="eventErrorFilter()" (ngModelChange)="eventErrorFilter.set($event)" title="Filtrar por tipo de fallo"
+                      class="bg-zinc-950 border border-zinc-800 rounded-md px-1.5 py-1 text-[10px] text-zinc-300">
+                      <option value="">Todos los eventos</option>
+                      <option value="__failures">Solo fallos</option>
+                      @for (code of eventErrorCodes(); track code) { <option [value]="code">{{ code }}</option> }
+                    </select>
                     <div class="flex flex-wrap gap-1">
                       @for (opt of eventsExportRangeOptions; track opt.durationMs) {
                         <button
@@ -546,15 +666,21 @@ type HistoryRangeOption = {
                     <tbody class="divide-y divide-zinc-900/60">
                       @if (isLoadingEvents()) {
                         <tr><td colspan="4" class="p-8 text-center text-zinc-600 font-semibold">Cargando...</td></tr>
-                      } @else if (eventsTableRows().length === 0) {
+                      } @else if (filteredEventRows().length === 0) {
                         <tr><td colspan="4" class="p-8 text-center text-zinc-600 font-semibold">Sin revisiones en los últimos 30 min.</td></tr>
                       } @else {
-                        @for (ev of eventsTableRows(); track $index) {
+                        @for (ev of filteredEventRows(); track $index) {
                           <tr class="hover:bg-zinc-900/20 transition-colors">
                             <td class="p-3 font-bold text-zinc-200">{{ ev.monitorName }}</td>
                             <td class="p-3"><app-badge-status [status]="ev.status"></app-badge-status></td>
                             <td class="p-3 text-zinc-400 font-medium">{{ ev.timestamp | date:'HH:mm:ss dd/MM/yyyy' }}</td>
-                            <td class="p-3 font-mono text-zinc-500 text-[11px] truncate max-w-xs" [title]="ev.msg || ''">
+                            <td class="p-3 font-mono text-zinc-500 text-[11px] max-w-md whitespace-normal break-words">
+                              <!-- QA-035: motivo completo (sin recortar) + código de error estructurado -->
+                              @if (ev.errorCode) { <span class="inline-block mr-1 px-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold not-italic" [title]="errorHint(ev.errorCode)">{{ ev.errorCode }}</span> }
+                              @if (ev.debug) { <span class="inline-block mr-1 px-1.5 rounded bg-fuchsia-500/10 border border-fuchsia-500/30 text-fuchsia-300 text-[10px] font-bold">DEBUG</span> }
+                              @if (ev.status === 'PENDING') { <span class="inline-block mr-1 px-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold">reintento</span> }
+                              @if (ev.msg?.includes('host.docker.internal')) { <span class="inline-block mr-1 px-1.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300 text-[10px] font-bold" title="El resultado vino del reintento contra el propio servidor de Azkin, no del objetivo">vía host.docker.internal</span> }
+                              @if (ev.msg?.includes('ISP Outage')) { <span class="inline-block mr-1 px-1.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[10px] font-bold">ISP Outage</span> }
                               {{ ev.msg || 'OK' }} ({{ ev.ping !== null ? ev.ping + 'ms' : 'N/A' }})
                             </td>
                           </tr>
@@ -718,7 +844,7 @@ type HistoryRangeOption = {
                   <div (click)="selectMonitor(m)"
                     class="bg-zinc-900/30 border border-zinc-900 p-4 rounded-2xl cursor-pointer hover:bg-zinc-900/60 transition-colors flex items-center justify-between border border-transparent hover:border-zinc-800">
                     <div class="space-y-1 truncate pr-4">
-                      <span class="text-xs font-black text-zinc-200 block truncate">{{ m.name }}</span>
+                      <span class="text-xs font-black text-zinc-200 block truncate">{{ m.name }}@if (m.debugMode) { <span class="ml-1 px-1 rounded bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-300 text-[8px] font-black align-middle" title="Modo debug: sin alertas">DEBUG</span> }</span>
                       <span class="text-[10px] text-zinc-500 block truncate">{{ m.target || 'Push pasivo' }}</span>
                     </div>
                     <div class="text-right flex-shrink-0">
@@ -746,6 +872,13 @@ type HistoryRangeOption = {
                 <div class="p-4 bg-zinc-900/40 border-b border-zinc-900 flex flex-wrap justify-between items-center gap-2">
                   <span class="text-xs font-black text-zinc-300 uppercase tracking-wider">Revisiones recientes (últimos 30 min)</span>
                   <div class="flex flex-wrap items-center gap-2">
+                    <!-- QA-035: filtro por tipo de fallo -->
+                    <select [ngModel]="eventErrorFilter()" (ngModelChange)="eventErrorFilter.set($event)" title="Filtrar por tipo de fallo"
+                      class="bg-zinc-950 border border-zinc-800 rounded-md px-1.5 py-1 text-[10px] text-zinc-300">
+                      <option value="">Todos los eventos</option>
+                      <option value="__failures">Solo fallos</option>
+                      @for (code of eventErrorCodes(); track code) { <option [value]="code">{{ code }}</option> }
+                    </select>
                     <div class="flex flex-wrap gap-1">
                       @for (opt of eventsExportRangeOptions; track opt.durationMs) {
                         <button
@@ -778,15 +911,21 @@ type HistoryRangeOption = {
                     <tbody class="divide-y divide-zinc-900/60">
                       @if (isLoadingEvents()) {
                         <tr><td colspan="4" class="p-8 text-center text-zinc-600 font-semibold">Cargando...</td></tr>
-                      } @else if (eventsTableRows().length === 0) {
+                      } @else if (filteredEventRows().length === 0) {
                         <tr><td colspan="4" class="p-8 text-center text-zinc-600 font-semibold">Sin revisiones en los últimos 30 min.</td></tr>
                       } @else {
-                        @for (ev of eventsTableRows(); track $index) {
+                        @for (ev of filteredEventRows(); track $index) {
                           <tr class="hover:bg-zinc-900/20 transition-colors">
                             <td class="p-3 font-bold text-zinc-200">{{ ev.monitorName }}</td>
                             <td class="p-3"><app-badge-status [status]="ev.status"></app-badge-status></td>
                             <td class="p-3 text-zinc-400 font-medium">{{ ev.timestamp | date:'HH:mm:ss dd/MM/yyyy' }}</td>
-                            <td class="p-3 font-mono text-zinc-500 text-[11px] truncate max-w-xs" [title]="ev.msg || ''">
+                            <td class="p-3 font-mono text-zinc-500 text-[11px] max-w-md whitespace-normal break-words">
+                              <!-- QA-035: motivo completo (sin recortar) + código de error estructurado -->
+                              @if (ev.errorCode) { <span class="inline-block mr-1 px-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold not-italic" [title]="errorHint(ev.errorCode)">{{ ev.errorCode }}</span> }
+                              @if (ev.debug) { <span class="inline-block mr-1 px-1.5 rounded bg-fuchsia-500/10 border border-fuchsia-500/30 text-fuchsia-300 text-[10px] font-bold">DEBUG</span> }
+                              @if (ev.status === 'PENDING') { <span class="inline-block mr-1 px-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold">reintento</span> }
+                              @if (ev.msg?.includes('host.docker.internal')) { <span class="inline-block mr-1 px-1.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-300 text-[10px] font-bold" title="El resultado vino del reintento contra el propio servidor de Azkin, no del objetivo">vía host.docker.internal</span> }
+                              @if (ev.msg?.includes('ISP Outage')) { <span class="inline-block mr-1 px-1.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[10px] font-bold">ISP Outage</span> }
                               {{ ev.msg || 'OK' }} ({{ ev.ping !== null ? ev.ping + 'ms' : 'N/A' }})
                             </td>
                           </tr>
@@ -1173,6 +1312,31 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly activeCount = () => this.monitorService.monitors().filter(m => m.isActive).length;
   readonly downCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'DOWN').length;
   readonly pendingCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'PENDING').length;
+  /** QA-035: filtro de la tabla de eventos por tipo de fallo ('' = todos, '__failures' = solo fallos). */
+  readonly eventErrorFilter = signal<string>('');
+  readonly eventErrorCodes = computed(() =>
+    Array.from(new Set(this.eventsTableRows().map((e) => e.errorCode).filter((c): c is string => !!c))).sort(),
+  );
+  readonly filteredEventRows = computed(() => {
+    const filter = this.eventErrorFilter();
+    const rows = this.eventsTableRows();
+    if (!filter) return rows;
+    if (filter === '__failures') return rows.filter((e) => e.status !== 'UP' && e.status !== 'MAINTENANCE');
+    return rows.filter((e) => e.errorCode === filter);
+  });
+
+  /** QA-035: monitor sobre el que se abrió "Probar ahora" (null = modal cerrado). */
+  readonly checkNowMonitor = signal<IMonitor | null>(null);
+  /** QA-035: resumen de caídas cortas (24 h) del monitor seleccionado. */
+  readonly monitorFlapping = signal<MonitorFlappingSummary | null>(null);
+  readonly isLoadingFlapping = signal(false);
+  /** QA-036: monitores en modo debug (sin alertas). */
+  readonly debugMonitorsCount = computed(() => this.monitorService.monitors().filter((m) => m.debugMode).length);
+
+  errorHint(code: string | null | undefined): string {
+    return code ? (ERROR_CODE_HINTS[code] ?? '') : '';
+  }
+
   readonly maintenanceCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'MAINTENANCE').length;
   readonly degradedCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'DEGRADED').length;
   readonly groupIncidentMonitors = computed(() => {
@@ -1334,10 +1498,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
           monitorName: current.name,
           target: current.target ?? '',
           timestamp: hb.timestamp,
-          status: hb.status === 1 || hb.status === 'UP' ? 'UP' : (hb.status === 3 || hb.status === 'MAINTENANCE' ? 'MAINTENANCE' : (hb.status === 4 || hb.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
+          status: statusStr,
           ping: hb.latency ?? hb.ping ?? null,
-          msg: hb.msg ?? null
+          msg: hb.msg ?? null,
+          errorCode: hb.errorCode ?? null,
+          debug: hb.debug ?? false,
         });
+
+        if (statusStr !== current.status || statusStr === 'DOWN' || statusStr === 'PENDING' || statusStr === 'DEGRADED') {
+          this.loadMonitorFlapping(current.id);
+        }
       }
 
       // Si el grupo está seleccionado, actualizar la latencia y estado del monitor dentro del grupo en caliente
@@ -1475,6 +1645,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   resetSelection(): void {
     this.selectedMonitor.set(null);
     this.selectedGroup.set(null);
+    this.monitorFlapping.set(null);
+    this.isLoadingFlapping.set(false);
     this.historyPoints.set([]);
     this.eventsTableRows.set([]);
     this.chartResizeObserver?.disconnect();
@@ -1507,10 +1679,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     this.selectedMonitor.set(monitor);
     this.historyPoints.set([]);
+    this.monitorFlapping.set(null);
     this.federatedSeriesMap.set(new Map());
     this.chartResizeObserver?.disconnect();
     this.chart?.dispose();
     this.chart = null;
+
+    this.loadMonitorFlapping(monitor.id);
 
     // Cargar historial de latencia según la ventana de tiempo seleccionada
     this.monitorService.getHistory(monitor.id, this.selectedHistoryDurationMs()).subscribe({
@@ -1569,11 +1744,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  private loadMonitorFlapping(monitorId: string): void {
+    this.isLoadingFlapping.set(true);
+    this.monitorService.getMonitorFlapping(monitorId).subscribe({
+      next: (data) => {
+        if (this.selectedMonitorId() !== monitorId) return;
+        this.monitorFlapping.set(data);
+        this.isLoadingFlapping.set(false);
+      },
+      error: () => {
+        if (this.selectedMonitorId() !== monitorId) return;
+        this.monitorFlapping.set(null);
+        this.isLoadingFlapping.set(false);
+      },
+    });
+  }
+
   /**
    * Selecciona un grupo en el sidebar y carga las estadísticas combinadas
    */
   selectGroup(groupName: string): void {
     this.selectedMonitor.set(null);
+    this.monitorFlapping.set(null);
+    this.isLoadingFlapping.set(false);
     this.isGroupIncidentDrawerOpen.set(true);
     this.historyPoints.set([]);
     this.chartResizeObserver?.disconnect();

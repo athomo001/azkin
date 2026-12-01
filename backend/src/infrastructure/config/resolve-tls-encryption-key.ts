@@ -9,7 +9,8 @@ const DERIVED_KEY_INFO = "azkin-tls-encryption-key-v1";
 
 export const DERIVED_KEY_WARNING =
   "[env] ⚠ AZKIN_TLS_ENCRYPTION_KEY está vacía: la clave de cifrado en reposo (secretos de federación) se deriva de AZKIN_JWT_SECRET. " +
-  "Si rotas AZKIN_JWT_SECRET, los secretos de federación guardados dejarán de poder descifrarse (habrá que volver a enrolar las instancias). " +
+  "Si rotas AZKIN_JWT_SECRET o fijas AZKIN_TLS_ENCRYPTION_KEY luego, re-cifra los secretos guardados con: " +
+  "node dist/scripts/reencrypt-federation.js --old-jwt-secret <jwt-anterior>. " +
   "En producción fija una clave independiente: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"";
 
 export interface ResolvedTlsEncryptionKey {

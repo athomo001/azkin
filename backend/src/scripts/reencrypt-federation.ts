@@ -1,0 +1,63 @@
+// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+import "dotenv/config";
+import mongoose from "mongoose";
+import { ReencryptFederationSecretsUseCase } from "../application/use-cases/federation/reencrypt-federation-secrets.usecase";
+import { MongooseFederatedInstanceRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";
+import { MongooseAuditLogRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
+import { decryptPrivateKey, encryptPrivateKey } from "../infrastructure/security/tls-key-cipher";
+import { parseReencryptCliOptions, REENCRYPT_CLI_USAGE } from "./reencrypt-federation-cli";
+
+async function main(): Promise<void> {
+  const options = parseReencryptCliOptions(process.argv.slice(2), process.env);
+  if (options.help) {
+    console.log(REENCRYPT_CLI_USAGE);
+    return;
+  }
+
+  if (options.oldKeyHex.toLowerCase() === options.newKeyHex.toLowerCase()) {
+    console.error("Error: la clave de cifrado anterior y la nueva son idénticas. No se ejecutaron cambios.");
+    process.exitCode = 1;
+    return;
+  }
+
+  await mongoose.connect(options.mongoUri);
+  try {
+    const repo = new MongooseFederatedInstanceRepository();
+    const auditRepo = new MongooseAuditLogRepository();
+    const useCase = new ReencryptFederationSecretsUseCase(
+      repo,
+      decryptPrivateKey,
+      encryptPrivateKey,
+      auditRepo,
+    );
+
+    const result = await useCase.execute({
+      oldKeyHex: options.oldKeyHex,
+      newKeyHex: options.newKeyHex,
+      dryRun: options.dryRun,
+      actor: "cli:reencrypt-federation",
+    });
+
+    const prefix = result.dryRun ? "[DRY-RUN] " : "";
+    console.log(
+      `${prefix}Instancias revisadas: ${result.total} | Re-cifradas: ${result.reencrypted} | Ya usaban la clave nueva: ${result.alreadyUsingNewKey} | Fallidas: ${result.failed.length}`,
+    );
+
+    for (const item of result.failed) {
+      console.error(`  - ${item.label} (${item.id}): ${item.reason}`);
+    }
+
+    if (result.failed.length > 0) {
+      process.exitCode = 1;
+    }
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`Error: ${message}`);
+  console.error("\nUsa --help para ver las opciones disponibles.");
+  process.exit(1);
+});

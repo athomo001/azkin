@@ -1,5 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { Request, Response } from "express";
+import { GetMonitorFlappingUseCase } from "../../../application/use-cases/stats/get-monitor-flapping.usecase";
 import { GetHistoryUseCase } from "../../../application/use-cases/stats/get-history.usecase";
 import { GetGroupsUseCase } from "../../../application/use-cases/stats/get-groups.usecase";
 import { GetGroupOverviewUseCase } from "../../../application/use-cases/stats/get-group-overview.usecase";
@@ -30,7 +31,14 @@ export class StatsController {
     private readonly recentEventsUseCase: GetRecentEventsUseCase,
     private readonly monitorEventsUseCase: GetMonitorEventsUseCase,
     private readonly groupEventsUseCase: GetGroupEventsUseCase,
+    private readonly monitorFlappingUseCase: GetMonitorFlappingUseCase,
   ) {}
+
+  /** QA-035: resumen de caídas cortas (flapping) de las últimas 24 h. */
+  monitorFlapping = async (req: Request, res: Response): Promise<void> => {
+    const result = await this.monitorFlappingUseCase.execute(req.userRole!, req.permissions!, req.params.id as string);
+    res.status(200).json(result);
+  };
 
   private parseEventsDuration(rawDuration: unknown): number {
     const parsed = Number(rawDuration);

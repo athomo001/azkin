@@ -239,7 +239,7 @@ interface MonitoringEngineSettings {
         <div class="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl max-w-md w-full shadow-2xl relative z-10 animate-fade-in space-y-4">
           <h4 class="text-sm font-bold text-white font-black">Clave independiente para AZKIN_TLS_ENCRYPTION_KEY</h4>
           <p class="text-[11px] text-zinc-400">
-            Esto es opcional: sin hacer nada, el cifrado en reposo ya funciona derivado de <code class="font-mono text-zinc-300">AZKIN_JWT_SECRET</code>. Solo si querés una clave independiente, cópiala a <code class="font-mono text-zinc-300">AZKIN_TLS_ENCRYPTION_KEY</code> en el <code class="font-mono text-zinc-300">.env</code> del servidor y reinicia el backend (<code class="font-mono text-zinc-300">docker compose up -d backend</code>) para aplicarla.
+            Esto es opcional: sin hacer nada, el cifrado en reposo ya funciona derivado de <code class="font-mono text-zinc-300">AZKIN_JWT_SECRET</code>. Solo si querés una clave independiente, cópiala a <code class="font-mono text-zinc-300">AZKIN_TLS_ENCRYPTION_KEY</code> en el <code class="font-mono text-zinc-300">.env</code> del servidor y reinicia el backend (<code class="font-mono text-zinc-300">docker compose up -d backend</code>) para aplicarla. Si ya tenés instancias federadas enroladas, ejecutá después el re-cifrado (<code class="font-mono text-zinc-300">node dist/scripts/reencrypt-federation.js</code>).
           </p>
           <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-[11px] text-orange-400 break-all select-all">{{ key }}</div>
           <p class="text-[10px] text-zinc-600">

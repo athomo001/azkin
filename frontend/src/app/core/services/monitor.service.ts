@@ -22,6 +22,9 @@ export interface IMonitor {
   tags?: string[];
   isActive: boolean;
   pushToken?: string;
+  /** QA-036: modo debug activo (sin alertas, con trazas detalladas). */
+  debugMode?: boolean;
+  debugUntil?: string | null;
   lastPing?: number;
   uptime24h?: number;
   lastErrorMsg?: string;
@@ -74,6 +77,23 @@ export interface MonitorEvent {
   status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
   ping: number | null;
   msg: string | null;
+  /** QA-035: tipo de fallo estructurado (DNS, CONN_REFUSED, TIMEOUT, TLS_SELF_SIGNED…). */
+  errorCode?: string | null;
+  /** QA-036: generado con el monitor en modo debug. */
+  debug?: boolean;
+}
+
+/** QA-035: resumen de "caídas cortas" (flapping) de las últimas 24 h. */
+export interface MonitorFlappingSummary {
+  windowHours: number;
+  checks: number;
+  transitions: number;
+  failures: number;
+  recoveredOnRetry: number;
+  topErrorCode: string | null;
+  topErrorCount: number;
+  topErrorHint: string | null;
+  errors: { errorCode: string; count: number }[];
 }
 
 export interface IMonitorGroup {
@@ -152,6 +172,13 @@ export class MonitorService {
     return this.http.get<MonitorEvent[]>(`/api/v1/stats/monitor/${monitorId}/events`, {
       params: { durationMs: String(durationMs) }
     });
+  }
+
+  /**
+   * QA-035: resumen de "caídas cortas" (flapping) de un monitor en las últimas 24 h.
+   */
+  getMonitorFlapping(monitorId: string): Observable<MonitorFlappingSummary> {
+    return this.http.get<MonitorFlappingSummary>(`/api/v1/stats/monitor/${monitorId}/flapping`);
   }
 
   /**

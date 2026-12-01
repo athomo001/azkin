@@ -3,12 +3,15 @@ import { HydratedDocument, Types } from "mongoose";
 import {
   CreateFederatedInstanceData,
   IFederatedInstanceRepository,
+  IFederationSecretReencryptionRepository,
 } from "../../../../application/ports/repositories/federated-instance-repository";
 import { IFederatedInstance, FederatedInstanceStatus } from "../../../../domain/entities/federated-instance";
 import { FederatedInstanceDoc, FederatedInstanceModel } from "../schemas/federated-instance.schema";
 import { toDomainId } from "../to-domain-id";
 
-export class MongooseFederatedInstanceRepository implements IFederatedInstanceRepository {
+export class MongooseFederatedInstanceRepository
+  implements IFederatedInstanceRepository, IFederationSecretReencryptionRepository
+{
   async create(data: CreateFederatedInstanceData): Promise<IFederatedInstance> {
     const doc = await FederatedInstanceModel.create({
       label: data.label,
@@ -77,6 +80,11 @@ export class MongooseFederatedInstanceRepository implements IFederatedInstanceRe
   async setNotifiedDown(id: string, notifiedDown: boolean): Promise<void> {
     if (!Types.ObjectId.isValid(id)) return;
     await FederatedInstanceModel.findByIdAndUpdate(id, { notifiedDown });
+  }
+
+  async updateEncryptedSecret(id: string, remoteSecretEncrypted: string): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) return;
+    await FederatedInstanceModel.findByIdAndUpdate(id, { remoteSecretEncrypted });
   }
 
   private toDomain(doc: HydratedDocument<FederatedInstanceDoc>): IFederatedInstance {
