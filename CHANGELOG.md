@@ -4,6 +4,34 @@ Todos los cambios notables de **Azkin** se documentan aquí.
 
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y sigue [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+
+- **Modo debug por monitor (QA-036):** toggle «Modo debug (diagnóstico)» en el formulario del monitor (1 h / 36 h / 7 días / sin límite). En debug el monitor se chequea igual pero no envía alertas, no cuenta en el uptime ni en los informes, y cada chequeo guarda una traza detallada (DNS, conexiones abiertas, HTTP, redirecciones, cabeceras enmascaradas, 2 KB de body, certificado TLS, cadena de error, decisión del motor y alerta que se habría enviado) en `monitor_debug_traces` (15 días, tope 100.000 por monitor). Nueva pestaña **Ajustes → Debug** con estadísticas, gráfico de tiempos por etapa, errores agrupados, resumen automático, recomendaciones aplicables, exportación JSON/NDJSON/CSV/ZIP y borrado por rango. Todo queda auditado.
+- **«Probar ahora» y código de error estructurado (QA-035):** chequeo único con detalle por etapa y sugerencia; cada heartbeat lleva `errorCode` (DNS, CONN_REFUSED, CONN_RESET, TIMEOUT, TLS_SELF_SIGNED, HTTP_5XX…). La tabla de eventos muestra el motivo completo, etiquetas (reintento, vía host.docker.internal, ISP Outage) y filtro por tipo de fallo. Endpoint `GET /api/v1/stats/monitor/:id/flapping` (transiciones y motivo más frecuente en 24 h).
+- **Endpoint push (QA-020):** `GET/POST /api/v1/push/:pushToken` con rate limit; la URL se muestra en el formulario del monitor.
+- **Informes a la hora exacta y en la zona horaria del informe (QA-001/002):** frecuencias diaria, semanal, mensual y cada X días; `lastError` visible, recuperación de envíos atrasados (≤60 min) y reclamo atómico contra duplicados (QA-006/007/008).
+
+### Changed
+
+- **Sesiones:** cambiar o resetear la contraseña cierra todas las sesiones de la cuenta (`tokenVersion`, QA-004); rol y permisos se leen de la BD en cada request (QA-018); las sesiones TV usan access token normal y solo el refresh dura 1 año.
+- **Tiempo real:** cada Viewer recibe solo los heartbeats de los monitores que tiene permitidos; el socket se revalida cada 60 s (QA-017).
+- **Reintentos (PENDING)** se muestran como «VERIFICANDO» y no como caída (QA-037), y no restan uptime (QA-034).
+- **Purgar instancia** exige la contraseña actual y deja registro `INSTANCE_PURGED` (QA-021).
+- **nginx:** CSP completa, HSTS cuando hay HTTPS, `X-Forwarded-Proto` respetado (QA-026).
+
+### Fixed
+
+- **Falso UP en equipos de LAN** por el reintento vía host.docker.internal (QA-016); conexiones HTTP sin cerrar en iLO/XCC/Proxmox (QA-031); el motivo real ya no se pierde tras «ISP Outage» (QA-032); el sondeo SSL ya no infla la latencia (QA-033).
+- **Recuperación de contraseña:** avisa si no hay SMTP, audita los envíos fallidos, limpia el token de la URL y valida la política en el cliente (QA-003/009/011/012); el estado SMTP exige contraseña (QA-013).
+- Una contraseña actual mal escrita ya no expulsa al usuario al login (400 en vez de 401).
+- Importar respaldos grandes ya no falla con 413 (QA-025); importar un respaldo nunca bloquea a quien importa (QA-022).
+
+### Security
+
+- Viewers reciben cabeceras HTTP enmascaradas, sin `pushToken` ni credenciales en el target (QA-019); API keys dejan de funcionar si su admin está bloqueado, con rate limit por credencial (QA-023); herramientas DNS con resolver solo para Admin (QA-024); tiempos de respuesta parejos en login (QA-028); targets validados como host/IP (QA-029); la federación no sigue redirecciones (QA-030); warning de arranque si la clave de cifrado se deriva de `AZKIN_JWT_SECRET` (QA-027, parcial).
+
 ## [1.5.0] - 2026-08-24
 
 ### Added
