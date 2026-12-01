@@ -5,6 +5,7 @@ import { ICheckerRegistry } from "../../ports/services/check-strategy";
 import { IMonitoringEngineConfigResolver } from "../../ports/services/monitoring-engine-config-resolver";
 import { classifyCheckError, ERROR_CODE_HINTS, CheckErrorCode } from "../../services/check-error-code";
 import { isDebugActive } from "../../services/debug-mode";
+import { appendRawLogEntries } from "../../services/raw-debug-log";
 import { buildTraceContext } from "../monitoring/execute-check.usecase";
 import { IMonitorDebugTrace } from "../../../domain/entities/monitor-debug-trace";
 import { NotFoundError } from "../../../domain/errors/domain-error";
@@ -47,21 +48,27 @@ export class CheckNowUseCase {
         ? "LATENCY"
         : null;
 
+    const traceDetail = result.detail ?? null;
+    const rule = !result.ok
+      ? "Prueba manual fallida (sin reintentos: en el chequeo programado se aplican los reintentos configurados)"
+      : slow
+        ? `Respuesta correcta pero latencia ${result.ping} ms > umbral ${degradedLatencyMs} ms`
+        : "Prueba manual correcta";
+    appendRawLogEntries(traceDetail, startedAt, [
+      `* Veredicto Probar ahora: ${status}${errorCode ? ` (errorCode=${errorCode})` : ""} — ${rule}`,
+    ]);
+
     const trace: IMonitorDebugTrace = {
       monitorId: monitor.id,
       timestamp: new Date(),
       trigger: "check-now",
       durationMs: Math.round(performance.now() - startedAt),
       context: buildTraceContext(monitor, { lastStatus: null, retryAttempts: 0 }, true),
-      result: { ok: result.ok, ping: result.ping, msg: result.msg, errorCode, detail: result.detail ?? null },
+      result: { ok: result.ok, ping: result.ping, msg: result.msg, errorCode, detail: traceDetail },
       network: { checked: false, localNetworkDown: false },
       decision: {
         status,
-        rule: !result.ok
-          ? "Prueba manual fallida (sin reintentos: en el chequeo programado se aplican los reintentos configurados)"
-          : slow
-            ? `Respuesta correcta pero latencia ${result.ping} ms > umbral ${degradedLatencyMs} ms`
-            : "Prueba manual correcta",
+        rule,
         nextDelaySeconds: null,
       },
       alert: { wouldNotify: false, eventType: null, channels: monitor.notificationIds.length, suppressedBy: "prueba manual: nunca alerta" },

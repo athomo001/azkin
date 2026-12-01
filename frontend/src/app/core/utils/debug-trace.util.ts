@@ -23,6 +23,12 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (dns) push('DNS', dns.skipped ? 'omitido (el objetivo es una IP)' : dns.ok ? `${dns.ms} ms → ${(dns.addresses ?? []).join(', ')}` : `error: ${dns.error}`);
   if (det['connectionsBefore']) push('Conexiones abiertas al host (antes)', `${det['connectionsBefore'].connected} (ocupadas ${det['connectionsBefore'].running ?? 0})`);
   const resp = det['response'];
+  if (Array.isArray(det['redirects']) && det['redirects'].length > 0) {
+    push(
+      'Redirecciones',
+      det['redirects'].map((r: any) => `#${r.hop} ${r.status} → ${r.to} (${r.ms} ms)`).join(' | '),
+    );
+  }
   if (resp) {
     push('HTTP', `${resp.status} ${resp.statusText}`);
     push('URL final', resp.redirected ? `${resp.finalUrl} (con redirecciones)` : resp.finalUrl);
@@ -46,6 +52,13 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (det['error']?.chain) push('Cadena de error', det['error'].chain.map((c: any) => `${c.code ?? ''} ${c.message}`.trim()).join(' ← '));
   if (det['systemCode']) push('Código de sistema', det['systemCode']);
   return out;
+}
+
+/** Devuelve el log cronológico en bruto (`detail.rawLog`) como texto multilínea listo para mostrar. */
+export function extractRawDebugLog(d: DebugTrace): string {
+  const lines = d.result.detail?.['rawLog'];
+  if (!Array.isArray(lines) || lines.length === 0) return '';
+  return lines.map((line) => String(line)).join('\n');
 }
 
 /** QA-035: sugerencia por código de error (espejo de backend/src/application/services/check-error-code.ts). */

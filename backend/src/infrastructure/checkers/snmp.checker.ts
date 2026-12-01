@@ -1,6 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import dgram from "dgram";
 import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { getErrorMessage } from "../../application/services/get-error-message";
 
@@ -81,20 +82,28 @@ export class SnmpChecker implements ICheckStrategy {
   constructor(private readonly timeoutMs = 5000) {}
 
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
+    const rawLog = options.debug ? new RawDebugLogger() : undefined;
+    const port = monitor.snmpPort || 161;
+    const version = monitor.snmpVersion ?? "v2c";
+    const oid = monitor.snmpOid || "1.3.6.1.2.1.1.5.0";
+    rawLog?.log(`* Iniciando consulta SNMP ${version} hacia ${monitor.target}:${port} OID=${oid} (timeout=${this.timeoutMs}ms)`);
+
     const result = await this.run(monitor);
     if (!options.debug) return result;
+    rawLog?.log(`* Resultado SNMP: ok=${result.ok} ms=${result.ping ?? "?"} — ${result.msg ?? ""}`);
     // QA-036: parámetros de la consulta para la traza (nunca la community ni las claves v3).
     return {
       ...result,
       detail: {
         snmp: {
           target: monitor.target,
-          port: monitor.snmpPort || 161,
-          version: monitor.snmpVersion ?? "v2c",
-          oid: monitor.snmpOid || "1.3.6.1.2.1.1.5.0",
+          port,
+          version,
+          oid,
           ok: result.ok,
           ms: result.ping,
         },
+        rawLog: rawLog!.entries(),
       },
     };
   }

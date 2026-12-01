@@ -1,7 +1,11 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 export type MonitorStatusStr = 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
 
-export type MonitorStatusLike = { isActive?: boolean; status?: MonitorStatusStr | string | number | null };
+export type MonitorStatusLike = {
+  isActive?: boolean;
+  debugMode?: boolean;
+  status?: MonitorStatusStr | string | number | null;
+};
 
 /**
  * Normaliza el estado de un monitor/heartbeat recibido del backend (numérico 0/1/2/3/4 o string)
@@ -19,5 +23,5 @@ export function normalizeMonitorStatus(raw: unknown): MonitorStatusStr {
 }
 
 export function countActiveMonitorsByStatus<T extends MonitorStatusLike>(monitors: T[], status: MonitorStatusStr): number {
-  return monitors.filter((monitor) => monitor.isActive !== false && monitor.status === status).length;
+  return monitors.filter((monitor) => monitor.isActive !== false && !monitor.debugMode && monitor.status === status).length;
 }

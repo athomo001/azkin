@@ -2,7 +2,7 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DebugService, DebugTrace } from '../../core/services/debug.service';
-import { describeTraceStages, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
+import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
@@ -52,6 +52,19 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               </div>
             }
           </div>
+          @if (rawLog(); as logText) {
+            <details class="text-xs" open>
+              <summary class="cursor-pointer text-zinc-400 font-bold">Log en bruto (verbose)</summary>
+              <div class="mt-2 space-y-1.5">
+                <div class="flex justify-end">
+                  <button (click)="copyRawLog()" class="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[11px] text-zinc-300">
+                    {{ copiedLog() ? 'Copiado' : 'Copiar log' }}
+                  </button>
+                </div>
+                <pre class="bg-black/80 border border-zinc-800 rounded-xl p-3 overflow-x-auto max-h-72 overflow-y-auto font-mono text-[11px] leading-relaxed text-emerald-200/90 whitespace-pre-wrap break-all">{{ logText }}</pre>
+              </div>
+            </details>
+          }
         }
       </div>
     </div>
@@ -68,6 +81,8 @@ export class CheckNowModalComponent implements OnInit {
   readonly trace = signal<DebugTrace | null>(null);
   readonly hint = signal<string | null>(null);
   readonly stages = signal<{ label: string; value: string }[]>([]);
+  readonly rawLog = signal<string>('');
+  readonly copiedLog = signal(false);
 
   ngOnInit(): void {
     this.run();
@@ -77,15 +92,26 @@ export class CheckNowModalComponent implements OnInit {
     return TRACE_STATUS_COLORS[status] ?? '#a1a1aa';
   }
 
+  copyRawLog(): void {
+    const text = this.rawLog();
+    if (!text) return;
+    void navigator.clipboard?.writeText(text).then(() => {
+      this.copiedLog.set(true);
+      setTimeout(() => this.copiedLog.set(false), 1500);
+    });
+  }
+
   run(): void {
     this.loading.set(true);
     this.error.set(null);
+    this.copiedLog.set(false);
     this.debug.checkNow(this.monitorId()).subscribe({
       next: (r) => {
         this.loading.set(false);
         this.trace.set(r.trace);
         this.hint.set(r.hint);
         this.stages.set(describeTraceStages(r.trace));
+        this.rawLog.set(extractRawDebugLog(r.trace));
       },
       error: (err) => {
         this.loading.set(false);

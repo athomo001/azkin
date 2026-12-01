@@ -99,3 +99,19 @@ test("GetRecentEventsUseCase devuelve vacío sin consultar heartbeats si el view
   assert.deepEqual(result, []);
   assert.equal(heartbeatsQueried, false);
 });
+
+test("QA-036: GetRecentEventsUseCase excluye monitores actualmente en modo debug de la bitácora global", async () => {
+  const mNormal = makeMonitor("m1");
+  const mDebug = { ...makeMonitor("m2"), debugMode: true, debugUntil: new Date(Date.now() + 60_000) };
+  const events: RecentEventRecord[] = [
+    { monitorId: "m1", timestamp: new Date(), status: 1, ping: 15, msg: null },
+    { monitorId: "m2", timestamp: new Date(), status: 0, ping: null, msg: "Timeout", debug: true },
+  ];
+  const { monitorsRepo, heartbeats } = makeRepos([mNormal, mDebug], events);
+  const useCase = new GetRecentEventsUseCase(monitorsRepo, heartbeats);
+
+  const result = await useCase.execute("admin-1", "admin", "admin-1", []);
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].monitorId, "m1");
+});

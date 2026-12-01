@@ -2,6 +2,7 @@
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 import { filterMonitorsByPermission } from "../../services/monitor-access-policy";
+import { isDebugActive } from "../../services/debug-mode";
 import { EventStatusLabel, toEventStatusLabel } from "../../../domain/value-objects/monitor-status";
 
 export interface RecentEventOutput {
@@ -38,7 +39,9 @@ export class GetRecentEventsUseCase {
     const allMonitors = await this.monitors.findAll();
     const userMonitors = filterMonitorsByPermission(allMonitors, role, permissions);
 
-    const monitorIds = userMonitors.map((m) => m.id);
+    // QA-036: los monitores en modo debug no deben inundar ni disparar incidentes en la
+    // bitácora global del dashboard (sus eventos siguen visibles en el detalle del propio monitor).
+    const monitorIds = userMonitors.filter((m) => !isDebugActive(m)).map((m) => m.id);
     if (monitorIds.length === 0) return [];
 
     const events = await this.heartbeats.findLastEventsForMonitors(monitorIds, limit);

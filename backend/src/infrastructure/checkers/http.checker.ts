@@ -4,8 +4,10 @@ import dns from "dns";
 import { Agent, Dispatcher, fetch as undiciFetch, getGlobalDispatcher } from "undici";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
+import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
+import { runWithHttpRawLog } from "./undici-debug-tracer";
 
 const DAILY_TTL_MS = 24 * 60 * 60 * 1000;
 const SSL_TIMEOUT_MS = 4_000;
@@ -438,12 +440,22 @@ export class HttpChecker implements ICheckStrategy {
 
     // QA-036: detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
     // conexión contra el equipo) y se toma una foto de los sockets ya abiertos hacia ese origen.
-    const detail: CheckDetail | undefined = debug ? { stages: {} } : undefined;
-    if (detail) {
-      await this.collectPreRequestDetail(monitor, dispatcher ?? getGlobalDispatcher(), detail);
+    const rawLog = debug ? new RawDebugLogger() : undefined;
+    const detail: CheckDetail | undefined = debug ? { stages: {}, rawLog: rawLog!.entries() } : undefined;
+    if (detail && rawLog) {
+      const safeTarget = stripUrlCredentials(monitor.target);
+      rawLog.log(
+        `* Inicio HTTP(S): GET ${safeTarget} | timeout=${this.timeoutMs}ms ignoreTls=${monitor.ignoreTls === true} sameHostAsAzkin=${monitor.sameHostAsAzkin === true}`,
+      );
+      rawLog.log(
+        monitor.ignoreTls
+          ? "* Dispatcher: INSECURE_TLS_AGENT (rejectUnauthorized=false, keepAliveTimeout=4000ms, connections=2)"
+          : "* Dispatcher: undici global dispatcher (validación TLS estricta)",
+      );
+      await this.collectPreRequestDetail(monitor, dispatcher ?? getGlobalDispatcher(), detail, rawLog);
       detail.request = {
         method: "GET",
-        url: stripUrlCredentials(monitor.target),
+        url: safeTarget,
         ignoreTls: monitor.ignoreTls === true,
         headers: maskHeaderValues(headers),
         timeoutMs: this.timeoutMs,
@@ -455,10 +467,14 @@ export class HttpChecker implements ICheckStrategy {
     // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
     const start = performance.now();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => {
+      rawLog?.log(`* Timeout alcanzado (${this.timeoutMs} ms): abortando petición HTTP`);
+      controller.abort();
+    }, this.timeoutMs);
     let result: CheckResult;
     try {
-      result = await this.request(monitor, headers, dispatcher, controller.signal, start, detail);
+      const executeReq = () => this.request(monitor, headers, dispatcher, controller.signal, start, detail, rawLog);
+      result = rawLog ? await runWithHttpRawLog(rawLog, executeReq) : await executeReq();
     } finally {
       clearTimeout(timer);
     }
@@ -469,31 +485,135 @@ export class HttpChecker implements ICheckStrategy {
     if (detail) {
       detail.tls = cert;
       detail.connectionsAfter = snapshotConnections(dispatcher ?? getGlobalDispatcher(), safeOrigin(monitor.target));
+      if (rawLog) {
+        if (cert) {
+          rawLog.log(
+            `* Metadata SSL (caché 24 h): ${cert.protocol ?? "?"} ${cert.cipher ?? "?"} | subject="${cert.subject ?? "?"}" | vence=${cert.validTo ?? "?"} | válido=${cert.authorized ? "sí" : `no (${cert.authorizationError ?? "autofirmado/no confiado"})`}`,
+          );
+        }
+        if (metadata.domainExpiry !== null && metadata.domainExpiry !== undefined) {
+          rawLog.log(`* Metadata RDAP dominio: vence en ${metadata.domainExpiry} día(s)`);
+        }
+        const after = detail.connectionsAfter as Record<string, number> | null;
+        if (after) {
+          rawLog.log(
+            `* Pool HTTP (después): connected=${after.connected} free=${after.free} running=${after.running} pending=${after.pending} queued=${after.queued}`,
+          );
+        }
+      }
     }
     return { ...result, ...metadata, detail };
   }
 
-  private async collectPreRequestDetail(monitor: IMonitor, dispatcher: Dispatcher, detail: CheckDetail): Promise<void> {
+  private async collectPreRequestDetail(
+    monitor: IMonitor,
+    dispatcher: Dispatcher,
+    detail: CheckDetail,
+    rawLog: RawDebugLogger,
+  ): Promise<void> {
     let url: URL;
     try {
       url = new URL(monitor.target);
     } catch {
+      rawLog.log("* URL inválida: no se pudo parsear");
       return;
     }
     const stages = detail.stages as Record<string, unknown>;
     const host = url.hostname.replace(/^\[|\]$/g, "");
     if (!isIpAddress(host)) {
       const dnsStart = performance.now();
+      rawLog.log(`* DNS lookup: resolviendo "${host}"…`);
       try {
         const addresses = await dns.promises.lookup(host, { all: true });
-        stages.dns = { ok: true, ms: Math.round(performance.now() - dnsStart), addresses: addresses.map((a) => a.address) };
+        const ms = Math.round(performance.now() - dnsStart);
+        stages.dns = { ok: true, ms, addresses: addresses.map((a) => a.address) };
+        rawLog.log(
+          `* DNS OK en ${ms} ms → ${addresses.map((a) => `${a.address} (IPv${a.family})`).join(", ") || "sin direcciones"}`,
+        );
       } catch (error) {
-        stages.dns = { ok: false, ms: Math.round(performance.now() - dnsStart), error: extractFetchErrorMessage(error), code: extractSystemCode(error) };
+        const ms = Math.round(performance.now() - dnsStart);
+        const errMsg = extractFetchErrorMessage(error);
+        const code = extractSystemCode(error);
+        stages.dns = { ok: false, ms, error: errMsg, code };
+        rawLog.log(`* DNS falló en ${ms} ms: ${code ? `[${code}] ` : ""}${errMsg}`);
       }
     } else {
       stages.dns = { skipped: true, reason: "el objetivo es una IP" };
+      rawLog.log(`* DNS omitido (${host} es una IP literal)`);
     }
-    detail.connectionsBefore = snapshotConnections(dispatcher, url.origin);
+    const before = snapshotConnections(dispatcher, url.origin);
+    detail.connectionsBefore = before;
+    if (before) {
+      rawLog.log(
+        `* Pool HTTP ${url.origin} (antes): connected=${before.connected} free=${before.free} running=${before.running} pending=${before.pending} queued=${before.queued}`,
+      );
+    }
+  }
+
+  private async fetchFollowingRedirectsInDebug(
+    monitor: IMonitor,
+    headers: Record<string, string>,
+    dispatcher: Agent | undefined,
+    signal: AbortSignal,
+    rawLog: RawDebugLogger,
+    detail: CheckDetail,
+  ) {
+    const MAX_REDIRECTS = 10;
+    const redirects: { hop: number; status: number; from: string; to: string; ms: number }[] = [];
+    let currentUrl = monitor.target;
+    let currentHeaders = { ...headers };
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const hopStart = performance.now();
+      const res = await undiciFetch(currentUrl, {
+        signal,
+        redirect: "manual",
+        headers: currentHeaders,
+        dispatcher,
+      });
+
+      const isRedirect = res.status >= 300 && res.status < 400;
+      const location = isRedirect ? res.headers.get("location") : null;
+      if (!isRedirect || !location) {
+        if (redirects.length > 0) {
+          detail.redirects = redirects;
+        }
+        return { res, finalUrl: currentUrl, redirected: redirects.length > 0 };
+      }
+
+      await discardResponseBody(res);
+      const hopMs = Math.round(performance.now() - hopStart);
+      const nextUrl = new URL(location, currentUrl);
+      if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") {
+        throw new Error(`Esquema de redirección no soportado: ${nextUrl.protocol}`);
+      }
+
+      redirects.push({
+        hop: hop + 1,
+        status: res.status,
+        from: stripUrlCredentials(currentUrl),
+        to: stripUrlCredentials(nextUrl.toString()),
+        ms: hopMs,
+      });
+      rawLog.log(
+        `* Redirección #${hop + 1} (${res.status}) en ${hopMs} ms: ${stripUrlCredentials(currentUrl)} -> ${stripUrlCredentials(nextUrl.toString())}`,
+      );
+
+      // Igual que Fetch: si cambia el origen, no reenviar credenciales en headers.
+      if (new URL(currentUrl).origin !== nextUrl.origin) {
+        const sanitized: Record<string, string> = {};
+        for (const [k, v] of Object.entries(currentHeaders)) {
+          const lower = k.toLowerCase();
+          if (lower !== "authorization" && lower !== "cookie" && lower !== "proxy-authorization") {
+            sanitized[k] = v;
+          }
+        }
+        currentHeaders = sanitized;
+      }
+      currentUrl = nextUrl.toString();
+    }
+
+    throw new Error(`Demasiadas redirecciones (> ${MAX_REDIRECTS})`);
   }
 
   private async request(
@@ -503,29 +623,35 @@ export class HttpChecker implements ICheckStrategy {
     signal: AbortSignal,
     start: number,
     detail?: CheckDetail,
+    rawLog?: RawDebugLogger,
   ): Promise<CheckResult> {
     try {
-      const res = await undiciFetch(monitor.target, {
-        signal,
-        redirect: "follow",
-        headers,
-        dispatcher,
-      });
+      const fetched = rawLog && detail
+        ? await this.fetchFollowingRedirectsInDebug(monitor, headers, dispatcher, signal, rawLog, detail)
+        : {
+            res: await undiciFetch(monitor.target, { signal, redirect: "follow", headers, dispatcher }),
+            finalUrl: undefined as string | undefined,
+            redirected: undefined as boolean | undefined,
+          };
+      const res = fetched.res;
 
       const ping = Math.round(performance.now() - start);
       let ok = res.status < 400;
+      const resolvedUrl = stripUrlCredentials(fetched.finalUrl || res.url || monitor.target);
+      const wasRedirected = fetched.redirected ?? res.redirected;
       if (detail) {
         detail.httpStatus = res.status;
         detail.response = {
           status: res.status,
           statusText: res.statusText,
-          finalUrl: stripUrlCredentials(res.url || monitor.target),
-          redirected: res.redirected,
+          finalUrl: resolvedUrl,
+          redirected: wasRedirected,
           // Tiempo hasta recibir las cabeceras: incluye DNS + TCP + TLS + espera del servidor.
           ttfbMs: ping,
           headers: maskHeaderValues(Object.fromEntries(res.headers.entries())),
         };
       }
+      rawLog?.log(`* Primer byte (TTFB): ${ping} ms | HTTP ${res.status} ${res.statusText} | URL final=${resolvedUrl}`);
 
       const isCloudflare = res.headers.get("server")?.toLowerCase().includes("cloudflare") ||
                            res.headers.get("cf-ray") !== null ||
@@ -538,15 +664,18 @@ export class HttpChecker implements ICheckStrategy {
       if (!ok && isCloudflare && (res.status === 403 || res.status === 429 || res.status === 503)) {
         ok = true;
         msg = `Operativo (CF WAF - ${res.status})`;
+        rawLog?.log(`* Heurística WAF Cloudflare: ${res.status} tratado como UP (${msg})`);
       } else if (!ok && isVercel && (res.status === 403 || res.status === 429)) {
         ok = true;
         msg = `Operativo (Vercel Edge - ${res.status})`;
+        rawLog?.log(`* Heurística Vercel Edge: ${res.status} tratado como UP (${msg})`);
       } else if (!ok && isCloudflare && res.status >= 520 && res.status <= 524) {
         msg = `Cloudflare: error de origen (${res.status} ${res.statusText})`.trim();
+        rawLog?.log(`* Error de origen detrás de Cloudflare: ${msg}`);
       }
 
       if (!ok) {
-        await this.finishBody(res, detail, start);
+        await this.finishBody(res, detail, start, rawLog);
         return { ok: false, ping, msg };
       }
 
@@ -554,9 +683,13 @@ export class HttpChecker implements ICheckStrategy {
         const bodyText = await res.text();
         const contains = bodyText.includes(monitor.keyword);
         if (detail) {
-          (detail.response as Record<string, unknown>).totalMs = Math.round(performance.now() - start);
+          const totalMs = Math.round(performance.now() - start);
+          (detail.response as Record<string, unknown>).totalMs = totalMs;
           detail.body = { snippet: bodyText.slice(0, DEBUG_BODY_SNIPPET_BYTES), truncated: bodyText.length > DEBUG_BODY_SNIPPET_BYTES, bytes: Buffer.byteLength(bodyText) };
           detail.keyword = { keyword: monitor.keyword, method: monitor.keywordMethod ?? "presence", found: contains };
+          rawLog?.log(
+            `* Body leído (${Buffer.byteLength(bodyText)} bytes en ${totalMs} ms) | Keyword "${monitor.keyword}" (${monitor.keywordMethod ?? "presence"}): ${contains ? "ENCONTRADA" : "NO encontrada"}`,
+          );
         }
 
         if (monitor.keywordMethod === "absence" && contains) {
@@ -569,21 +702,27 @@ export class HttpChecker implements ICheckStrategy {
         // QA-031: sin keyword el body no se necesita, pero hay que liberarlo: un body sin
         // consumir retiene la conexión hasta el GC, y en equipos con pocas conexiones HTTPS
         // simultáneas (iLO/XCC/iDRAC, Proxmox) eso termina en timeouts/ECONNRESET intermitentes.
-        await this.finishBody(res, detail, start);
+        await this.finishBody(res, detail, start, rawLog);
       }
 
       return { ok: true, ping, msg };
     } catch (error) {
       if (detail) {
-        detail.systemCode = extractSystemCode(error);
-        detail.error = { chain: describeErrorChain(error), elapsedMs: Math.round(performance.now() - start) };
+        const sysCode = extractSystemCode(error);
+        const chain = describeErrorChain(error);
+        detail.systemCode = sysCode;
+        detail.error = { chain, elapsedMs: Math.round(performance.now() - start) };
+        rawLog?.log(
+          `* Error HTTP tras ${Math.round(performance.now() - start)} ms${sysCode ? ` [${sysCode}]` : ""}: ` +
+            chain.map((c) => `${c.code ? `[${c.code}] ` : ""}${c.message}`).join(" <- "),
+        );
       }
       if (error instanceof Error && error.name === "AbortError") {
         if (detail) detail.systemCode = "ETIMEDOUT";
         return { ok: false, ping: null, msg: "timeout" };
       }
 
-      const fallback = await this.tryHostGatewayFallback(monitor, error, headers, dispatcher, start, detail);
+      const fallback = await this.tryHostGatewayFallback(monitor, error, headers, dispatcher, start, detail, rawLog);
       if (fallback) return fallback;
 
       return { ok: false, ping: null, msg: extractFetchErrorMessage(error) };
@@ -591,14 +730,23 @@ export class HttpChecker implements ICheckStrategy {
   }
 
   /** Sin debug descarta el body (QA-031); en debug guarda hasta 2 KB y libera el resto. */
-  private async finishBody(res: { body: ReadableStream<Uint8Array> | null }, detail: CheckDetail | undefined, start: number): Promise<void> {
+  private async finishBody(
+    res: { body: ReadableStream<Uint8Array> | null },
+    detail: CheckDetail | undefined,
+    start: number,
+    rawLog?: RawDebugLogger,
+  ): Promise<void> {
     if (!detail) {
       await discardResponseBody(res);
       return;
     }
     const { text, truncated } = await readBodySnippet(res, DEBUG_BODY_SNIPPET_BYTES);
-    (detail.response as Record<string, unknown>).totalMs = Math.round(performance.now() - start);
+    const totalMs = Math.round(performance.now() - start);
+    (detail.response as Record<string, unknown>).totalMs = totalMs;
     detail.body = { snippet: text, truncated };
+    rawLog?.log(
+      `* Body leído para diagnóstico (${Buffer.byteLength(text)} bytes${truncated ? ", truncado a 2 KB y resto cancelado" : ""}) en ${totalMs} ms`,
+    );
   }
 
   /**
@@ -619,6 +767,7 @@ export class HttpChecker implements ICheckStrategy {
     dispatcher: Agent | undefined,
     start: number,
     detail?: CheckDetail,
+    rawLog?: RawDebugLogger,
   ): Promise<CheckResult | null> {
     const code = (originalError as { cause?: { code?: string } })?.cause?.code;
 
@@ -632,6 +781,7 @@ export class HttpChecker implements ICheckStrategy {
     fallbackUrl.hostname = HOST_GATEWAY_HOSTNAME;
     const fallbackTrace: Record<string, unknown> = { attempted: true, url: stripUrlCredentials(fallbackUrl.toString()) };
     if (detail) detail.hostGatewayFallback = fallbackTrace;
+    rawLog?.log(`* Reintento fallback hacia ${fallbackTrace.url} (same-host)…`);
 
     const fallbackController = new AbortController();
     const fallbackTimer = setTimeout(() => fallbackController.abort(), 5_000);
@@ -644,6 +794,7 @@ export class HttpChecker implements ICheckStrategy {
       });
       await discardResponseBody(res);
       fallbackTrace.status = res.status;
+      rawLog?.log(`* Fallback respondió HTTP ${res.status} ${res.statusText}`);
       if (res.status >= 400) return null;
       fallbackTrace.usedAsResult = true;
       const ping = Math.round(performance.now() - start);
@@ -652,6 +803,7 @@ export class HttpChecker implements ICheckStrategy {
       return { ok: true, ping, msg };
     } catch (error) {
       fallbackTrace.error = extractFetchErrorMessage(error);
+      rawLog?.log(`* Fallback falló: ${fallbackTrace.error}`);
       return null;
     } finally {
       clearTimeout(fallbackTimer);

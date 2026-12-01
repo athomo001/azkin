@@ -1,5 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
+import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { Resolver } from "dns/promises";
 import { promise as pingPromise } from "ping";
@@ -28,13 +29,14 @@ export class DnsChecker implements ICheckStrategy {
   ) {}
 
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
-    const result = await this.run(monitor);
+    const rawLog = options.debug ? new RawDebugLogger() : undefined;
+    const result = await this.run(monitor, rawLog);
     // El detalle (registros devueltos) solo viaja en debug (QA-036).
     if (!options.debug) delete result.detail;
     return result;
   }
 
-  private async run(monitor: IMonitor): Promise<CheckResult> {
+  private async run(monitor: IMonitor, rawLog?: RawDebugLogger): Promise<CheckResult> {
     const start = performance.now();
     const resolver = new Resolver();
 
@@ -43,6 +45,7 @@ export class DnsChecker implements ICheckStrategy {
     }
 
     const recordType = monitor.dnsRecordType || "A";
+    rawLog?.log(`* Consulta DNS ${recordType} para "${monitor.target}" vía resolver ${monitor.dnsResolver ?? "sistema"} (timeout=${this.timeoutMs}ms)`);
 
     const promise = resolver.resolve(monitor.target, recordType);
 
@@ -54,9 +57,14 @@ export class DnsChecker implements ICheckStrategy {
     try {
       const records = await Promise.race([promise, timeoutPromise]);
       const ping = Math.round(performance.now() - start);
+      const serialized = JSON.parse(JSON.stringify(records ?? []));
+      rawLog?.log(`* DNS respuesta en ${ping} ms: ${JSON.stringify(serialized)}`);
 
       // QA-036: registros devueltos y servidor consultado, para la traza de debug.
-      const detail = { dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, ms: ping, records: JSON.parse(JSON.stringify(records ?? [])) } };
+      const detail = {
+        dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, ms: ping, records: serialized },
+        ...(rawLog ? { rawLog: rawLog.entries() } : {}),
+      };
       if (!records || (Array.isArray(records) && records.length === 0)) {
         return { ok: false, ping, msg: `No se encontraron registros del tipo ${recordType}`, detail };
       }
@@ -66,9 +74,11 @@ export class DnsChecker implements ICheckStrategy {
       return { ok: true, ping, msg: `Resuelto: ${count} registro(s) tipo ${recordType}`, detail };
     } catch (error) {
       const queryError = getErrorMessage(error, "resolución fallida");
+      rawLog?.log(`* Consulta DNS falló: ${queryError}`);
       const msg = monitor.dnsResolver
         ? await this.describeFailure(monitor.dnsResolver, queryError)
         : queryError;
+      if (monitor.dnsResolver) rawLog?.log(`* Sonda ICMP al resolver ${monitor.dnsResolver}: ${msg}`);
       const code = (error as { code?: unknown })?.code;
       return {
         ok: false,
@@ -77,6 +87,7 @@ export class DnsChecker implements ICheckStrategy {
         detail: {
           systemCode: typeof code === "string" ? code : null,
           dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, error: queryError },
+          ...(rawLog ? { rawLog: rawLog.entries() } : {}),
         },
       };
     }
