@@ -88,10 +88,13 @@ export class UnlockSponsorButtonUseCase {
       );
     }
 
+    const trimmedToken = rawToken.trim();
     const updated = await this.instanceIdentity.markSponsorUnlocked({
       version: verification.version,
       fingerprint: verification.fingerprint,
       unlockedAt: now,
+      proofOriginId: current.instanceId,
+      proofToken: trimmedToken,
     });
 
     await this.auditLog.record({

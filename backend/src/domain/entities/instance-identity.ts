@@ -11,6 +11,9 @@ export interface IInstanceIdentity {
   sponsorUnlockedAt: Date | null;
   sponsorUnlockVersion: string | null;
   sponsorUnlockFingerprint: string | null;
+  /** Prueba Ed25519 verificable para propagar el desbloqueo a pares federados en malla. */
+  sponsorProofOriginId: string | null;
+  sponsorProofToken: string | null;
   unlockFailedAttempts: number;
   unlockLockedUntil: Date | null;
   lastUnlockAttemptAt: Date | null;

@@ -5,6 +5,8 @@ export interface UnlockSponsorData {
   version: string;
   fingerprint: string;
   unlockedAt: Date;
+  proofOriginId: string;
+  proofToken: string;
 }
 
 export interface RecordFailedUnlockData {

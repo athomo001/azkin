@@ -9,6 +9,9 @@ import { logger } from "../../logger";
 import { getErrorMessage } from "../../../application/services/get-error-message";
 
 import { IFederatedInstanceRepository } from "../../../application/ports/repositories/federated-instance-repository";
+import { IInstanceIdentityRepository } from "../../../application/ports/repositories/instance-identity-repository";
+import { PropagateSponsorUnlockUseCase } from "../../../application/use-cases/system/propagate-sponsor-unlock.usecase";
+import { generateBase62InstanceId } from "../../../application/services/sponsor-unlock";
 
 /**
  * Controller de endpoints peer-to-peer de federación (AZ-049 / AZ-050). Cada handler asume que
@@ -24,6 +27,8 @@ export class FederationPeerController {
     // federación (ver composition-root) — así ejecuta la cascada local (instancia + vínculos +
     // monitores auto-importados) sin volver a notificar al par, evitando un ping-pong infinito.
     private readonly handlePeerFederationDeletedUseCase?: DeleteFederatedInstanceUseCase,
+    private readonly instanceIdentityRepository?: IInstanceIdentityRepository,
+    private readonly propagateSponsorUnlockUseCase?: PropagateSponsorUnlockUseCase,
   ) {}
 
   monitors = async (_req: Request, res: Response): Promise<void> => {
@@ -74,5 +79,41 @@ export class FederationPeerController {
       }
     }
     res.status(200).json({ ok: true, message: "Eliminación registrada" });
+  };
+
+  getSponsorProof = async (_req: Request, res: Response): Promise<void> => {
+    if (!this.instanceIdentityRepository) {
+      res.status(200).json({ unlocked: false });
+      return;
+    }
+    const current = await this.instanceIdentityRepository.getOrCreate(() => generateBase62InstanceId());
+    if (current.sponsorButtonUnlocked && current.sponsorProofOriginId && current.sponsorProofToken) {
+      res.status(200).json({
+        unlocked: true,
+        originInstanceId: current.sponsorProofOriginId,
+        token: current.sponsorProofToken,
+      });
+      return;
+    }
+    res.status(200).json({ unlocked: false });
+  };
+
+  receiveSponsorUnlocked = async (req: Request, res: Response): Promise<void> => {
+    const originInstanceId = typeof req.body?.originInstanceId === "string" ? req.body.originInstanceId : "";
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    const seenInstanceIds = Array.isArray(req.body?.seenInstanceIds)
+      ? req.body.seenInstanceIds.filter((x: unknown): x is string => typeof x === "string")
+      : [];
+
+    if (!originInstanceId || !token || !this.propagateSponsorUnlockUseCase) {
+      throw new ValidationError("Faltan originInstanceId y token válidos");
+    }
+
+    const peerLabel = req.federatedInstance?.label ?? "peer";
+    const result = await this.propagateSponsorUnlockUseCase.applyIncomingProof(
+      { originInstanceId, token, seenInstanceIds },
+      peerLabel,
+    );
+    res.status(200).json({ ok: true, unlockedNow: result.unlockedNow });
   };
 }

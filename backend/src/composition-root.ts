@@ -139,6 +139,7 @@ import { GetMonitoringEngineSettingsUseCase } from "./application/use-cases/syst
 import { SetMonitoringEngineSettingsUseCase } from "./application/use-cases/system/set-monitoring-engine-settings.usecase";
 import { GetSponsorStatusUseCase } from "./application/use-cases/system/get-sponsor-status.usecase";
 import { GetInstanceIdentityUseCase } from "./application/use-cases/system/get-instance-identity.usecase";
+import { PropagateSponsorUnlockUseCase } from "./application/use-cases/system/propagate-sponsor-unlock.usecase";
 
 // Use cases de Modos Temáticos (spec/07-modos-tematicos.md)
 import { ListThemeModesUseCase } from "./application/use-cases/theme-modes/list-theme-modes.usecase";
@@ -634,6 +635,14 @@ export function buildContainer(env: Env): AppContainer {
     heartbeats,
     monitors,
   );
+  const propagateSponsorUnlock = new PropagateSponsorUnlockUseCase(
+    instanceIdentityRepo,
+    federatedInstancesRepo,
+    federationClient,
+    decryptPrivateKey,
+    federationEncryptionKey,
+    auditLog,
+  );
   const runFederationSync = new RunFederationSyncUseCase(
     federatedInstancesRepo,
     federatedMonitorLinksRepo,
@@ -644,6 +653,7 @@ export function buildContainer(env: Env): AppContainer {
     decryptPrivateKey,
     federationEncryptionKey,
     heartbeats,
+    propagateSponsorUnlock,
   );
   const autoLinkFederatedMonitors = new AutoLinkFederatedMonitorsUseCase(
     federatedInstancesRepo,
@@ -660,9 +670,11 @@ export function buildContainer(env: Env): AppContainer {
   autoLinkFederatedMonitors.setSyncTrigger(() => runFederationSync.execute());
   createFederatedMonitorLink.setSyncTrigger(() => runFederationSync.execute());
   acceptEnrollment.setOnEnrolledCallback(async (instanceId, createdById) => {
+    await runFederationSync.execute().catch(() => {});
     await autoLinkFederatedMonitors.execute(createdById, instanceId);
   });
   joinFederation.setOnEnrolledCallback(async (instanceId, createdById) => {
+    await runFederationSync.execute().catch(() => {});
     await autoLinkFederatedMonitors.execute(createdById, instanceId);
   });
 
@@ -693,6 +705,8 @@ export function buildContainer(env: Env): AppContainer {
     federatedInstancesRepo,
     registerPeerMonitorLink,
     handlePeerFederationDeleted,
+    instanceIdentityRepo,
+    propagateSponsorUnlock,
   );
   const maintenanceController = new MaintenanceController(
     createMaintenanceWindow,

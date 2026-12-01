@@ -45,6 +45,18 @@ export interface SyncedHeartbeat {
   ping: number | null;
 }
 
+export interface PeerSponsorProofPayload {
+  originInstanceId: string;
+  token: string;
+  seenInstanceIds?: string[];
+}
+
+export interface PeerSponsorProofStatus {
+  unlocked: boolean;
+  originInstanceId?: string | null;
+  token?: string | null;
+}
+
 /**
  * Puerto (interfaz) para los llamados salientes que hace esta instancia hacia sus pares
  * federados. `requestEnrollment` es el bootstrap (protegido solo por el token de un solo uso).
@@ -65,4 +77,8 @@ export interface IFederationClient {
   /** Registra en el par el vínculo recíproco tras auto-vincular un monitor suyo (ver AZ-050: sin
    * esto, el gráfico "Multi-Nodo" solo aparecía del lado que hizo la importación). */
   registerPeerLink(peer: RemotePeerAddress, input: RegisterPeerLinkInput): Promise<void>;
+  /** Propaga una prueba Ed25519 verificable de desbloqueo de patrocinio hacia un par federado. */
+  notifySponsorUnlocked?(peer: RemotePeerAddress, proof: PeerSponsorProofPayload): Promise<void>;
+  /** Consulta si el par federado ya cuenta con prueba Ed25519 de desbloqueo de patrocinio. */
+  getSponsorProof?(peer: RemotePeerAddress): Promise<PeerSponsorProofStatus>;
 }

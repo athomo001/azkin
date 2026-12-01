@@ -319,8 +319,8 @@ const TRANSLATIONS = {
       'dnsTool.hostnames': { es: 'Hosts encontrados', en: 'Hosts found' },
 
       // Patrocinio e identidad de instancia (QA-039)
-      'sponsor.cta': { es: 'Patrocinar Azkin', en: 'Sponsor Azkin' },
-      'sponsor.tooltip': { es: 'Apoyar a athomo001 en GitHub Sponsors', en: 'Support athomo001 on GitHub Sponsors' },
+      'sponsor.cta': { es: 'Patrocinar proyecto', en: 'Sponsor project' },
+      'sponsor.tooltip': { es: 'Patrocinar el proyecto en GitHub Sponsors', en: 'Sponsor the project on GitHub Sponsors' },
       'sponsor.loginBannerTitle': { es: '¿Te resulta útil Azkin?', en: 'Find Azkin useful?' },
       'sponsor.loginBannerDesc': {
         es: 'Ayuda a impulsar nuevas mejoras y mantenimiento del proyecto en GitHub Sponsors.',

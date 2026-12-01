@@ -7,6 +7,8 @@ export interface InstanceIdentityDoc {
   sponsorUnlockedAt: Date | null;
   sponsorUnlockVersion: string | null;
   sponsorUnlockFingerprint: string | null;
+  sponsorProofOriginId: string | null;
+  sponsorProofToken: string | null;
   unlockFailedAttempts: number;
   unlockLockedUntil: Date | null;
   lastUnlockAttemptAt: Date | null;
@@ -24,6 +26,8 @@ const instanceIdentitySchema = new Schema<InstanceIdentityDoc>(
     sponsorUnlockedAt: { type: Date, default: null },
     sponsorUnlockVersion: { type: String, default: null },
     sponsorUnlockFingerprint: { type: String, default: null },
+    sponsorProofOriginId: { type: String, default: null },
+    sponsorProofToken: { type: String, default: null },
     unlockFailedAttempts: { type: Number, default: 0, required: true },
     unlockLockedUntil: { type: Date, default: null },
     lastUnlockAttemptAt: { type: Date, default: null },

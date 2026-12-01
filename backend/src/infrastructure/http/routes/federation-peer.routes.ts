@@ -19,5 +19,7 @@ export function federationPeerRoutes(controller: FederationPeerController, verif
   router.post("/notify-revocation", asyncHandler(controller.notifyRevocation));
   router.post("/notify-deletion", asyncHandler(controller.notifyDeletion));
   router.post("/links", asyncHandler(controller.registerLink));
+  router.get("/sponsor-proof", asyncHandler(controller.getSponsorProof));
+  router.post("/sponsor-unlocked", asyncHandler(controller.receiveSponsorUnlocked));
   return router;
 }

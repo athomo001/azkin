@@ -14,6 +14,12 @@ import {
   UnlockSponsorButtonUseCase,
 } from "../use-cases/system/unlock-sponsor-button.usecase";
 import { GetSponsorStatusUseCase } from "../use-cases/system/get-sponsor-status.usecase";
+import { PropagateSponsorUnlockUseCase } from "../use-cases/system/propagate-sponsor-unlock.usecase";
+import {
+  IFederationClient,
+  PeerSponsorProofPayload,
+  RemotePeerAddress,
+} from "../ports/services/federation-client";
 import {
   IInstanceIdentityRepository,
   RecordFailedUnlockData,
@@ -40,6 +46,8 @@ class InMemoryIdentityRepo implements IInstanceIdentityRepository {
         sponsorUnlockedAt: null,
         sponsorUnlockVersion: null,
         sponsorUnlockFingerprint: null,
+        sponsorProofOriginId: null,
+        sponsorProofToken: null,
         unlockFailedAttempts: 0,
         unlockLockedUntil: null,
         lastUnlockAttemptAt: null,
@@ -58,6 +66,8 @@ class InMemoryIdentityRepo implements IInstanceIdentityRepository {
         sponsorUnlockedAt: null,
         sponsorUnlockVersion: null,
         sponsorUnlockFingerprint: null,
+        sponsorProofOriginId: null,
+        sponsorProofToken: null,
         unlockFailedAttempts: 0,
         unlockLockedUntil: null,
         lastUnlockAttemptAt: null,
@@ -80,6 +90,8 @@ class InMemoryIdentityRepo implements IInstanceIdentityRepository {
       sponsorUnlockedAt: data.unlockedAt,
       sponsorUnlockVersion: data.version,
       sponsorUnlockFingerprint: data.fingerprint,
+      sponsorProofOriginId: data.proofOriginId,
+      sponsorProofToken: data.proofToken,
       unlockFailedAttempts: 0,
       unlockLockedUntil: null,
       updatedAt: data.unlockedAt,
@@ -244,5 +256,107 @@ describe("sponsor-unlock", () => {
     const freshStatus = await new GetSponsorStatusUseCase(new InMemoryIdentityRepo()).execute();
     assert.equal(freshStatus.visible, true);
     assert.equal(freshStatus.failedAttempts, 0);
+  });
+
+  it("propaga el desbloqueo por la malla de nodos federados verificando la firma Ed25519", async () => {
+    const nodeAId = PYTHON_VECTOR_ID;
+    const nodeBId = "B".repeat(64);
+    const repoA = new InMemoryIdentityRepo(nodeAId);
+    const repoB = new InMemoryIdentityRepo(nodeBId);
+    const auditA = new InMemoryAuditRepo();
+    const auditB = new InMemoryAuditRepo();
+
+    const pushedPayloads: Array<{ remoteUrl: string; proof: PeerSponsorProofPayload }> = [];
+
+    const clientB: IFederationClient = {
+      requestEnrollment: async () => {},
+      listRemoteMonitors: async () => [],
+      syncHeartbeats: async () => [],
+      notifyRevocation: async () => {},
+      notifyDeletion: async () => {},
+      registerPeerLink: async () => {},
+      notifySponsorUnlocked: async () => {},
+    };
+
+    const propagateB = new PropagateSponsorUnlockUseCase(
+      repoB,
+      { findAllActive: async () => [] },
+      clientB,
+      (s) => s,
+      "",
+      auditB,
+    );
+
+    const clientA: IFederationClient = {
+      ...clientB,
+      notifySponsorUnlocked: async (peer: RemotePeerAddress, proof: PeerSponsorProofPayload) => {
+        pushedPayloads.push({ remoteUrl: peer.remoteUrl, proof });
+        await propagateB.applyIncomingProof(proof, "Nodo A");
+      },
+      getSponsorProof: async () => {
+        const b = await repoB.findCurrent();
+        return b?.sponsorButtonUnlocked
+          ? { unlocked: true, originInstanceId: b.sponsorProofOriginId, token: b.sponsorProofToken }
+          : { unlocked: false };
+      },
+    };
+
+    const peerRepoA = {
+      findAllActive: async () => [
+        {
+          id: "peer-b",
+          label: "Nodo B",
+          remoteUrl: "https://nodo-b.local",
+          remoteSecretEncrypted: "secret-b",
+          status: "enrolled" as const,
+          lastSuccessfulSyncAt: null,
+          notifiedDown: false,
+          createdById: "admin-1",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const propagateA = new PropagateSponsorUnlockUseCase(
+      repoA,
+      peerRepoA,
+      clientA,
+      (s) => s,
+      "",
+      auditA,
+    );
+
+    // 1. Nodo A se desbloquea y propaga inmediatamente a Nodo B
+    await new UnlockSponsorButtonUseCase(repoA, auditA).execute(PYTHON_VECTOR_TOKEN);
+    const res = await propagateA.broadcastToPeers();
+    assert.deepEqual(res, { notified: 1, total: 1 });
+    assert.equal(pushedPayloads.length, 1);
+
+    const statusB = await new GetSponsorStatusUseCase(repoB).execute();
+    assert.deepEqual(statusB, { visible: false, failedAttempts: 0 });
+
+    // 2. Un nodo nuevo o desconectado antes (Nodo C) converge automáticamente al sincronizar con A o B
+    const repoC = new InMemoryIdentityRepo("C".repeat(64));
+    const propagateC = new PropagateSponsorUnlockUseCase(
+      repoC,
+      { findAllActive: async () => [] },
+      clientA,
+      (s) => s,
+      "",
+      new InMemoryAuditRepo(),
+    );
+    await propagateC.syncWithPeer({ remoteUrl: "https://nodo-b.local", secret: "sec" }, "Nodo B");
+    assert.deepEqual(await new GetSponsorStatusUseCase(repoC).execute(), { visible: false, failedAttempts: 0 });
+
+    // 3. Rechaza pruebas falsificadas incluso viniendo de un peer
+    await assert.rejects(
+      () =>
+        propagateB.applyIncomingProof(
+          { originInstanceId: nodeBId, token: "AZK1.falso" },
+          "Peer Comprometido",
+        ),
+      /Prueba criptográfica de patrocinio inválida/,
+    );
   });
 });
