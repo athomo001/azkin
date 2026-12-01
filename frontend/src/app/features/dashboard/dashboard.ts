@@ -1,5 +1,5 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { Component, OnInit, OnDestroy, ElementRef, ViewChild, signal, computed, inject, effect } from '@angular/core';
+import { Component, OnInit, OnDestroy, ElementRef, ViewChild, signal, computed, inject, effect, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -33,6 +33,7 @@ import { BadgeStatusComponent } from '../../shared/components/badge-status';
 import { FederatedComparisonComponent } from '../../shared/components/federated-comparison';
 import { CheckNowModalComponent } from '../../shared/components/check-now-modal';
 import { ERROR_CODE_HINTS } from '../../core/utils/debug-trace.util';
+import { ChartRunnersOverlay, RunnerInput } from './chart-runners-overlay';
 
 type HistoryRangeOption = {
   label: string;
@@ -619,7 +620,10 @@ type HistoryRangeOption = {
                     }
                   </div>
                 </div>
-                <div #chartEl class="chart-canvas w-full h-64"></div>
+                <div class="relative w-full h-64 overflow-hidden">
+                  <div #chartEl class="chart-canvas w-full h-full"></div>
+                  <div #chartOverlayEl class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+                </div>
               </div>
 
               <!-- Tabla de revisiones recientes (últimos 30 min) -->
@@ -835,7 +839,10 @@ type HistoryRangeOption = {
                     }
                   </div>
                 </div>
-                <div #groupChartEl class="chart-canvas w-full h-80"></div>
+                <div class="relative w-full h-80 overflow-hidden">
+                  <div #groupChartEl class="chart-canvas w-full h-full"></div>
+                  <div #groupChartOverlayEl class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+                </div>
               </div>
 
               <!-- Lista Grid de Monitores en el Grupo -->
@@ -1008,11 +1015,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private static readonly HISTORY_RANGE_STORAGE_KEY = 'azkin-history-range-ms';
 
   private _chartEl: ElementRef<HTMLDivElement> | undefined;
+  @ViewChild('chartOverlayEl') private chartOverlayEl?: ElementRef<HTMLDivElement>;
   @ViewChild('chartEl') set chartEl(el: ElementRef<HTMLDivElement> | undefined) {
     this._chartEl = el;
     if (el) {
       setTimeout(() => this.initChart(), 0);
     } else {
+      this.singleRunnersOverlay.destroy();
       this.chartResizeObserver?.disconnect();
       this.chart?.dispose();
       this.chart = null;
@@ -1020,11 +1029,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private _groupChartEl: ElementRef<HTMLDivElement> | undefined;
+  @ViewChild('groupChartOverlayEl') private groupChartOverlayEl?: ElementRef<HTMLDivElement>;
   @ViewChild('groupChartEl') set groupChartEl(el: ElementRef<HTMLDivElement> | undefined) {
     this._groupChartEl = el;
     if (el) {
       setTimeout(() => this.initGroupChart(), 0);
     } else {
+      this.groupRunnersOverlay.destroy();
       this.groupChartResizeObserver?.disconnect();
       this.groupChart?.dispose();
       this.groupChart = null;
@@ -1034,6 +1045,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private groupChart: echarts.ECharts | null = null;
   private chartResizeObserver?: ResizeObserver;
   private groupChartResizeObserver?: ResizeObserver;
+  private readonly ngZone = inject(NgZone);
+  private readonly singleRunnersOverlay = new ChartRunnersOverlay(this.ngZone);
+  private readonly groupRunnersOverlay = new ChartRunnersOverlay(this.ngZone);
   private unsubscribeHeartbeat: (() => void) | null = null;
   private unsubscribeReconnect: (() => void) | null = null;
   private monitorSnapshotRefreshId: ReturnType<typeof window.setInterval> | null = null;
@@ -1564,6 +1578,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       window.clearInterval(this.monitorSnapshotRefreshId);
       this.monitorSnapshotRefreshId = null;
     }
+    this.singleRunnersOverlay.destroy();
+    this.groupRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
     this.groupChartResizeObserver?.disconnect();
     this.chart?.dispose();
@@ -1624,6 +1640,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.isLoadingFlapping.set(false);
     this.historyPoints.set([]);
     this.eventsTableRows.set([]);
+    this.singleRunnersOverlay.destroy();
+    this.groupRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
     this.chart?.dispose();
     this.chart = null;
@@ -1648,6 +1666,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   selectMonitor(monitor: IMonitor): void {
     this.selectedGroup.set(null);
+    this.groupRunnersOverlay.destroy();
     this.groupChartResizeObserver?.disconnect();
     this.groupChart?.dispose();
     this.groupChart = null;
@@ -1656,6 +1675,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.historyPoints.set([]);
     this.monitorFlapping.set(null);
     this.federatedSeriesMap.set(new Map());
+    this.singleRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
     this.chart?.dispose();
     this.chart = null;
@@ -1744,6 +1764,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.isLoadingFlapping.set(false);
     this.isGroupIncidentDrawerOpen.set(true);
     this.historyPoints.set([]);
+    this.singleRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
     this.chart?.dispose();
     this.chart = null;
@@ -2018,14 +2039,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     this.chart = echarts.init(el, 'dark', { renderer: 'svg' });
+    if (this.chartOverlayEl) {
+      this.singleRunnersOverlay.attach(this.chart, this.chartOverlayEl.nativeElement);
+    }
     this.updateChart();
-    requestAnimationFrame(() => this.chart?.resize());
+    requestAnimationFrame(() => {
+      this.chart?.resize();
+      this.singleRunnersOverlay.reposition();
+    });
 
     // Si el contenedor todavía no tenía su tamaño final al inicializar (layout en curso tras
     // seleccionar el monitor), ECharts mide 0x0 y las líneas quedan invisibles aunque los datos
     // se sigan actualizando por WebSocket — el ResizeObserver fuerza un resize() al asentarse.
     this.chartResizeObserver?.disconnect();
-    this.chartResizeObserver = new ResizeObserver(() => this.chart?.resize());
+    this.chartResizeObserver = new ResizeObserver(() => {
+      this.chart?.resize();
+      this.singleRunnersOverlay.reposition();
+    });
     this.chartResizeObserver.observe(el);
   }
 
@@ -2039,47 +2069,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     // Modo temático activo (ex easter egg NyanCat) — el gif y el estilo de la serie salen del
     // modo activo del usuario (ThemeModeService), no de un caso especial hardcodeado.
-    const monitorId = this.selectedMonitor()?.id ?? null;
+    const monitor = this.selectedMonitor();
+    const monitorId = monitor?.id ?? null;
     const themeGifUrl = monitorId ? this.themeModeService.pickGifForSingle(monitorId) : null;
     const activeMode = this.themeModeService
       .availableModes()
       .find((m) => m.id === this.themeModeService.activeModeId());
 
-    const latencies = data.map((d, index) => {
+    const latencies = data.map((d) => {
       const ts = new Date(d.timestamp).getTime();
       const val = d.latency ?? 0;
-      const point: any = {
+      return {
         value: [ts, val],
         isLocalNetworkDown: d.isLocalNetworkDown ?? false,
+        symbol: 'none',
+        symbolSize: 0,
       };
-
-      if (themeGifUrl && index === data.length - 1) {
-        let angle = 0;
-        if (data.length > 1) {
-          const prevVal = data[index - 1].latency ?? 0;
-          const diff = val - prevVal;
-          // Mapear diferencia de latencia a un ángulo en grados para ECharts
-          // Si el valor sube (diff > 0), el símbolo apunta hacia arriba. ECharts rota antihorario.
-          angle = Math.max(-30, Math.min(30, diff * 0.4));
-        }
-        point.symbol = `image://${themeGifUrl}`;
-        point.symbolSize = [58, 58]; // Cuadrado — los sets de gifs ya vienen normalizados a lienzo 220x220
-        point.symbolRotate = angle;
-        return point;
-      }
-
-      point.symbol = 'none';
-      point.symbolSize = 0;
-      return point;
     });
 
+    const singleSeriesName = themeGifUrl && activeMode ? activeMode.name : 'Este servidor (Local)';
     const seriesList: any[] = [
       {
-        name: themeGifUrl && activeMode ? activeMode.name : 'Este servidor (Local)',
+        name: singleSeriesName,
         data: latencies,
         type: 'line',
         smooth: true,
-        showSymbol: true,
+        showSymbol: false,
         symbol: 'none',
         lineStyle: {
           width: themeGifUrl ? 5 : 2.5,
@@ -2190,6 +2205,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
     };
 
     this.chart.setOption(option, true);
+    if (this.chartOverlayEl) {
+      this.singleRunnersOverlay.attach(this.chart, this.chartOverlayEl.nativeElement);
+    }
+    const singleRunners: RunnerInput[] =
+      monitor && themeGifUrl && data.length > 0
+        ? [
+            {
+              id: monitor.id,
+              seriesName: singleSeriesName,
+              gifUrl: themeGifUrl,
+              status: monitor.status,
+              points: data
+                .map((d) => ({ ts: new Date(d.timestamp).getTime(), y: d.latency ?? 0 }))
+                .sort((a, b) => a.ts - b.ts),
+            },
+          ]
+        : [];
+    this.singleRunnersOverlay.sync(singleRunners, rangeStart, rangeEnd);
   }
 
   private initGroupChart(): void {
@@ -2201,11 +2234,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     this.groupChart = echarts.init(el, 'dark', { renderer: 'svg' });
+    if (this.groupChartOverlayEl) {
+      this.groupRunnersOverlay.attach(this.groupChart, this.groupChartOverlayEl.nativeElement);
+    }
     this.updateGroupChart();
-    requestAnimationFrame(() => this.groupChart?.resize());
+    requestAnimationFrame(() => {
+      this.groupChart?.resize();
+      this.groupRunnersOverlay.reposition();
+    });
 
     this.groupChartResizeObserver?.disconnect();
-    this.groupChartResizeObserver = new ResizeObserver(() => this.groupChart?.resize());
+    this.groupChartResizeObserver = new ResizeObserver(() => {
+      this.groupChart?.resize();
+      this.groupRunnersOverlay.reposition();
+    });
     this.groupChartResizeObserver.observe(el);
   }
 
@@ -2250,6 +2292,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       status: this.monitorService.monitors().find((m) => m.id === monitorId)?.status ?? 'PENDING',
     }));
     const giftedGifs = this.themeModeService.pickGifsForGroup(groupKey, monitorsWithStatus);
+    const groupRunners: RunnerInput[] = [];
 
     for (const [monitorId, data] of this.groupHistoryMap.entries()) {
       const pointsInRange = data.points
@@ -2262,34 +2305,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
       const seriesGifUrl = giftedGifs.get(monitorId) ?? null;
 
-      const latencies = pointsInRange.map((point, index) => {
-        const val = point.latency;
-        const item: any = {
-          value: [point.ts, val],
-          isLocalNetworkDown: point.isLocalNetworkDown ?? false,
-        };
+      const latencies = pointsInRange.map((point) => ({
+        value: [point.ts, point.latency],
+        isLocalNetworkDown: point.isLocalNetworkDown ?? false,
+        symbol: 'none',
+        symbolSize: 0,
+      }));
 
-        // Si esta serie ganó cupo de gif en el sorteo de arriba, inyectarlo en el último punto.
-        if (seriesGifUrl && index === pointsInRange.length - 1) {
-          let angle = 0;
-          if (pointsInRange.length > 1) {
-            const prevPoint = pointsInRange[pointsInRange.length - 2];
-            const prevVal = prevPoint ? prevPoint.latency : null;
-            if (prevVal !== null && prevVal !== undefined) {
-              const diff = val - prevVal;
-              angle = Math.max(-30, Math.min(30, diff * 0.4));
-            }
-          }
-          item.symbol = `image://${seriesGifUrl}`;
-          item.symbolSize = [58, 58]; // Cuadrado — los sets de gifs ya vienen normalizados a lienzo 220x220
-          item.symbolRotate = angle;
-          return item;
-        }
-
-        item.symbol = 'none';
-        item.symbolSize = 0;
-        return item;
-      });
+      if (seriesGifUrl && pointsInRange.length > 0) {
+        const monitorStatus = monitorsWithStatus.find((m) => m.id === monitorId)?.status ?? 'PENDING';
+        groupRunners.push({
+          id: monitorId,
+          seriesName: data.name,
+          gifUrl: seriesGifUrl,
+          status: monitorStatus,
+          points: pointsInRange.map((p) => ({ ts: p.ts, y: p.latency ?? 0 })),
+        });
+      }
 
       const lineColor = getColorForId(monitorId);
 
@@ -2396,6 +2428,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     };
 
     this.groupChart.setOption(option);
+    if (this.groupChartOverlayEl) {
+      this.groupRunnersOverlay.attach(this.groupChart, this.groupChartOverlayEl.nativeElement);
+    }
+    this.groupRunnersOverlay.sync(groupRunners, rangeStart, rangeEnd);
   }
 
   // --- Filtros ---
