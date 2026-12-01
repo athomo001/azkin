@@ -2,6 +2,7 @@
 import dotenv from "dotenv";
 import { z } from "zod";
 import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
+import { resolveDefaultTimeZone, isValidTimeZone } from "../../application/services/report-schedule";
 
 dotenv.config();
 
@@ -68,6 +69,10 @@ const schema = z.object({
   // Default relativo al working dir del proceso backend; en Docker se fija como ruta absoluta
   // vía compose (AZKIN_THEME_MODES_PATH=/app/assets/huevo).
   AZKIN_THEME_MODES_PATH: z.string().min(1).default("../assets/huevo"),
+  // Zona horaria IANA por defecto de los informes programados (QA-001), ej. "America/Lima".
+  // Solo aplica a informes sin zona propia (creados antes de QA-002 o vía API sin `timezone`).
+  // Si se omite: la zona del proceso (TZ), y si tampoco hay, UTC.
+  AZKIN_TIMEZONE: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -120,6 +125,7 @@ export interface Env {
   };
   appUrl?: string;
   themeModesPath: string;
+  reportsDefaultTimeZone: string;
 }
 
 export const env: Env = {
@@ -156,6 +162,7 @@ export const env: Env = {
   // podría falsificar el header y hacer que el link del correo apunte a un dominio propio).
   appUrl: raw.AZKIN_APP_URL || (raw.AZKIN_CORS_ORIGIN !== "*" ? raw.AZKIN_CORS_ORIGIN : undefined),
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
+  reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
 };
 
 // Advertencia de arranque para configuraciones explícitas pero permisivas —
@@ -167,6 +174,11 @@ if (!env.appUrl) {
   console.warn(
     "[env] AZKIN_APP_URL no configurado ni derivable de AZKIN_CORS_ORIGIN ('*'): el correo de " +
       "'recuperar contraseña' caerá a un modo degradado sin link/botón clicable (solo el token en texto plano).",
+  );
+}
+if (raw.AZKIN_TIMEZONE && !isValidTimeZone(raw.AZKIN_TIMEZONE)) {
+  console.warn(
+    `[env] AZKIN_TIMEZONE='${raw.AZKIN_TIMEZONE}' no es una zona IANA válida; se usa '${env.reportsDefaultTimeZone}'.`,
   );
 }
 if (!env.prometheusApiKey && !(env.prometheusUser && env.prometheusPass)) {

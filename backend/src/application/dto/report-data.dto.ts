@@ -24,6 +24,7 @@ export interface ReportKpi {
 export interface IReportData {
   definitionName: string;
   frequency: ReportFrequency;
+  timezone: string; // zona IANA en que se imprimen las fechas del informe
   from: Date;
   to: Date;
   previousFrom: Date;

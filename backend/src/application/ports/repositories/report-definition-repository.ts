@@ -13,9 +13,15 @@ export interface CreateReportDefinitionData {
   frequency: ReportFrequency;
   scope: IReportScope[];
   hour: number;
+  minute: number;
   dayOfWeek?: number;
+  dayOfMonth?: number;
+  intervalDays?: number;
+  startDate?: string;
+  timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
+  nextRunAt: Date | null;
 }
 
 export interface UpdateReportDefinitionData {
@@ -24,9 +30,15 @@ export interface UpdateReportDefinitionData {
   frequency?: ReportFrequency;
   scope?: IReportScope[];
   hour?: number;
+  minute?: number;
   dayOfWeek?: number;
+  dayOfMonth?: number;
+  intervalDays?: number;
+  startDate?: string;
+  timezone?: string;
   recipientMode?: ReportRecipientMode;
   recipientEmails?: string[];
+  nextRunAt?: Date | null;
 }
 
 /**
@@ -41,6 +53,16 @@ export interface IReportDefinitionRepository {
   findById(id: string): Promise<IReportDefinition | null>;
   update(id: string, data: UpdateReportDefinitionData): Promise<IReportDefinition | null>;
   delete(id: string): Promise<boolean>;
-  /** Registra el envío programado más reciente, para evitar doble envío en el mismo periodo. */
+  /**
+   * Reclama atómicamente la ejecución programada: solo si `nextRunAt` sigue valiendo
+   * `expectedNextRunAt`, lo reemplaza por `newNextRunAt` y devuelve true. Evita doble envío si
+   * dos ticks (o dos réplicas del backend) evalúan la misma definición a la vez (QA-001).
+   */
+  claimRun(id: string, expectedNextRunAt: Date, newNextRunAt: Date): Promise<boolean>;
+  /** Fija `nextRunAt` sin reclamar (definiciones heredadas sin `nextRunAt`, o envíos vencidos). */
+  setNextRunAt(id: string, nextRunAt: Date | null): Promise<void>;
+  /** Registra el envío programado más reciente y limpia el último error. */
   markSent(id: string, sentAt: Date): Promise<void>;
+  /** Registra el error del último intento de envío programado. */
+  markFailed(id: string, error: string): Promise<void>;
 }

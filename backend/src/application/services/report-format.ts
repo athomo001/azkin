@@ -35,16 +35,28 @@ export function formatSignedPercentPoints(deltaRatio: number): string {
 }
 
 /**
- * Formatea en hora LOCAL del servidor (no UTC): la programación del informe (`hour`/`dayOfWeek`
- * en `IReportDefinition`) ya se decide en hora local del servidor (ver `RunScheduledReportsUseCase`
- * — usa `now.getHours()`/`now.getDay()`, no `getUTCHours()`), así que el rango impreso en el PDF
- * y el correo debe coincidir con esa misma referencia; mostrar UTC aquí desalineaba el rango
- * mostrado con la hora que el admin realmente configuró y con el reloj de quien lee el informe.
+ * Formatea el rango en la zona horaria de la definición del informe (QA-001). Antes usaba la hora
+ * local del proceso — en Docker, UTC — y el rango impreso no coincidía con el reloj del lector.
+ * Sin `timeZone` mantiene el comportamiento anterior (hora local del proceso).
  */
-export function formatDateRange(from: Date, to: Date): string {
+export function formatDateRange(from: Date, to: Date, timeZone?: string): string {
+  const pad = (n: number): string => String(n).padStart(2, "0");
   const fmt = (d: Date): string => {
-    const pad = (n: number): string => String(n).padStart(2, "0");
+    if (timeZone) {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).formatToParts(d);
+      const get = (type: Intl.DateTimeFormatPartTypes): string => parts.find((p) => p.type === type)?.value ?? "";
+      return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+    }
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
-  return `${fmt(from)} — ${fmt(to)}`;
+  const suffix = timeZone ? ` (${timeZone})` : "";
+  return `${fmt(from)} — ${fmt(to)}${suffix}`;
 }
