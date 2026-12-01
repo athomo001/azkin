@@ -178,8 +178,8 @@ const TRANSLATIONS = {
       'monitor.modal.target': { es: 'Target / Host / IP', en: 'Target / Host / IP' },
       'monitor.modal.sameHostLabel': { es: 'Este objetivo vive en el mismo servidor que Azkin', en: 'This target lives on the same server as Azkin' },
       'monitor.modal.sameHostHint': {
-        es: 'Azkin y este objetivo corren en la misma máquina física (otro contenedor, otro Docker Compose, o un proceso nativo). Si el chequeo directo falla por red (no porque el servicio esté realmente caído), Azkin reintentará automáticamente por una ruta interna antes de marcarlo como caído.',
-        en: 'Azkin and this target run on the same physical machine (another container, another Docker Compose stack, or a native process). If the direct check fails due to networking (not because the service is actually down), Azkin will automatically retry over an internal route before marking it down.',
+        es: 'Azkin y este objetivo corren en la misma máquina física (otro contenedor, otro Docker Compose, o un proceso nativo). Si el chequeo directo falla por red (no porque el servicio esté realmente caído), Azkin reintentará automáticamente por una ruta interna antes de marcarlo como caído. Márcalo solo si es realmente el mismo servidor: el reintento se hace contra el servidor de Azkin, así que en otro equipo podría mostrar UP algo que está caído.',
+        en: 'Azkin and this target run on the same physical machine (another container, another Docker Compose stack, or a native process). If the direct check fails due to networking (not because the service is actually down), Azkin will automatically retry over an internal route before marking it down. Only check this if it really is the same server: the retry targets the Azkin server, so for any other machine it could report UP something that is down.',
       },
       'monitor.modal.ignoreTlsLabel': { es: 'Ignorar validación de certificado SSL/TLS', en: 'Ignore SSL/TLS certificate validation' },
       'monitor.modal.noChannelSelected': {

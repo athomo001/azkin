@@ -546,3 +546,60 @@ test("guarda anti-flapping: al estabilizarse tras la ventana, envía una única 
   assert.equal(notifier.events[2].eventType, "DOWN");
   assert.equal(finalOutcome.lastNotifiedStatus, MonitorStatus.DOWN);
 });
+
+/** Fuerza el resultado cacheado de NetworkDiagnostics durante `run` y lo restaura después. */
+async function withNetworkDiagnostics<T>(isDown: boolean, run: () => Promise<T>): Promise<T> {
+  const nd = NetworkDiagnostics as unknown as { lastCheckTime: number; cachedIsLocalDown: boolean };
+  const prev = { lastCheckTime: nd.lastCheckTime, cachedIsLocalDown: nd.cachedIsLocalDown };
+  nd.lastCheckTime = Date.now();
+  nd.cachedIsLocalDown = isDown;
+  try {
+    return await run();
+  } finally {
+    nd.lastCheckTime = prev.lastCheckTime;
+    nd.cachedIsLocalDown = prev.cachedIsLocalDown;
+  }
+}
+
+test("QA-032: objetivo de LAN caído conserva el error real y alerta aunque el diagnóstico diga 'sin Internet'", async () => {
+  await withNetworkDiagnostics(true, async () => {
+    const heartbeats = makeHeartbeats();
+    const notifier = makeNotifier();
+    const useCase = new ExecuteCheckUseCase(
+      makeRegistry({ ok: false, ping: null, msg: "other side closed" }),
+      heartbeats,
+      makeRealtime(),
+      notifier,
+      makeMaintenanceRepo([]),
+      makeConfigResolver(),
+    );
+
+    await useCase.execute(makeMonitor({ target: "https://172.16.171.40/" }), { lastStatus: MonitorStatus.UP, retryAttempts: 0 });
+
+    assert.equal(heartbeats.saved[0].msg, "other side closed");
+    assert.equal(heartbeats.saved[0].isLocalNetworkDown, false);
+    assert.equal(notifier.events.length, 1);
+    assert.equal(notifier.events[0].eventType, "DOWN");
+  });
+});
+
+test("QA-032: objetivo público con 'sin Internet' conserva el error original y agrega la sospecha", async () => {
+  await withNetworkDiagnostics(true, async () => {
+    const heartbeats = makeHeartbeats();
+    const notifier = makeNotifier();
+    const useCase = new ExecuteCheckUseCase(
+      makeRegistry({ ok: false, ping: null, msg: "timeout" }),
+      heartbeats,
+      makeRealtime(),
+      notifier,
+      makeMaintenanceRepo([]),
+      makeConfigResolver(),
+    );
+
+    await useCase.execute(makeMonitor({ target: "https://www.google.cl" }), { lastStatus: MonitorStatus.UP, retryAttempts: 0 });
+
+    assert.equal(heartbeats.saved[0].isLocalNetworkDown, true);
+    assert.match(heartbeats.saved[0].msg ?? "", /^timeout · posible corte de Internet/);
+    assert.equal(notifier.events.length, 0, "para objetivos públicos se mantiene la supresión por ISP Outage");
+  });
+});

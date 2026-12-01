@@ -5,6 +5,7 @@ import { IRealtimePublisher } from "../../ports/services/realtime-publisher";
 import { INotifier } from "../../ports/services/notifier";
 import { IMaintenanceRepository } from "../../ports/repositories/maintenance-repository";
 import { findActiveMaintenanceForMonitor } from "../../services/maintenance-scope-policy";
+import { isLanTarget } from "../../services/is-lan-target";
 import { IMonitoringEngineConfigResolver } from "../../ports/services/monitoring-engine-config-resolver";
 import { AlertEventType } from "../../../domain/value-objects/alert-event-type";
 import { IMonitor } from "../../../domain/entities/monitor";
@@ -94,8 +95,11 @@ export class ExecuteCheckUseCase {
         nextDelaySeconds = monitor.interval;
       }
     } else {
-      // Si el chequeo falla, verificar si es debido a la falta de conexión local a Internet
-      isLocalNetworkDown = await NetworkDiagnostics.checkIsLocalNetworkDown();
+      // Si el chequeo falla, verificar si es debido a la falta de conexión local a Internet.
+      // QA-032: solo para objetivos de Internet. Para un objetivo de LAN (o el propio servidor)
+      // la salida a Internet es irrelevante: no se consulta, no se atribuye el fallo a un
+      // "ISP Outage" y la alerta no se suprime por esa razón.
+      isLocalNetworkDown = isLanTarget(monitor) ? false : await NetworkDiagnostics.checkIsLocalNetworkDown();
 
       if (retryAttempts < monitor.retries) {
         retryAttempts += 1;
@@ -115,7 +119,9 @@ export class ExecuteCheckUseCase {
       timestamp: new Date(),
       status,
       ping: result.ping,
-      msg: isLocalNetworkDown ? "Error de conexión local (ISP Outage)" : beatMsg,
+      // QA-032: el error original se conserva siempre; antes se reemplazaba por completo y la
+      // causa real (TLS, timeout, conexión rechazada) se perdía.
+      msg: isLocalNetworkDown ? `${beatMsg ?? "Fallo del chequeo"} · posible corte de Internet del servidor (ISP Outage)` : beatMsg,
       certExpiry: (result as any).certExpiry,
       certExpiryAt: (result as any).certExpiryAt,
       domainExpiry: (result as any).domainExpiry,
