@@ -104,6 +104,7 @@ const TRANSLATIONS = {
       'auth.login.noAccount': { es: '¿No tienes una cuenta de administrador?', en: 'Don\'t have an admin account?' },
       'auth.login.registerHere': { es: 'Regístrate aquí', en: 'Register here' },
       'auth.login.error': { es: 'Credenciales incorrectas. Verifica tu usuario/correo y contraseña.', en: 'Incorrect credentials. Please verify your username/email and password.' },
+      'auth.login.serverUnavailable': { es: 'El servidor aún está iniciando o no responde. Intenta nuevamente en unos segundos.', en: 'The server is still starting up or unreachable. Please try again in a few seconds.' },
       'auth.login.forgotPassword': { es: '¿Olvidaste tu contraseña?', en: 'Forgot your password?' },
       'auth.login.showPassword': { es: 'Mostrar contraseña', en: 'Show password' },
       'auth.login.hidePassword': { es: 'Ocultar contraseña', en: 'Hide password' },
@@ -315,7 +316,24 @@ const TRANSLATIONS = {
       'dnsTool.submit': { es: 'Consultar', en: 'Query' },
       'dnsTool.querying': { es: 'Consultando...', en: 'Querying...' },
       'dnsTool.records': { es: 'Registros encontrados', en: 'Records found' },
-      'dnsTool.hostnames': { es: 'Hosts encontrados', en: 'Hosts found' }
+      'dnsTool.hostnames': { es: 'Hosts encontrados', en: 'Hosts found' },
+
+      // Patrocinio e identidad de instancia (QA-039)
+      'sponsor.cta': { es: 'Patrocinar proyecto', en: 'Sponsor project' },
+      'sponsor.tooltip': { es: 'Patrocinar el proyecto en GitHub Sponsors', en: 'Sponsor the project on GitHub Sponsors' },
+      'sponsor.loginBannerTitle': { es: '¿Te resulta útil Azkin?', en: 'Find Azkin useful?' },
+      'sponsor.loginBannerDesc': {
+        es: 'Ayuda a impulsar nuevas mejoras y mantenimiento del proyecto en GitHub Sponsors.',
+        en: 'Help support new features and ongoing maintenance on GitHub Sponsors.',
+      },
+      'settings.system.instanceIdTitle': { es: 'Identidad de instancia', en: 'Instance identity' },
+      'settings.system.instanceIdDesc': {
+        es: 'Identificador único persistente de esta instalación en base de datos.',
+        en: 'Persistent unique identifier for this installation stored in the database.',
+      },
+      'settings.system.instanceIdCopy': { es: 'Copiar ID', en: 'Copy ID' },
+      'settings.system.instanceIdCopied': { es: 'ID de instancia copiado al portapapeles.', en: 'Instance ID copied to clipboard.' },
+      'settings.system.sponsorVerified': { es: 'Patrocinio verificado', en: 'Sponsor verified' }
 } as const;
 
 export type TranslationKey = keyof typeof TRANSLATIONS;

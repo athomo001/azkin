@@ -28,6 +28,12 @@ services:
     volumes:
       # Bind mount directo al filesystem del host — sobrevive a 'docker compose down -v'
       - ./data/mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   backend:
     build:
@@ -35,7 +41,8 @@ services:
     container_name: azkin-back
     restart: unless-stopped
     depends_on:
-      - azkin-db
+      azkin-db:
+        condition: service_healthy
     networks:
       - azkin-network
     # sin publicar ningún puerto por defecto — azkin-back, azkin-front y azkin-db se hablan

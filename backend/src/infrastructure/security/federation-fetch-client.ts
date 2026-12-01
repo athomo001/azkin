@@ -1,6 +1,8 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import {
   IFederationClient,
+  PeerSponsorProofPayload,
+  PeerSponsorProofStatus,
   RegisterPeerLinkInput,
   RemoteMonitorSummary,
   RemotePeerAddress,
@@ -101,6 +103,28 @@ export class FederationFetchClient implements IFederationClient {
     if (!res.ok) {
       throw new ValidationError(`El par respondió con error (HTTP ${res.status}) al registrar el vínculo recíproco`);
     }
+  }
+
+  async notifySponsorUnlocked(peer: RemotePeerAddress, proof: PeerSponsorProofPayload): Promise<void> {
+    const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/sponsor-unlocked`;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        redirect: "error",
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Federation-Secret": peer.secret },
+        body: JSON.stringify(proof),
+      });
+    } catch (err) {
+      throw new ValidationError(`No se pudo contactar al par federado: ${getErrorMessage(err)}`);
+    }
+    if (!res.ok) {
+      throw new ValidationError(`El par respondió con error (HTTP ${res.status}) en /sponsor-unlocked`);
+    }
+  }
+
+  async getSponsorProof(peer: RemotePeerAddress): Promise<PeerSponsorProofStatus> {
+    return this.peerGet<PeerSponsorProofStatus>(peer, "/sponsor-proof");
   }
 
   private async peerGet<T>(peer: RemotePeerAddress, path: string): Promise<T> {

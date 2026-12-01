@@ -10,6 +10,12 @@
   <a href="./README.md">🇪🇸 Español</a> | 🇬🇧 English
 </p>
 
+<p align="center">
+  <a href="https://github.com/sponsors/athomo001">
+    <img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub Sponsors" />
+  </a>
+</p>
+
 > 🗿 **The name:** **Azkin** (from Mapudungun **azkintun**) means to look into the distance, to contemplate the horizon, to peer out or watch from a lookout point — exactly what this platform does with your services.
 
 ---

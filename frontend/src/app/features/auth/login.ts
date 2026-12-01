@@ -6,6 +6,7 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { SystemService } from '../../core/services/system.service';
+import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 type ToastType = 'error' | 'success';
 
@@ -99,6 +100,33 @@ type ToastType = 'error' | 'success';
           }
         </div>
 
+        @if (systemService.sponsorVisible()) {
+          <a
+            [href]="systemService.sponsorUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            [class]="sponsorCardClass()"
+            class="block bg-gradient-to-r from-rose-500/15 via-pink-500/15 to-amber-500/15 border border-pink-500/40 hover:border-pink-400 rounded-2xl shadow-xl shadow-pink-500/10 hover:shadow-pink-500/25 transition-all group"
+          >
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <span [class]="sponsorBadgeClass()" class="mt-0.5 flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-md shadow-pink-500/30">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" [class]="sponsorIconClass()" class="animate-pulse">
+                    <path d="m11.645 20.91-.007-.003-.022-.012a15.247 15.247 0 0 1-.383-.218 25.18 25.18 0 0 1-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0 1 12 5.052 5.5 5.5 0 0 1 16.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 0 1-4.244 3.17 15.247 15.247 0 0 1-.383.219l-.022.012-.007.004-.003.001a.752.752 0 0 1-.704 0l-.003-.001Z" />
+                  </svg>
+                </span>
+                <div>
+                  <p [class]="sponsorTitleClass()" class="font-extrabold text-white tracking-tight">{{ lang.t('sponsor.loginBannerTitle') }}</p>
+                  <p class="text-xs text-zinc-300 mt-0.5">{{ lang.t('sponsor.loginBannerDesc') }}</p>
+                </div>
+              </div>
+              <span [class]="sponsorCtaClass()" class="shrink-0 rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white font-black tracking-wide shadow-md group-hover:scale-105 transition-transform">
+                {{ lang.t('sponsor.cta') }}
+              </span>
+            </div>
+          </a>
+        }
+
         @if (systemService.version()) {
           <p class="text-center text-[10px] text-zinc-700 font-mono">v{{ systemService.version() }}</p>
         }
@@ -128,6 +156,18 @@ export class LoginComponent implements OnInit {
   readonly showPassword = signal(false);
   // El CTA de registro solo se muestra mientras no exista ningún admin todavía.
   readonly canRegister = signal(false);
+
+  private static readonly CARD_TIERS = ['p-4', 'p-5', 'p-6 ring-1 ring-pink-400/50', 'p-7 ring-2 ring-pink-400/70', 'p-8 ring-4 ring-amber-400/80'];
+  private static readonly BADGE_TIERS = ['h-9 w-9', 'h-10 w-10', 'h-12 w-12', 'h-14 w-14', 'h-16 w-16'];
+  private static readonly ICON_TIERS = ['w-5 h-5', 'w-5 h-5', 'w-6 h-6', 'w-7 h-7', 'w-8 h-8'];
+  private static readonly TITLE_TIERS = ['text-sm', 'text-base', 'text-base', 'text-lg', 'text-xl'];
+  private static readonly CTA_TIERS = ['px-3 py-1.5 text-xs', 'px-4 py-2 text-sm', 'px-5 py-2.5 text-base', 'px-6 py-3 text-lg', 'px-7 py-3.5 text-xl'];
+
+  readonly sponsorCardClass = () => LoginComponent.CARD_TIERS[this.systemService.sponsorScaleLevel()];
+  readonly sponsorBadgeClass = () => LoginComponent.BADGE_TIERS[this.systemService.sponsorScaleLevel()];
+  readonly sponsorIconClass = () => LoginComponent.ICON_TIERS[this.systemService.sponsorScaleLevel()];
+  readonly sponsorTitleClass = () => LoginComponent.TITLE_TIERS[this.systemService.sponsorScaleLevel()];
+  readonly sponsorCtaClass = () => LoginComponent.CTA_TIERS[this.systemService.sponsorScaleLevel()];
 
   ngOnInit(): void {
     this.authService.getBootstrapStatus().subscribe({
@@ -161,8 +201,14 @@ export class LoginComponent implements OnInit {
       next: () => {
         this.router.navigate(['/dashboard']);
       },
-      error: () => {
-        this.showToast(this.lang.t('auth.login.error'));
+      error: (err: { status?: number }) => {
+        if (err?.status === 0 || (err?.status !== undefined && err.status >= 500)) {
+          this.showToast(this.lang.t('auth.login.serverUnavailable'));
+        } else if (err?.status === 429) {
+          this.showToast(extractApiErrorMessage(err, this.lang.t('auth.login.error')));
+        } else {
+          this.showToast(this.lang.t('auth.login.error'));
+        }
         this.isLoading.set(false);
       }
     });

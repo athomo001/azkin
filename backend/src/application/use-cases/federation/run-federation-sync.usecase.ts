@@ -9,6 +9,7 @@ import { ResolveDefaultAlertRecipients } from "../../services/resolve-default-al
 import { getErrorMessage } from "../../services/get-error-message";
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
 import { logger } from "../../../infrastructure/logger";
+import { PropagateSponsorUnlockUseCase } from "../system/propagate-sponsor-unlock.usecase";
 import { FEDERATION_REPORTING_THRESHOLD_SECONDS } from "./federation-limits";
 
 /**
@@ -28,6 +29,7 @@ export class RunFederationSyncUseCase {
     private readonly decryptSecret: (encrypted: string, key: string) => string,
     private readonly encryptionKey: string,
     private readonly localHeartbeats?: IHeartbeatRepository,
+    private readonly propagateSponsorUnlock?: PropagateSponsorUnlockUseCase,
   ) {}
 
   async execute(): Promise<void> {
@@ -42,11 +44,24 @@ export class RunFederationSyncUseCase {
   }
 
   private async processInstance(instance: IFederatedInstance): Promise<void> {
+    const secret = this.decryptSecret(instance.remoteSecretEncrypted, this.encryptionKey);
+    if (this.propagateSponsorUnlock) {
+      try {
+        await this.propagateSponsorUnlock.syncWithPeer(
+          { remoteUrl: instance.remoteUrl, secret },
+          instance.label,
+        );
+      } catch (err) {
+        logger.warn(
+          `[Federation] Fallo al sincronizar estado de patrocinio con "${instance.label}": ${getErrorMessage(err)}`,
+        );
+      }
+    }
+
     const links = await this.links.findByFederatedInstanceId(instance.id);
     if (links.length === 0) return;
 
     let reachedThisTick = false;
-    const secret = this.decryptSecret(instance.remoteSecretEncrypted, this.encryptionKey);
 
     for (const link of links) {
       try {

@@ -1,0 +1,80 @@
+// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+import "dotenv/config";
+import mongoose from "mongoose";
+import { PropagateSponsorUnlockUseCase } from "../application/use-cases/system/propagate-sponsor-unlock.usecase";
+import { UnlockSponsorButtonUseCase } from "../application/use-cases/system/unlock-sponsor-button.usecase";
+import { generateBase62InstanceId } from "../application/services/sponsor-unlock";
+import { resolveTlsEncryptionKey } from "../infrastructure/config/resolve-tls-encryption-key";
+import { MongooseAuditLogRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
+import { MongooseFederatedInstanceRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";
+import { MongooseInstanceIdentityRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
+import { FederationFetchClient } from "../infrastructure/security/federation-fetch-client";
+import { decryptPrivateKey } from "../infrastructure/security/tls-key-cipher";
+import { parseUnlockSponsorCliOptions, UNLOCK_SPONSOR_CLI_USAGE } from "./unlock-sponsor-cli";
+
+async function main(): Promise<void> {
+  const options = parseUnlockSponsorCliOptions(process.argv.slice(2), process.env);
+  if (options.help) {
+    console.log(UNLOCK_SPONSOR_CLI_USAGE);
+    return;
+  }
+
+  await mongoose.connect(options.mongoUri);
+  try {
+    const identityRepo = new MongooseInstanceIdentityRepository();
+
+    if (options.status) {
+      const current = await identityRepo.getOrCreate(() => generateBase62InstanceId());
+      console.log(`Instance ID: ${current.instanceId}`);
+      console.log(`Sponsor unlocked: ${current.sponsorButtonUnlocked ? "yes" : "no"}`);
+      if (current.sponsorUnlockedAt) {
+        console.log(`Unlocked at: ${current.sponsorUnlockedAt.toISOString()}`);
+      }
+      if (current.unlockFailedAttempts > 0 || current.unlockLockedUntil) {
+        console.log(`Failed unlock attempts: ${current.unlockFailedAttempts}`);
+      }
+      if (current.unlockLockedUntil && current.unlockLockedUntil.getTime() > Date.now()) {
+        console.log(`Cooldown active until: ${current.unlockLockedUntil.toISOString()}`);
+      }
+      return;
+    }
+
+    const auditRepo = new MongooseAuditLogRepository();
+    const useCase = new UnlockSponsorButtonUseCase(identityRepo, auditRepo);
+    const result = await useCase.execute(options.token!);
+
+    if (result.alreadyUnlocked) {
+      console.log(`Ya estaba desbloqueado (desde ${result.unlockedAt.toISOString()}).`);
+    } else {
+      console.log(`Botón de patrocinio desbloqueado para la instancia ${result.instanceId.slice(0, 8)}...`);
+    }
+
+    // Propagar el desbloqueo criptográfico a todos los nodos federados activos en la malla.
+    const jwtSecret = process.env.AZKIN_JWT_SECRET ?? "";
+    const resolvedKey = jwtSecret || process.env.AZKIN_TLS_ENCRYPTION_KEY
+      ? resolveTlsEncryptionKey(process.env.AZKIN_TLS_ENCRYPTION_KEY, jwtSecret).value
+      : undefined;
+    if (resolvedKey) {
+      const propagate = new PropagateSponsorUnlockUseCase(
+        identityRepo,
+        new MongooseFederatedInstanceRepository(),
+        new FederationFetchClient(),
+        decryptPrivateKey,
+        resolvedKey,
+        auditRepo,
+      );
+      const meshResult = await propagate.broadcastToPeers();
+      if (meshResult.total > 0) {
+        console.log(`Nodos federados sincronizados en malla: ${meshResult.notified}/${meshResult.total}.`);
+      }
+    }
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+main().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`Error: ${message}`);
+  process.exit(1);
+});

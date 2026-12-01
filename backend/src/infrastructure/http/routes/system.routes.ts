@@ -1,20 +1,26 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { Router } from "express";
+import { RequestHandler, Router } from "express";
 import { SystemController } from "../controllers/system.controller";
 import { asyncHandler } from "../middlewares/async-handler";
 import { requireRole } from "../middlewares/require-role";
 import { validateBody } from "../middlewares/validate";
 import { monitoringEngineSettingsSchema } from "../schemas/system.schema";
 
-export function systemRoutes(controller: SystemController): Router {
+export function systemRoutes(controller: SystemController, authGuard: RequestHandler): Router {
   const router = Router();
-  router.get("/smtp", requireRole("admin"), asyncHandler(controller.getSmtpStatus));
-  router.post("/smtp/test", requireRole("admin"), asyncHandler(controller.sendTestEmail));
-  router.get("/smtp/channel", requireRole("admin"), asyncHandler(controller.getAppSmtpChannel));
-  router.put("/smtp/channel", requireRole("admin"), asyncHandler(controller.setAppSmtpChannel));
-  router.get("/monitoring-settings", requireRole("admin"), asyncHandler(controller.getMonitoringEngineSettings));
+  // Ruta pública (solo devuelve `{ visible: boolean }`) para que Login y Dashboard decidan si
+  // mostrar el aviso de patrocinio sin exponer datos internos de la instancia.
+  router.get("/sponsor-status", asyncHandler(controller.getSponsorStatus));
+
+  router.get("/instance-identity", authGuard, requireRole("admin"), asyncHandler(controller.getInstanceIdentity));
+  router.get("/smtp", authGuard, requireRole("admin"), asyncHandler(controller.getSmtpStatus));
+  router.post("/smtp/test", authGuard, requireRole("admin"), asyncHandler(controller.sendTestEmail));
+  router.get("/smtp/channel", authGuard, requireRole("admin"), asyncHandler(controller.getAppSmtpChannel));
+  router.put("/smtp/channel", authGuard, requireRole("admin"), asyncHandler(controller.setAppSmtpChannel));
+  router.get("/monitoring-settings", authGuard, requireRole("admin"), asyncHandler(controller.getMonitoringEngineSettings));
   router.put(
     "/monitoring-settings",
+    authGuard,
     requireRole("admin"),
     validateBody(monitoringEngineSettingsSchema),
     asyncHandler(controller.setMonitoringEngineSettings),

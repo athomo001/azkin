@@ -6,6 +6,8 @@ import { GetAppSmtpChannelUseCase } from "../../../application/use-cases/system/
 import { SetAppSmtpChannelUseCase } from "../../../application/use-cases/system/set-app-smtp-channel.usecase";
 import { GetMonitoringEngineSettingsUseCase } from "../../../application/use-cases/system/get-monitoring-engine-settings.usecase";
 import { SetMonitoringEngineSettingsUseCase } from "../../../application/use-cases/system/set-monitoring-engine-settings.usecase";
+import { GetSponsorStatusUseCase } from "../../../application/use-cases/system/get-sponsor-status.usecase";
+import { GetInstanceIdentityUseCase } from "../../../application/use-cases/system/get-instance-identity.usecase";
 import { ISmtpConfigResolver } from "../../../application/ports/services/smtp-config-resolver";
 import { ValidationError } from "../../../domain/errors/domain-error";
 
@@ -18,6 +20,8 @@ export class SystemController {
     private readonly setAppSmtpChannelUseCase: SetAppSmtpChannelUseCase,
     private readonly getMonitoringEngineSettingsUseCase: GetMonitoringEngineSettingsUseCase,
     private readonly setMonitoringEngineSettingsUseCase: SetMonitoringEngineSettingsUseCase,
+    private readonly getSponsorStatusUseCase: GetSponsorStatusUseCase,
+    private readonly getInstanceIdentityUseCase: GetInstanceIdentityUseCase,
   ) {}
 
   getSmtpStatus = async (_req: Request, res: Response): Promise<void> => {
@@ -84,5 +88,15 @@ export class SystemController {
       flapWindowSeconds: req.body.flapWindowSeconds,
     });
     res.status(200).json({ message: "Configuración del motor de monitoreo actualizada." });
+  };
+
+  getSponsorStatus = async (_req: Request, res: Response): Promise<void> => {
+    const result = await this.getSponsorStatusUseCase.execute();
+    res.status(200).json(result);
+  };
+
+  getInstanceIdentity = async (_req: Request, res: Response): Promise<void> => {
+    const result = await this.getInstanceIdentityUseCase.execute();
+    res.status(200).json(result);
   };
 }
