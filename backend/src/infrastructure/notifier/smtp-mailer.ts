@@ -4,6 +4,7 @@ import { IMailer, SendMailInput, SendMailOptions } from "../../application/ports
 import { ISmtpConfigResolver } from "../../application/ports/services/smtp-config-resolver";
 import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
+import { isSmtpConfigured } from "../../application/services/smtp-configured";
 
 /**
  * Adaptador de correo transaccional a nivel de aplicación (ej. recuperación de contraseña).
@@ -17,8 +18,9 @@ export class SmtpMailer implements IMailer {
   constructor(private readonly configResolver: ISmtpConfigResolver) {}
 
   async send(input: SendMailInput, options?: SendMailOptions): Promise<void> {
-    const { host, port, secure, user, password, from } = await this.configResolver.resolve();
-    if (!host || !user || !password) {
+    const config = await this.configResolver.resolve();
+    const { host, port, secure, user, password, from } = config;
+    if (!isSmtpConfigured(config)) {
       if (options?.throwOnFailure) {
         throw new Error("SMTP no configurado (falta host, usuario o contraseña)");
       }

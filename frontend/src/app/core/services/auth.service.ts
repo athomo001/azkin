@@ -62,8 +62,8 @@ export class AuthService {
   /**
    * Consulta si el registro público sigue habilitado (solo lo está hasta que exista el primer admin).
    */
-  getBootstrapStatus(): Observable<{ canRegister: boolean }> {
-    return this.http.get<{ canRegister: boolean }>(`${this.apiUrl}/bootstrap-status`);
+  getBootstrapStatus(): Observable<{ canRegister: boolean; passwordRecoveryAvailable?: boolean }> {
+    return this.http.get<{ canRegister: boolean; passwordRecoveryAvailable?: boolean }>(`${this.apiUrl}/bootstrap-status`);
   }
 
   forgotPassword(email: string): Observable<{ message: string }> {

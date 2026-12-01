@@ -429,7 +429,16 @@ export function buildContainer(env: Env): AppContainer {
   const deleteApiKey = new DeleteApiKeyUseCase(apiKeysRepo, auditLog);
 
   // Controllers
-  const authController = new AuthController(register, login, refresh, requestPasswordReset, resetPassword, users, env.appUrl);
+  const authController = new AuthController(
+    register,
+    login,
+    refresh,
+    requestPasswordReset,
+    resetPassword,
+    users,
+    smtpConfigResolver,
+    env.appUrl,
+  );
   const monitorController = new MonitorController(
     createMonitor,
     listMonitors,

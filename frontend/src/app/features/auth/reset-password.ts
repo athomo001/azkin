@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { isPasswordStrong } from '../../core/utils/password-policy.util';
 
 @Component({
   selector: 'app-reset-password',
@@ -43,10 +44,23 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
                 <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
                   {{ lang.t('auth.resetPassword.newPassword') }}
                 </label>
-                <input type="password" name="newPassword" [(ngModel)]="newPassword" required minlength="8"
+                <input type="password" name="newPassword" [(ngModel)]="newPassword" required minlength="8" autocomplete="new-password"
                   class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors">
+                <p class="text-[11px] mt-1" [class]="newPassword && !passwordIsStrong() ? 'text-rose-400' : 'text-zinc-500'">
+                  {{ lang.t('auth.resetPassword.policy') }}
+                </p>
               </div>
-              <button type="submit" [disabled]="isLoading() || !token || !newPassword"
+              <div>
+                <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
+                  {{ lang.t('auth.resetPassword.confirmPassword') }}
+                </label>
+                <input type="password" name="confirmPassword" [(ngModel)]="confirmPassword" required autocomplete="new-password"
+                  class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors">
+                @if (confirmPassword && confirmPassword !== newPassword) {
+                  <p class="text-[11px] text-rose-400 mt-1">{{ lang.t('auth.resetPassword.mismatch') }}</p>
+                }
+              </div>
+              <button type="submit" [disabled]="isLoading() || !token || !passwordIsStrong() || confirmPassword !== newPassword"
                 class="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 font-semibold rounded-lg py-3 mt-4 transition-all shadow-lg active:scale-95 duration-200">
                 {{ isLoading() ? lang.t('auth.resetPassword.btnLoading') : lang.t('auth.resetPassword.btn') }}
               </button>
@@ -78,6 +92,7 @@ export class ResetPasswordComponent implements OnInit {
 
   token = '';
   newPassword = '';
+  confirmPassword = '';
   readonly isLoading = signal(false);
   readonly success = signal(false);
   readonly toast = signal<string | null>(null);
@@ -85,10 +100,19 @@ export class ResetPasswordComponent implements OnInit {
 
   ngOnInit(): void {
     this.token = this.route.snapshot.queryParamMap.get('token') ?? '';
+    if (this.token) {
+      // QA-011: el token ya quedó en memoria; se saca de la URL para que no persista en el
+      // historial del navegador mientras siga vigente.
+      void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    }
+  }
+
+  passwordIsStrong(): boolean {
+    return isPasswordStrong(this.newPassword);
   }
 
   onSubmit(): void {
-    if (!this.token) return;
+    if (!this.token || !this.passwordIsStrong() || this.confirmPassword !== this.newPassword) return;
     this.isLoading.set(true);
     this.authService.resetPassword(this.token, this.newPassword).subscribe({
       next: () => {

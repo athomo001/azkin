@@ -134,6 +134,7 @@ export class RequestPasswordResetUseCase {
       ? `${input.appUrl.replace(/\/$/, "")}/reset-password?token=${token}`
       : undefined;
 
+    let mailError: unknown = null;
     await this.mailer.send({
       to: input.email,
       subject: "Recuperación de contraseña — Azkin",
@@ -144,7 +145,23 @@ export class RequestPasswordResetUseCase {
       attachments: this.logo
         ? [{ filename: "logo-azkin.png", content: this.logo, contentType: "image/png", cid: LOGO_CID }]
         : undefined,
+    }, { throwOnFailure: true }).catch((err: unknown) => {
+      mailError = err;
     });
+
+    // QA-003: antes, sin SMTP (o con el envío fallando) el correo caía a "modo mock" en silencio y
+    // nadie se enteraba de por qué el usuario nunca lo recibió. La respuesta al usuario sigue siendo
+    // genérica (anti-enumeración), pero el fallo queda en la auditoría para el Admin.
+    if (mailError) {
+      await this.auditLog.record({
+        actorId: user.id,
+        action: "PASSWORD_RESET_EMAIL_FAILED",
+        targetType: "user",
+        targetIds: [user.id],
+        metadata: { reason: mailError instanceof Error ? mailError.message : String(mailError) },
+      });
+      return;
+    }
 
     await this.auditLog.record({
       actorId: user.id,
