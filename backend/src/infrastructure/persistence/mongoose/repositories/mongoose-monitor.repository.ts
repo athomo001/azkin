@@ -70,6 +70,12 @@ export class MongooseMonitorRepository implements IMonitorRepository {
     return doc ? this.toDomain(doc) : null;
   }
 
+  async findByPushToken(pushToken: string): Promise<IMonitor | null> {
+    if (!pushToken) return null;
+    const doc = await MonitorModel.findOne({ pushToken, type: "push" });
+    return doc ? this.toDomain(doc) : null;
+  }
+
   async update(id: string, data: UpdateMonitorData): Promise<IMonitor | null> {
     if (!Types.ObjectId.isValid(id)) return null;
 

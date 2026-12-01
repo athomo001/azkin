@@ -38,3 +38,28 @@ export function makeCredentialRateLimiter(headerName: string, maxRequests: numbe
     message: { error: { code: "RATE_LIMITED", message: "Demasiadas peticiones. Intenta de nuevo más tarde." } },
   });
 }
+
+/**
+ * QA-020: el endpoint push es público. Dos límites: por IP (frena el tanteo de tokens desde un
+ * mismo origen) y por token (un monitor mal configurado que llama en bucle no satura el backend).
+ * Un monitor push legítimo late como mucho una vez cada pocos segundos.
+ */
+export function makePushRateLimiters() {
+  const message = { error: { code: "RATE_LIMITED", message: "Demasiadas peticiones. Intenta de nuevo más tarde." } };
+  const perIp = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message,
+  });
+  const perToken = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => `push:${crypto.createHash("sha256").update(String(req.params.pushToken ?? "")).digest("hex")}`,
+    message,
+  });
+  return [perIp, perToken];
+}

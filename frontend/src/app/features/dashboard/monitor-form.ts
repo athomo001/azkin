@@ -89,6 +89,22 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
                   <input type="text" [(ngModel)]="formModel.target" placeholder="Ej. www.google.com o 8.8.8.8" required
                     class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
                 </div>
+              } @else {
+                <!-- QA-020: URL que el sistema externo debe llamar en cada ejecución. -->
+                <div>
+                  <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('monitor.modal.pushUrl') }}</label>
+                  @if (pushUrl(); as url) {
+                    <div class="flex gap-2">
+                      <input type="text" [value]="url" readonly
+                        class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-zinc-300">
+                      <button type="button" (click)="copyPushUrl(url)"
+                        class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">{{ lang.t('monitor.modal.copy') }}</button>
+                    </div>
+                    <p class="text-[10px] text-zinc-600 mt-1">{{ lang.t('monitor.modal.pushUrlHint') }}</p>
+                  } @else {
+                    <p class="text-[11px] text-zinc-500">{{ lang.t('monitor.modal.pushUrlAfterSave') }}</p>
+                  }
+                </div>
               }
             </div>
 
@@ -418,6 +434,16 @@ export class MonitorFormComponent implements OnInit {
 
   /** `null` = modo creación; un monitor = modo edición. */
   readonly monitor = input<IMonitor | null>(null);
+
+  /** QA-020: URL pública de push del monitor que se está editando (solo existe una vez guardado). */
+  pushUrl(): string | null {
+    const token = this.monitor()?.pushToken;
+    return token ? `${window.location.origin}/api/v1/push/${token}` : null;
+  }
+
+  copyPushUrl(url: string): void {
+    void navigator.clipboard?.writeText(url);
+  }
 
   readonly saved = output<IMonitor>();
   readonly cancel = output<void>();

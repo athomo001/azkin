@@ -204,6 +204,9 @@ import { makeVerifyPeerSecret } from "./infrastructure/http/middlewares/verify-p
 import { makeAuthGuard } from "./infrastructure/http/middlewares/auth-guard";
 import { makeApiKeyAuth } from "./infrastructure/http/middlewares/api-key-auth";
 import { makeCredentialRateLimiter } from "./infrastructure/http/middlewares/rate-limit";
+import { ReceivePushHeartbeatUseCase } from "./application/use-cases/push/receive-push-heartbeat.usecase";
+import { PushController } from "./infrastructure/http/controllers/push.controller";
+import { pushRoutes } from "./infrastructure/http/routes/push.routes";
 import { makeMetricsAuth } from "./infrastructure/http/middlewares/metrics-auth";
 import { errorHandler } from "./infrastructure/http/middlewares/error-handler";
 import { licenseNotice } from "./infrastructure/http/middlewares/license-notice";
@@ -691,6 +694,8 @@ export function buildContainer(env: Env): AppContainer {
   app.get("/metrics", metricsAuth, asyncHandler(metricsController.handle));
 
   app.use("/api/v1/auth", authRoutes(authController));
+  // QA-020: monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
+  app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
   app.use("/api/v1/users", authGuard, userRoutes(userController));

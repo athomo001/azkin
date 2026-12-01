@@ -242,6 +242,10 @@ const TRANSLATIONS = {
       'monitor.modal.deleteTitle': { es: '¿Eliminar Monitor?', en: 'Delete Monitor?' },
       'monitor.modal.deleteMsg': { es: '¿Estás seguro de eliminar este monitor? Se borrarán permanentemente sus métricas e historial de red.', en: 'Are you sure you want to delete this monitor? Its metrics and network history will be permanently deleted.' },
       'monitor.modal.pushPassive': { es: 'Push (Pasivo)', en: 'Push (Passive)' },
+      'monitor.modal.pushUrl': { es: 'URL de push', en: 'Push URL' },
+      'monitor.modal.pushUrlHint': { es: 'Llámala (GET o POST) cada vez que termine tu tarea. Parámetros opcionales: ?status=up|down&msg=...&ping=ms. Si no llega ninguna llamada dentro del intervalo, el monitor pasa a DOWN.', en: 'Call it (GET or POST) every time your job finishes. Optional params: ?status=up|down&msg=...&ping=ms. If no call arrives within the interval, the monitor goes DOWN.' },
+      'monitor.modal.pushUrlAfterSave': { es: 'La URL de push se genera al guardar el monitor; vuelve a abrirlo para copiarla.', en: 'The push URL is generated when the monitor is saved; reopen it to copy it.' },
+      'monitor.modal.copy': { es: 'Copiar', en: 'Copy' },
       // Detalles de Monitor
       'monitor.detail.latency': { es: 'Latencia Actual', en: 'Current Latency' },
       'monitor.detail.avgLatency': { es: 'Latencia Promedio', en: 'Average Latency' },
