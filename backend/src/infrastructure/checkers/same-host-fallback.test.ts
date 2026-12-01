@@ -32,9 +32,16 @@ test("isConnectionLevelError distingue errores de red de otros errores", () => {
   assert.equal(isConnectionLevelError(undefined), false);
 });
 
-test("shouldAttemptHostGatewayFallback aplica por IP privada aunque sameHostAsAzkin no esté marcado", () => {
-  assert.equal(shouldAttemptHostGatewayFallback("10.0.100.13", undefined, "ECONNREFUSED"), true);
-  assert.equal(shouldAttemptHostGatewayFallback("10.0.100.13", false, "ECONNREFUSED"), true);
+test("QA-016: shouldAttemptHostGatewayFallback NO aplica por IP privada si sameHostAsAzkin no está marcado", () => {
+  // Antes devolvía true: un equipo caído de la LAN se reintentaba contra el servidor Docker
+  // (no contra el objetivo) y quedaba UP — falso positivo.
+  assert.equal(shouldAttemptHostGatewayFallback("10.0.100.13", undefined, "ECONNREFUSED"), false);
+  assert.equal(shouldAttemptHostGatewayFallback("192.168.1.50", false, "ETIMEDOUT"), false);
+  assert.equal(shouldAttemptHostGatewayFallback("172.16.171.40", undefined, "EHOSTUNREACH"), false);
+});
+
+test("shouldAttemptHostGatewayFallback aplica a una IP privada si sameHostAsAzkin está marcado", () => {
+  assert.equal(shouldAttemptHostGatewayFallback("10.0.100.13", true, "ECONNREFUSED"), true);
 });
 
 test("shouldAttemptHostGatewayFallback aplica por sameHostAsAzkin aunque el target no sea una IP privada (dominio propio)", () => {

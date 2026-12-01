@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from "undici";
-import { extractFetchErrorMessage, HttpChecker } from "./http.checker";
+import { discardResponseBody, extractFetchErrorMessage, HttpChecker } from "./http.checker";
 import { IMonitor } from "../../domain/entities/monitor";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
@@ -108,4 +108,31 @@ test("un 500 sin headers de Cloudflare/Vercel se reporta como caída normal", as
   const checker = new HttpChecker();
   const result = await withMockedResponse(500, {}, () => checker.check(makeMonitor()));
   assert.equal(result.ok, false);
+});
+
+test("QA-031: discardResponseBody cancela el body para liberar la conexion", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode("<html>login</html>"));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await discardResponseBody({ body });
+  assert.equal(cancelled, true);
+});
+
+test("QA-031: discardResponseBody tolera body nulo o ya cerrado", async () => {
+  await discardResponseBody({ body: null });
+  const body = new ReadableStream<Uint8Array>({ start: (c) => c.close() });
+  await body.getReader().read();
+  await discardResponseBody({ body });
+});
+
+test("QA-031: un 200 sin keyword sigue siendo UP tras liberar el body", async () => {
+  const result = await withMockedResponse(200, {}, () => new HttpChecker().check(makeMonitor()));
+  assert.equal(result.ok, true);
+  assert.equal(result.msg, "200 OK");
 });

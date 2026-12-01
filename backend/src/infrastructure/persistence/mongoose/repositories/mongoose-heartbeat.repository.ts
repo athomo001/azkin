@@ -123,8 +123,19 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       // Los heartbeats en MAINTENANCE quedan fuera del cálculo (ni suman ni restan, AZ-040):
       // una caída planificada no debe ensuciar el uptime real del monitor. DEGRADED sí cuenta
       // en el denominador, con crédito parcial (0.5) en vez de pleno (1) o nulo (0).
+      // QA-034: PENDING (fallo en período de reintento, aún no confirmado) también queda fuera:
+      // antes contaba como 0 y un fallo transitorio recuperado en el reintento bajaba el uptime
+      // sin que hubiera ninguna caída real. Si el reintento confirma la caída, los beats DOWN ya
+      // la reflejan. Coherente con computeAvailabilityStats (informes), que nunca trató PENDING
+      // como caída.
       const stats = await HeartbeatModel.aggregate([
-        { $match: { monitorId: mId, timestamp: { $gte: since }, status: { $ne: MonitorStatus.MAINTENANCE } } },
+        {
+          $match: {
+            monitorId: mId,
+            timestamp: { $gte: since },
+            status: { $nin: [MonitorStatus.MAINTENANCE, MonitorStatus.PENDING] },
+          },
+        },
         {
           $group: {
             _id: "$monitorId",
