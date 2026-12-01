@@ -16,7 +16,7 @@ import { issueSessionTokens } from "../../../application/services/session-tokens
 import { respondWithSession } from "../session-cookie";
 import { IAuditLogRepository } from "../../../application/ports/repositories/audit-log-repository";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../../../domain/errors/domain-error";
+import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 export class UserController {
   constructor(
@@ -205,7 +205,9 @@ export class UserController {
     }
     const matches = await this.hasher.compare(currentPassword, user.passwordHash);
     if (!matches) {
-      throw new UnauthorizedError("La contraseña actual no es correcta");
+      // 400 y no 401: el interceptor del frontend trata todo 401 como sesión vencida (renueva,
+      // reintenta y, si vuelve a fallar, manda al login) — una contraseña mal tipeada no debe cerrar la sesión.
+      throw new ValidationError("La contraseña actual no es correcta");
     }
     const passwordHash = await this.hasher.hash(newPassword);
     await this.usersRepo.changePassword(userId, passwordHash);

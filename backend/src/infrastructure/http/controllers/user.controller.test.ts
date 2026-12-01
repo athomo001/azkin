@@ -140,7 +140,7 @@ test("changeOwnPassword rechaza con currentPassword incorrecta (401, AZ-057)", a
   const req = { userId: "user-1", body: { currentPassword: "incorrecta", newPassword: "nuevaPass123" } } as unknown as Request;
   const res = makeRes();
 
-  await assert.rejects(() => controller.changeOwnPassword(req, res), UnauthorizedError);
+  await assert.rejects(() => controller.changeOwnPassword(req, res), ValidationError);
   assert.equal(calls.length, 0);
 });
 

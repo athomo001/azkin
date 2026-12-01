@@ -213,6 +213,9 @@ import { MetricsController } from "./infrastructure/http/controllers/metrics.con
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const appVersion: string = require("../package.json").version;
 
+/** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */
+const IMPORT_BODY_LIMIT = "10mb";
+
 export interface AppContainer {
   server: http.Server;
   scheduler: IScheduler;
@@ -241,6 +244,20 @@ export function buildContainer(env: Env): AppContainer {
     }),
   );
   app.use(cors({ origin: env.corsOrigin }));
+  // QA-025: las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
+  // facilidad los 100 KB por defecto y fallaban con 413. Solo esas rutas aceptan hasta 10 MB; el
+  // resto de la API mantiene el límite chico. Al quedar el body ya parseado, el express.json()
+  // global de abajo no lo vuelve a procesar.
+  app.use(
+    [
+      "/api/v1/backup/import",
+      "/api/v1/monitors/bulk-import",
+      "/api/v1/monitors/import-assets",
+      "/api/public/v1/monitors/bulk-import",
+      "/api/public/v1/monitors/import-assets",
+    ],
+    express.json({ limit: IMPORT_BODY_LIMIT }),
+  );
   app.use(express.json());
   app.use(cookieParser());
   app.use(licenseNotice);
@@ -396,6 +413,7 @@ export function buildContainer(env: Env): AppContainer {
     auditLog,
     backupsRepo,
     scheduler,
+    hasher,
   );
   const getPurgePreview = new GetPurgePreviewUseCase(users);
   const deleteBackup = new DeleteBackupUseCase(backupsRepo, auditLog);

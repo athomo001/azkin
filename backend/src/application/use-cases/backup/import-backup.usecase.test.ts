@@ -356,3 +356,54 @@ test("ImportBackupUseCase acepta un respaldo v1.0 (solo monitors, sin las demás
   assert.equal(result.viewers.createdCount, 0);
   assert.equal(result.notifications.createdCount, 0);
 });
+
+function makeAdmin(id: string, email: string, isBlocked = false): IUser {
+  return {
+    id,
+    email,
+    passwordHash: "hash",
+    role: "admin",
+    permissions: [],
+    isBlocked,
+    preferences: { themeMode: null },
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+test("QA-022: importar un backup nunca bloquea a quien importa, aunque el JSON lo marque bloqueado", async () => {
+  const { repo: users, admins } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test")]);
+  const { repo: notifications } = makeNotificationsRepo();
+  const actions: string[] = [];
+  const spyLog = { ...auditLog, record: async (data: Parameters<typeof auditLog.record>[0]) => { actions.push(data.action); return auditLog.record(data); } };
+  const useCase = new ImportBackupUseCase(makeMonitorsRepo([]), scheduler, notifications, users, spyLog);
+
+  await useCase.execute({
+    userId: "importer-1",
+    monitors: [],
+    admins: [
+      { email: "yo@azkin.test", passwordHash: FAKE_BCRYPT_HASH_B, isBlocked: true },
+      { email: "otro@azkin.test", passwordHash: FAKE_BCRYPT_HASH_B, isBlocked: true },
+    ],
+  });
+
+  assert.equal(admins.find((a) => a.id === "importer-1")?.isBlocked ?? false, false, "quien importa sigue desbloqueado");
+  assert.equal(admins.find((a) => a.id === "admin-2")?.isBlocked, true);
+  assert.deepEqual(actions.filter((a) => a === "ADMIN_BLOCKED_SET").length, 1, "cada cambio de bloqueo queda auditado");
+});
+
+test("QA-022: importar no toca ni audita un bloqueo que no cambia", async () => {
+  const { repo: users } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test", true)]);
+  const { repo: notifications } = makeNotificationsRepo();
+  const actions: string[] = [];
+  const spyLog = { ...auditLog, record: async (data: Parameters<typeof auditLog.record>[0]) => { actions.push(data.action); return auditLog.record(data); } };
+  const useCase = new ImportBackupUseCase(makeMonitorsRepo([]), scheduler, notifications, users, spyLog);
+
+  await useCase.execute({
+    userId: "importer-1",
+    monitors: [],
+    admins: [{ email: "otro@azkin.test", passwordHash: FAKE_BCRYPT_HASH_B, isBlocked: true }],
+  });
+
+  assert.equal(actions.includes("ADMIN_BLOCKED_SET"), false);
+});

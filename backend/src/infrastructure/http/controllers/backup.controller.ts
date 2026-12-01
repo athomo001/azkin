@@ -57,10 +57,13 @@ export class BackupController {
     res.status(200).json(result);
   };
 
-  purge = async (_req: Request, res: Response): Promise<void> => {
+  purge = async (req: Request, res: Response): Promise<void> => {
     const result = await this.purgeUseCase.execute({
       firstAdminEmail: this.firstAdminEmail,
       firstAdminName: this.firstAdminName,
+      actorId: req.userId!,
+      currentPassword: req.body?.currentPassword,
+      ip: req.ip,
     });
     res.status(200).json(result);
   };
