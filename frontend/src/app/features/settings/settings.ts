@@ -18,11 +18,12 @@ import { MaintenancePanelComponent } from './maintenance-panel';
 import { ReportsPanelComponent } from './reports-panel';
 import { FederationPanelComponent } from './federation-panel';
 import { ThemeModesPanelComponent } from './theme-modes-panel';
+import { DebugPanelComponent } from './debug-panel';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, ConfirmModalComponent, ToastComponent, SystemPanelComponent, AuditLogPanelComponent, ApiKeysPanelComponent, BackupsPanelComponent, ViewersPanelComponent, AlertsPanelComponent, MaintenancePanelComponent, ReportsPanelComponent, FederationPanelComponent, ThemeModesPanelComponent],
+  imports: [CommonModule, RouterModule, FormsModule, ConfirmModalComponent, ToastComponent, SystemPanelComponent, AuditLogPanelComponent, ApiKeysPanelComponent, BackupsPanelComponent, ViewersPanelComponent, AlertsPanelComponent, MaintenancePanelComponent, ReportsPanelComponent, FederationPanelComponent, ThemeModesPanelComponent, DebugPanelComponent],
   template: `
     <div class="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
       <!-- Navbar -->
@@ -114,6 +115,11 @@ import { ThemeModesPanelComponent } from './theme-modes-panel';
             class="transition-all relative z-10 px-1">
             Auditoría
           </button>
+          <button (click)="activeTab.set('debug')"
+            [class]="activeTab() === 'debug' ? 'border-b-2 border-fuchsia-500 text-white font-bold pb-3 -mb-[2px]' : 'text-zinc-400 hover:text-zinc-200 pb-3 -mb-[2px] transition-colors'"
+            class="transition-all relative z-10 px-1">
+            Debug
+          </button>
           <button (click)="activeTab.set('themeModes')"
             [class]="activeTab() === 'themeModes' ? 'border-b-2 border-orange-500 text-white font-bold pb-3 -mb-[2px]' : 'text-zinc-400 hover:text-zinc-200 pb-3 -mb-[2px] transition-colors'"
             class="transition-all relative z-10 px-1">
@@ -168,6 +174,11 @@ import { ThemeModesPanelComponent } from './theme-modes-panel';
             <app-audit-log-panel />
           }
 
+          <!-- ================= PESTAÑA: MODO DEBUG (QA-036) ================= -->
+          @if (activeTab() === 'debug') {
+            <app-debug-panel />
+          }
+
           <!-- ================= PESTAÑA: MODOS TEMÁTICOS ================= -->
           @if (activeTab() === 'themeModes') {
             <app-theme-modes-panel />
@@ -199,7 +210,7 @@ export class SettingsComponent implements OnInit {
   public readonly lang = inject(LanguageService);
   public readonly themeService = inject(ThemeService);
 
-  readonly activeTab = signal<'alerts' | 'viewers' | 'backups' | 'maintenance' | 'reports' | 'federation' | 'system' | 'api' | 'audit' | 'themeModes'>('alerts');
+  readonly activeTab = signal<'alerts' | 'viewers' | 'backups' | 'maintenance' | 'reports' | 'federation' | 'system' | 'api' | 'audit' | 'themeModes' | 'debug'>('alerts');
 
   ngOnInit(): void {
     // Estado compartido leido por varios paneles (Viewers, Backups) — se carga aqui, a nivel de
@@ -207,7 +218,7 @@ export class SettingsComponent implements OnInit {
     this.monitorService.loadMonitors().subscribe();
 
     const requestedTab = this.route.snapshot.queryParamMap.get('tab');
-    const validTabs = ['alerts', 'viewers', 'backups', 'maintenance', 'reports', 'federation', 'system', 'api', 'audit', 'themeModes'] as const;
+    const validTabs = ['alerts', 'viewers', 'backups', 'maintenance', 'reports', 'federation', 'system', 'api', 'audit', 'themeModes', 'debug'] as const;
     if (requestedTab && (validTabs as readonly string[]).includes(requestedTab)) {
       this.activeTab.set(requestedTab as (typeof validTabs)[number]);
     }
