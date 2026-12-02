@@ -22,6 +22,7 @@ import { MongooseBackupRepository } from "./infrastructure/persistence/mongoose/
 import { StoredSecrets } from "./infrastructure/persistence/mongoose/stored-secrets";
 import { FieldCipher } from "./infrastructure/security/field-cipher";
 import { MongooseAttemptThrottleRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-attempt-throttle.repository";
+import { PurgeOldAuditLogsUseCase } from "./application/use-cases/audit-log/purge-old-audit-logs.usecase";
 import { AttemptThrottle, LOGIN_ATTEMPT_POLICY, PASSWORD_RESET_EMAIL_POLICY } from "./application/services/attempt-throttle";
 import { MongooseAuditLogRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
 import { MongooseApiKeyRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-api-key.repository";
@@ -835,6 +836,19 @@ export function buildContainer(env: Env): AppContainer {
 
   // Tick de sondeo periódico de federación (AZ-049, slice 2): `RunFederationSyncUseCase` ya
   // captura errores por instancia/vínculo individualmente; este catch es solo red de seguridad.
+  // Retención de la auditoría (QA-051): una vez al arrancar y luego todos los días de madrugada.
+  const purgeOldAuditLogs = new PurgeOldAuditLogsUseCase(auditLog, env.auditRetentionDays);
+  const runAuditPurge = () => {
+    purgeOldAuditLogs
+      .execute()
+      .then((deleted) => {
+        if (deleted > 0) logger.info(`[Auditoría] ${deleted} entradas con más de ${env.auditRetentionDays} días eliminadas`);
+      })
+      .catch((err) => logger.error(`[Auditoría] Fallo al purgar entradas antiguas: ${getErrorMessage(err)}`));
+  };
+  runAuditPurge();
+  const auditPurgeTick = cron.schedule("17 3 * * *", runAuditPurge);
+
   const federationTick = cron.schedule(`*/${FEDERATION_SYNC_INTERVAL_MINUTES} * * * *`, () => {
     runFederationSync.execute().catch((err) => {
       logger.error(`[Federation] Fallo inesperado en el tick de sondeo: ${getErrorMessage(err)}`);
@@ -845,7 +859,7 @@ export function buildContainer(env: Env): AppContainer {
     server,
     scheduler,
     stopBackgroundWork: async () => {
-      await Promise.all([minuteTick.stop(), federationTick.stop()]);
+      await Promise.all([minuteTick.stop(), federationTick.stop(), auditPurgeTick.stop()]);
       await new Promise<void>((resolve) => io.close(() => resolve()));
     },
   };

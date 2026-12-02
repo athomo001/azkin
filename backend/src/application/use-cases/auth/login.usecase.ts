@@ -6,6 +6,7 @@ import { AccountBlockedError, InvalidCredentialsError } from "../../../domain/er
 import { AuthOutput, toUserOutput } from "../../dtos/auth-output";
 import { AuthSessionService, SessionMeta } from "../../services/auth-sessions";
 import { AttemptThrottle, throttleKey } from "../../services/attempt-throttle";
+import { boundIdentifier, maskUnknownIdentifier } from "../../services/attempted-identifier";
 
 export interface LoginInput {
   identifier: string;
@@ -46,7 +47,7 @@ export class LoginUseCase {
         actorId: null,
         action: "LOGIN_FAILED",
         targetType: "user",
-        metadata: { attemptedIdentifier: input.identifier, reason: "unknown_identifier" },
+        metadata: { attemptedIdentifier: maskUnknownIdentifier(input.identifier), reason: "unknown_identifier" },
       });
       throw new InvalidCredentialsError();
     }
@@ -58,7 +59,7 @@ export class LoginUseCase {
         action: "LOGIN_FAILED",
         targetType: "user",
         targetIds: [user.id],
-        metadata: { attemptedIdentifier: input.identifier, reason: "wrong_password" },
+        metadata: { attemptedIdentifier: boundIdentifier(input.identifier), reason: "wrong_password" },
       });
       throw new InvalidCredentialsError();
     }
@@ -73,7 +74,7 @@ export class LoginUseCase {
         action: "LOGIN_BLOCKED",
         targetType: "user",
         targetIds: [user.id],
-        metadata: { attemptedIdentifier: input.identifier },
+        metadata: { attemptedIdentifier: boundIdentifier(input.identifier) },
       });
       throw new AccountBlockedError();
     }

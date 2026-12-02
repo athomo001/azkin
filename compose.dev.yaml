@@ -90,6 +90,16 @@ services:
       AZKIN_CORS_ORIGIN: ${AZKIN_CORS_ORIGIN:-*}
       AZKIN_APP_URL: ${AZKIN_APP_URL:-http://localhost:4200}
       AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
+      # Retención de la auditoría en días (0 = sin límite).
+      AZKIN_AUDIT_RETENTION_DAYS: ${AZKIN_AUDIT_RETENTION_DAYS:-180}
+      # SMTP de la aplicación (recuperación de contraseña). Vacío = se usa el canal elegido en
+      # Ajustes → Sistema, o ninguno.
+      AZKIN_SMTP_HOST: ${AZKIN_SMTP_HOST:-}
+      AZKIN_SMTP_PORT: ${AZKIN_SMTP_PORT:-587}
+      AZKIN_SMTP_SECURE: ${AZKIN_SMTP_SECURE:-false}
+      AZKIN_SMTP_USER: ${AZKIN_SMTP_USER:-}
+      AZKIN_SMTP_PASSWORD: ${AZKIN_SMTP_PASSWORD:-}
+      AZKIN_SMTP_FROM: ${AZKIN_SMTP_FROM:-}
       # Protección SSRF de conexiones salientes (ver AZKIN_EGRESS_* en .env.example).
       AZKIN_EGRESS_BLOCK_INTERNAL: ${AZKIN_EGRESS_BLOCK_INTERNAL:-auto}
       AZKIN_EGRESS_BLOCK_PRIVATE: ${AZKIN_EGRESS_BLOCK_PRIVATE:-false}

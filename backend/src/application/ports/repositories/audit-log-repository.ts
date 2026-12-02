@@ -20,6 +20,8 @@ export interface IAuditLogRepository {
   listAll(limit?: number): Promise<IAuditLog[]>;
   /** Elimina todo el historial de auditoría. Devuelve la cantidad eliminada ("Purgar instancia"). */
   deleteAll(): Promise<number>;
+  /** Borra las entradas anteriores a `cutoff`; devuelve cuántas. */
+  deleteOlderThan(cutoff: Date): Promise<number>;
 }
 
 /**

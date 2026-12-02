@@ -6,7 +6,7 @@ import { DEBUG_DURATIONS } from "../../../application/services/debug-mode";
 
 const anyObject = z.record(z.string(), z.unknown());
 const debugDuration = z.enum(Object.keys(DEBUG_DURATIONS) as [keyof typeof DEBUG_DURATIONS, ...(keyof typeof DEBUG_DURATIONS)[]]);
-const isoDate = z.string().max(64).optional();
+const isoDate = z.string().max(64).nullish();
 
 // --- Monitores ---
 export const bulkDeleteMonitorsSchema = z.object({ ids: objectIdListSchema });

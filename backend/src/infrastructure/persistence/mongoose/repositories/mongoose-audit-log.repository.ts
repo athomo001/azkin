@@ -43,6 +43,11 @@ export class MongooseAuditLogRepository implements IAuditLogRepository, IInciden
     return result.deletedCount ?? 0;
   }
 
+  async deleteOlderThan(cutoff: Date): Promise<number> {
+    const result = await AuditLogModel.deleteMany({ createdAt: { $lt: cutoff } });
+    return result.deletedCount ?? 0;
+  }
+
   private toDomain(doc: HydratedDocument<AuditLogDoc>): IAuditLog {
     return {
       id: toDomainId(doc._id),

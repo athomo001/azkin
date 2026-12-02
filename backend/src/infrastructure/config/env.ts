@@ -107,6 +107,8 @@ const schema = z.object({
   ),
   AZKIN_EGRESS_BLOCK_PRIVATE: envBoolean(false),
   AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
+  // Días que se guarda la auditoría (QA-051). 0 = sin límite.
+  AZKIN_AUDIT_RETENTION_DAYS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(3650).default(180)),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -160,6 +162,8 @@ export interface Env {
   appUrl?: string;
   themeModesPath: string;
   reportsDefaultTimeZone: string;
+  /** Días que se conserva la auditoría; 0 = sin límite. */
+  auditRetentionDays: number;
   egress: {
     blockInternal: "auto" | boolean;
     blockPrivate: boolean;
@@ -202,6 +206,7 @@ export const env: Env = {
   appUrl: raw.AZKIN_APP_URL || (raw.AZKIN_CORS_ORIGIN !== "*" ? raw.AZKIN_CORS_ORIGIN : undefined),
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
+  auditRetentionDays: raw.AZKIN_AUDIT_RETENTION_DAYS,
   egress: {
     blockInternal: raw.AZKIN_EGRESS_BLOCK_INTERNAL === "auto" ? "auto" : raw.AZKIN_EGRESS_BLOCK_INTERNAL === "true",
     blockPrivate: raw.AZKIN_EGRESS_BLOCK_PRIVATE,

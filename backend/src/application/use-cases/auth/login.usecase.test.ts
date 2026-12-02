@@ -115,7 +115,7 @@ test("LoginUseCase registra LOGIN_FAILED con actorId nulo cuando el identificado
   assert.equal(calls[0].action, "LOGIN_FAILED");
   assert.equal(calls[0].actorId, null);
   assert.equal(calls[0].metadata?.reason, "unknown_identifier");
-  assert.equal(calls[0].metadata?.attemptedIdentifier, "nadie@azkin.test");
+  assert.equal(calls[0].metadata?.attemptedIdentifier, "na***@azkin.test", "QA-051: enmascarado, puede ser una contraseña mal puesta");
 });
 
 test("LoginUseCase registra LOGIN_FAILED con el actorId del usuario cuando la contraseña es incorrecta", async () => {
