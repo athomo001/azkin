@@ -5,13 +5,14 @@ import { LoginUseCase } from "../../../application/use-cases/auth/login.usecase"
 import { RefreshUseCase } from "../../../application/use-cases/auth/refresh.usecase";
 import { RequestPasswordResetUseCase } from "../../../application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "../../../application/use-cases/auth/reset-password.usecase";
+import { LogoutUseCase } from "../../../application/use-cases/auth/logout.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { ISmtpConfigResolver } from "../../../application/ports/services/smtp-config-resolver";
 import { isSmtpConfigured } from "../../../application/services/smtp-configured";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
 import { logger } from "../../logger";
 import { getErrorMessage } from "../../../application/services/get-error-message";
-import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, respondWithSession } from "../session-cookie";
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, bearerToken, respondWithSession, sessionMeta } from "../session-cookie";
 
 
 export class AuthController {
@@ -21,18 +22,19 @@ export class AuthController {
     private readonly refreshUseCase: RefreshUseCase,
     private readonly requestPasswordResetUseCase: RequestPasswordResetUseCase,
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
     private readonly users: IUserRepository,
     private readonly smtpConfigResolver: ISmtpConfigResolver,
     private readonly appUrl?: string,
   ) {}
 
   register = async (req: Request, res: Response): Promise<void> => {
-    const result = await this.registerUseCase.execute(req.body);
+    const result = await this.registerUseCase.execute({ ...req.body, meta: sessionMeta(req) });
     respondWithSession(req, res, 201, result);
   };
 
   login = async (req: Request, res: Response): Promise<void> => {
-    const result = await this.loginUseCase.execute(req.body);
+    const result = await this.loginUseCase.execute({ ...req.body, meta: sessionMeta(req) });
     respondWithSession(req, res, 200, result);
   };
 
@@ -45,12 +47,13 @@ export class AuthController {
     if (!refreshToken) {
       throw new UnauthorizedError("No hay sesión que renovar");
     }
-    const result = await this.refreshUseCase.execute({ token: refreshToken });
+    const result = await this.refreshUseCase.execute({ token: refreshToken, meta: sessionMeta(req) });
     respondWithSession(req, res, 200, result);
   };
 
-  /** Limpia la cookie de refresh. El access token en memoria del cliente se descarta localmente. */
-  logout = async (_req: Request, res: Response): Promise<void> => {
+  /** Cierra la sesión en el servidor (QA-041) y borra la cookie de refresh. */
+  logout = async (req: Request, res: Response): Promise<void> => {
+    await this.logoutUseCase.execute({ refreshToken: req.cookies?.[REFRESH_COOKIE_NAME], accessToken: bearerToken(req) });
     res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
     res.status(200).json({ message: "Sesión cerrada correctamente." });
   };

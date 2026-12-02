@@ -71,7 +71,7 @@ function makeController(usersRepo: IUserRepository, hasher: IPasswordHasher, aud
     hasher,
     auditLog,
     {} as never,
-    { sign: (_userId: string, _role: string, type: string) => `fake-${type}`, verify: () => ({}) } as never,
+    { start: async () => ({ token: "fake-access", refreshToken: "fake-refresh" }), endAll: async () => 0 } as never,
   );
 }
 
@@ -158,7 +158,7 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   const { auditLog, calls } = makeAuditLogSpy();
 
   const controller = makeController(usersRepo, hasher, auditLog);
-  const req = { userId: "user-1", headers: {}, body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
+  const req = { userId: "user-1", headers: {}, get: () => undefined, body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
   const res = makeRes();
 
   await controller.changeOwnPassword(req, res);

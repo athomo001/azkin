@@ -11,9 +11,10 @@ import { SetAdminBlockedUseCase } from "../../../application/use-cases/users/set
 import { DeleteAdminUseCase } from "../../../application/use-cases/users/delete-admin.usecase";
 import { ListThemeModesUseCase } from "../../../application/use-cases/theme-modes/list-theme-modes.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../../application/ports/services/security";
-import { issueSessionTokens } from "../../../application/services/session-tokens";
-import { respondWithSession } from "../session-cookie";
+import { IPasswordHasher } from "../../../application/ports/services/security";
+import { AuthSessionService } from "../../../application/services/auth-sessions";
+import { toUserOutput } from "../../../application/dtos/auth-output";
+import { respondWithSession, sessionMeta } from "../session-cookie";
 import { IAuditLogRepository } from "../../../application/ports/repositories/audit-log-repository";
 import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
@@ -33,7 +34,7 @@ export class UserController {
     private readonly hasher: IPasswordHasher,
     private readonly auditLog: IAuditLogRepository,
     private readonly listThemeModes: ListThemeModesUseCase,
-    private readonly tokens: ITokenService,
+    private readonly sessions: AuthSessionService,
   ) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
@@ -224,21 +225,33 @@ export class UserController {
     if (!updated) {
       throw new NotFoundError("Usuario no encontrado");
     }
-    const { token, refreshToken } = issueSessionTokens(this.tokens, updated);
-    respondWithSession(req, res, 200, {
-      token,
-      refreshToken,
-      user: {
-        id: updated.id,
-        email: updated.email,
-        username: updated.username,
-        role: updated.role,
-        adminId: updated.adminId,
-        permissions: updated.permissions,
-        isTvSessionEnabled: updated.isTvSessionEnabled ?? false,
-        preferences: { themeMode: updated.preferences?.themeMode ?? null },
-      },
+    // Se cierran todas las sesiones de la cuenta y se abre una nueva para este dispositivo.
+    await this.sessions.endAll(userId);
+    const issued = await this.sessions.start(updated, sessionMeta(req));
+    respondWithSession(req, res, 200, { ...issued, user: toUserOutput(updated) });
+  };
+
+  /**
+   * QA-041: cierra la sesión en todos los dispositivos de la cuenta (incluidos tokens anteriores a
+   * las sesiones, vía tokenVersion) y abre una nueva solo para quien lo pidió.
+   */
+  logoutAll = async (req: Request, res: Response): Promise<void> => {
+    const userId = req.userId!;
+    await this.usersRepo.incrementTokenVersion(userId);
+    const closed = await this.sessions.endAll(userId);
+    const updated = await this.usersRepo.findById(userId);
+    if (!updated) {
+      throw new NotFoundError("Usuario no encontrado");
+    }
+    await this.auditLog.record({
+      actorId: userId,
+      action: "SESSIONS_REVOKED",
+      targetType: "user",
+      targetIds: [userId],
+      metadata: { closedSessions: closed },
     });
+    const issued = await this.sessions.start(updated, sessionMeta(req));
+    respondWithSession(req, res, 200, { ...issued, user: toUserOutput(updated) });
   };
 
   changeViewerPassword = async (req: Request, res: Response): Promise<void> => {

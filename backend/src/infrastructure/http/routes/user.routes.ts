@@ -29,6 +29,7 @@ export function userRoutes(controller: UserController): Router {
   router.delete("/admins/:id", requireRole("admin"), asyncHandler(controller.deleteAdmin));
   // Rutas de perfil propio (accesibles para cualquier rol autenticado)
   router.put("/profile/password", asyncHandler(controller.changeOwnPassword));
+  router.post("/profile/logout-all", asyncHandler(controller.logoutAll));
   router.put("/preferences", asyncHandler(controller.updatePreferences));
   // Rutas de gestión de viewers (admin sobre sus propios viewers)
   router.put("/:id/password", requireRole("admin"), asyncHandler(controller.changeViewerPassword));

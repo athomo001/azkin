@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LoginUseCase } from "./login.usecase";
 import { IUserRepository } from "../../ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../ports/services/security";
+import { IPasswordHasher, ITokenService, TokenClaims } from "../../ports/services/security";
+import { AuthSessionService } from "../../services/auth-sessions";
+import { InMemoryAuthSessionRepository } from "../../../test-support/in-memory-auth-session-repository";
 import { IAuditLogRepository, RecordAuditLogData } from "../../ports/repositories/audit-log-repository";
 import { IUser } from "../../../domain/entities/user";
 import { IAuditLog } from "../../../domain/entities/audit-log";
@@ -46,16 +48,17 @@ function makeHasher(matches: boolean): IPasswordHasher {
   };
 }
 
-function makeTokens(): { tokens: ITokenService; signedWith: unknown[] } {
-  const signedWith: unknown[] = [];
-  const tokens: ITokenService = {
-    sign: (...args: unknown[]) => {
-      signedWith.push(args);
+/** `tokens` es el servicio de sesiones que recibe LoginUseCase; `signedWith` guarda los claims firmados. */
+function makeTokens(): { tokens: AuthSessionService; signedWith: TokenClaims[] } {
+  const signedWith: TokenClaims[] = [];
+  const tokenService: ITokenService = {
+    sign: (claims) => {
+      signedWith.push(claims);
       return "fake-jwt";
     },
-    verify: () => ({ userId: "viewer-1", role: "viewer" }),
+    verify: () => ({ userId: "viewer-1", role: "viewer", tokenVersion: 0 }),
   };
-  return { tokens, signedWith };
+  return { tokens: new AuthSessionService(tokenService, new InMemoryAuthSessionRepository()), signedWith };
 }
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
@@ -80,7 +83,7 @@ test("LoginUseCase pasa los permisos del usuario al firmar el token", async () =
   const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog);
   await useCase.execute({ identifier: viewer.email!, password: "whatever" });
 
-  assert.deepEqual(signedWith[0]?.[4], viewer.permissions, "el 5º argumento de sign() debe ser permissions del usuario");
+  assert.deepEqual(signedWith[0]?.permissions, viewer.permissions, "el token debe llevar los permisos del usuario");
 });
 
 test("LoginUseCase registra LOGIN_SUCCESS con el actorId del usuario tras un login correcto", async () => {

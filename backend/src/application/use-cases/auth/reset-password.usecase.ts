@@ -26,14 +26,13 @@ export class ResetPasswordUseCase {
 
   async execute(input: ResetPasswordInput): Promise<void> {
     const tokenHash = hashToken(input.token);
-    const user = await this.users.findByValidResetTokenHash(tokenHash);
+    const user = await this.users.consumePasswordResetToken(tokenHash);
     if (!user) {
       throw new ValidationError("El enlace de recuperación es inválido o ha expirado");
     }
 
     const passwordHash = await this.hasher.hash(input.newPassword);
     await this.users.changePassword(user.id, passwordHash);
-    await this.users.clearPasswordResetToken(user.id);
 
     await this.auditLog.record({
       actorId: user.id,

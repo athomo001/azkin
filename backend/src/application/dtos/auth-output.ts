@@ -19,3 +19,26 @@ export interface AuthOutput {
   refreshToken: string;
   user: UserOutput;
 }
+
+/** Datos del usuario que viajan junto con la sesión (login, registro, refresh, cambio de contraseña). */
+export function toUserOutput(user: {
+  id: string;
+  email?: string;
+  username?: string;
+  role: string;
+  adminId?: string;
+  permissions?: { type: string; value?: string }[];
+  isTvSessionEnabled?: boolean;
+  preferences?: { themeMode?: string | null };
+}): UserOutput {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    role: user.role,
+    adminId: user.adminId,
+    permissions: user.permissions ?? [],
+    isTvSessionEnabled: user.isTvSessionEnabled ?? false,
+    preferences: { themeMode: user.preferences?.themeMode ?? null },
+  };
+}

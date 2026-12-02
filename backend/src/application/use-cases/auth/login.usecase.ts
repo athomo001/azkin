@@ -1,14 +1,15 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { IUserRepository } from "../../ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../ports/services/security";
+import { IPasswordHasher } from "../../ports/services/security";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { AccountBlockedError, InvalidCredentialsError } from "../../../domain/errors/domain-error";
-import { AuthOutput } from "../../dtos/auth-output";
-import { issueSessionTokens } from "../../services/session-tokens";
+import { AuthOutput, toUserOutput } from "../../dtos/auth-output";
+import { AuthSessionService, SessionMeta } from "../../services/auth-sessions";
 
 export interface LoginInput {
   identifier: string;
   password: string;
+  meta?: SessionMeta;
 }
 
 /**
@@ -19,7 +20,7 @@ export class LoginUseCase {
   constructor(
     private readonly users: IUserRepository,
     private readonly hasher: IPasswordHasher,
-    private readonly tokens: ITokenService,
+    private readonly sessions: AuthSessionService,
     private readonly auditLog: IAuditLogRepository,
   ) {}
 
@@ -68,8 +69,7 @@ export class LoginUseCase {
       throw new AccountBlockedError();
     }
 
-    // Sesiones TV/Kiosko: refresh de 1 año, access token normal (QA-018) — ver session-tokens.ts.
-    const { token, refreshToken } = issueSessionTokens(this.tokens, user);
+    const { token, refreshToken } = await this.sessions.start(user, input.meta);
 
     await this.auditLog.record({
       actorId: user.id,
@@ -78,21 +78,6 @@ export class LoginUseCase {
       targetIds: [user.id],
     });
 
-    return {
-      token,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-        adminId: user.adminId,
-        permissions: user.permissions,
-        isTvSessionEnabled: user.isTvSessionEnabled ?? false,
-        preferences: {
-          themeMode: user.preferences?.themeMode ?? null,
-        },
-      },
-    };
+    return { token, refreshToken, user: toUserOutput(user) };
   }
 }

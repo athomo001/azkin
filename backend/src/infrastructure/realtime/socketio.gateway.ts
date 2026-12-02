@@ -4,6 +4,7 @@ import { HeartbeatAudience, IRealtimePublisher } from "../../application/ports/s
 import { ITokenService } from "../../application/ports/services/security";
 import { IUserRepository } from "../../application/ports/repositories/user-repository";
 import { isSessionStillValid } from "../../application/services/session-tokens";
+import { AuthSessionService } from "../../application/services/auth-sessions";
 import { filterMonitorsByPermission } from "../../application/services/monitor-access-policy";
 import { IUser, IUserPermission } from "../../domain/entities/user";
 import { IHeartbeat } from "../../domain/entities/heartbeat";
@@ -19,6 +20,7 @@ interface SocketSession {
   role: string;
   permissions: IUserPermission[];
   tokenVersion: number;
+  sessionId?: string;
 }
 
 /**
@@ -38,6 +40,7 @@ export class SocketIoGateway implements IRealtimePublisher {
     private readonly io: Server,
     private readonly tokens: ITokenService,
     private readonly users: IUserRepository,
+    private readonly sessions: AuthSessionService,
   ) {
     this.io.use((socket, next) => {
       void this.authenticate(socket)
@@ -97,21 +100,22 @@ export class SocketIoGateway implements IRealtimePublisher {
 
   private async authenticate(socket: Socket): Promise<void> {
     const token = this.extractToken(socket);
-    const { userId, tokenVersion } = this.tokens.verify(token, "access");
+    const { userId, tokenVersion, sessionId } = this.tokens.verify(token, "access");
     const user = await this.users.findById(userId);
-    if (!isSessionStillValid(user, tokenVersion)) {
+    if (!isSessionStillValid(user, tokenVersion) || !(await this.sessions.isActive(sessionId, user.id))) {
       throw new Error("Sesión inválida");
     }
-    this.applySession(socket, user, tokenVersion);
+    this.applySession(socket, user, tokenVersion, sessionId);
   }
 
   /** Guarda rol/permisos vigentes en el socket y lo ubica en la room que corresponde a su rol. */
-  private applySession(socket: Socket, user: IUser, tokenVersion: number): void {
+  private applySession(socket: Socket, user: IUser, tokenVersion: number, sessionId: string | undefined): void {
     const session: SocketSession = {
       userId: user.id,
       role: user.role,
       permissions: user.permissions ?? [],
       tokenVersion,
+      sessionId,
     };
     socket.data = session;
     if (user.role === "admin") {
@@ -137,11 +141,11 @@ export class SocketIoGateway implements IRealtimePublisher {
       try {
         if (!cache.has(session.userId)) cache.set(session.userId, await this.users.findById(session.userId));
         const user = cache.get(session.userId) ?? null;
-        if (!isSessionStillValid(user, session.tokenVersion)) {
+        if (!isSessionStillValid(user, session.tokenVersion) || !(await this.sessions.isActive(session.sessionId, user.id))) {
           socket.disconnect(true);
           continue;
         }
-        this.applySession(socket, user, session.tokenVersion);
+        this.applySession(socket, user, session.tokenVersion, session.sessionId);
       } catch (error) {
         logger.warn(`[Realtime] No se pudo revalidar la sesión del socket ${socket.id}: ${String(error)}`);
       }

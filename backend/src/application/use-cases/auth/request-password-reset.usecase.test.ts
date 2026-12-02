@@ -18,8 +18,7 @@ test("RequestPasswordResetUseCase no envía correo ni falla si el email no exist
     changePassword: async () => true,
     countAdmins: async () => 1,
     setPasswordResetToken: async () => undefined,
-    findByValidResetTokenHash: async () => null,
-    clearPasswordResetToken: async () => undefined,
+    consumePasswordResetToken: async () => null,
     createViewer: async () => {
       throw new Error("no usado");
     },

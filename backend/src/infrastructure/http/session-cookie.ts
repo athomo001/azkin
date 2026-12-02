@@ -1,6 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { Request, Response } from "express";
 import { AuthOutput } from "../../application/dtos/auth-output";
+import { SessionMeta } from "../../application/services/auth-sessions";
 import {
   REFRESH_TOKEN_EXPIRES_IN_SECONDS,
   TV_SESSION_EXPIRES_IN_SECONDS,
@@ -24,4 +25,15 @@ export function respondWithSession(req: Request, res: Response, status: number, 
     maxAge: (result.user.isTvSessionEnabled ? TV_SESSION_EXPIRES_IN_SECONDS : REFRESH_TOKEN_EXPIRES_IN_SECONDS) * 1000,
   });
   res.status(status).json({ token: result.token, user: result.user });
+}
+
+/** Datos del dispositivo que se guardan con la sesión (QA-041). */
+export function sessionMeta(req: Request): SessionMeta {
+  return { userAgent: req.get("user-agent") ?? null, ip: req.ip ?? null };
+}
+
+/** Access token del header Authorization, si viene. */
+export function bearerToken(req: Request): string | undefined {
+  const header = req.headers.authorization;
+  return header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : undefined;
 }

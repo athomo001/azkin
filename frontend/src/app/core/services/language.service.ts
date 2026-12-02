@@ -145,6 +145,16 @@ const TRANSLATIONS = {
       'settings.profile.newPass': { es: 'Nueva Contraseña', en: 'New Password' },
       'settings.profile.confirmPass': { es: 'Confirmar Nueva Contraseña', en: 'Confirm New Password' },
       'settings.profile.saveBtn': { es: 'Actualizar Contraseña', en: 'Update Password' },
+      'settings.profile.sessionsTitle': { es: 'Sesiones', en: 'Sessions' },
+      'settings.profile.sessionsDesc': {
+        es: 'Cierra tu sesión en todos los demás equipos y pantallas (incluidas las TV/Kiosko). Este dispositivo sigue conectado.',
+        en: 'Signs you out on every other device and screen (including TV/Kiosk). This device stays signed in.',
+      },
+      'settings.profile.sessionsBtn': { es: 'Cerrar sesión en los demás dispositivos', en: 'Sign out other devices' },
+      'settings.profile.sessionsConfirm': { es: 'Sí, cerrar las demás', en: 'Yes, sign them out' },
+      'settings.profile.sessionsCancel': { es: 'Cancelar', en: 'Cancel' },
+      'settings.profile.sessionsDone': { es: 'Se cerró la sesión en los demás dispositivos.', en: 'Other devices were signed out.' },
+      'settings.profile.sessionsError': { es: 'No se pudieron cerrar las sesiones.', en: 'Could not sign out the other sessions.' },
       // Viewers - cambio de contraseña
       'settings.viewers.changePass': { es: 'Cambiar Contraseña', en: 'Change Password' },
       // Respaldos

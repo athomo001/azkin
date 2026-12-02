@@ -71,6 +71,9 @@ import { FsThemeModesScanner } from "./infrastructure/theme-modes/fs-theme-modes
 import { RegisterUseCase } from "./application/use-cases/auth/register.usecase";
 import { LoginUseCase } from "./application/use-cases/auth/login.usecase";
 import { RefreshUseCase } from "./application/use-cases/auth/refresh.usecase";
+import { LogoutUseCase } from "./application/use-cases/auth/logout.usecase";
+import { AuthSessionService } from "./application/services/auth-sessions";
+import { MongooseAuthSessionRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-auth-session.repository";
 import { RequestPasswordResetUseCase } from "./application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "./application/use-cases/auth/reset-password.usecase";
 import { CreateMonitorUseCase } from "./application/use-cases/monitors/create-monitor.usecase";
@@ -368,7 +371,8 @@ export function buildContainer(env: Env): AppContainer {
   });
 
   // Tiempo real + alertas
-  const publisher = new SocketIoGateway(io, tokens, users);
+  const authSessions = new AuthSessionService(tokens, new MongooseAuthSessionRepository());
+  const publisher = new SocketIoGateway(io, tokens, users, authSessions);
   const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
 
   // Checkers + concurrencia
@@ -393,9 +397,9 @@ export function buildContainer(env: Env): AppContainer {
   const scheduler = new InMemoryScheduler(monitors, executeCheck, heartbeats, publisher, notifier, env.firstCheckDelayMs);
 
   // Casos de uso
-  const register = new RegisterUseCase(users, hasher, tokens);
-  const login = new LoginUseCase(users, hasher, tokens, auditLog);
-  const refresh = new RefreshUseCase(users, tokens);
+  const register = new RegisterUseCase(users, hasher, authSessions);
+  const login = new LoginUseCase(users, hasher, authSessions, auditLog);
+  const refresh = new RefreshUseCase(users, tokens, authSessions, auditLog);
   const requestPasswordReset = new RequestPasswordResetUseCase(users, mailer, auditLog, loadAzkinLogo());
   const resetPassword = new ResetPasswordUseCase(users, hasher, auditLog);
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
@@ -514,6 +518,7 @@ export function buildContainer(env: Env): AppContainer {
     refresh,
     requestPasswordReset,
     resetPassword,
+    new LogoutUseCase(tokens, authSessions),
     users,
     smtpConfigResolver,
     env.appUrl,
@@ -545,7 +550,7 @@ export function buildContainer(env: Env): AppContainer {
     hasher,
     auditLog,
     listThemeModes,
-    tokens,
+    authSessions,
   );
   const backupController = new BackupController(
     createBackup,
@@ -755,7 +760,7 @@ export function buildContainer(env: Env): AppContainer {
   const metricsController = new MetricsController(getMetrics);
 
   // Rutas
-  const authGuard = makeAuthGuard(tokens, users);
+  const authGuard = makeAuthGuard(tokens, users, authSessions);
   const apiKeyAuth = makeApiKeyAuth(apiKeysRepo, users);
   // QA-023: límites por credencial (ver makeCredentialRateLimiter).
   const publicApiRateLimit = makeCredentialRateLimiter("x-api-key", 300, 1);

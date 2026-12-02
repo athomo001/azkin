@@ -57,6 +57,11 @@ export class MongooseUserRepository implements IUserRepository {
     return result.modifiedCount > 0;
   }
 
+  async incrementTokenVersion(id: string): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) return;
+    await UserModel.updateOne({ _id: id }, { $inc: { tokenVersion: 1 } });
+  }
+
   async countAdmins(): Promise<number> {
     return UserModel.countDocuments({ role: "admin" });
   }
@@ -102,19 +107,13 @@ export class MongooseUserRepository implements IUserRepository {
     });
   }
 
-  async findByValidResetTokenHash(tokenHash: string): Promise<IUser | null> {
-    const doc = await UserModel.findOne({
-      resetPasswordTokenHash: tokenHash,
-      resetPasswordExpiresAt: { $gt: new Date() },
-    }).select("+resetPasswordTokenHash");
+  async consumePasswordResetToken(tokenHash: string): Promise<IUser | null> {
+    const doc = await UserModel.findOneAndUpdate(
+      { resetPasswordTokenHash: tokenHash, resetPasswordExpiresAt: { $gt: new Date() } },
+      { $set: { resetPasswordTokenHash: null, resetPasswordExpiresAt: null } },
+      { new: true },
+    );
     return doc ? this.toDomain(doc) : null;
-  }
-
-  async clearPasswordResetToken(userId: string): Promise<void> {
-    await UserModel.findByIdAndUpdate(userId, {
-      resetPasswordTokenHash: null,
-      resetPasswordExpiresAt: null,
-    });
   }
 
   async createViewer(data: CreateViewerData): Promise<IUser> {
