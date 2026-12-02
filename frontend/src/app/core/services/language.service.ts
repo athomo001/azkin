@@ -164,6 +164,11 @@ const TRANSLATIONS = {
       'settings.backups.exportDesc': { es: 'Descarga la lista como .json', en: 'Download configuration as .json' },
       'settings.backups.importBtn': { es: 'Importar Respaldo', en: 'Import Backup' },
       'settings.backups.importDesc': { es: 'Carga un archivo .json existente', en: 'Load an existing .json file' },
+      'settings.backups.passphraseLabel': { es: 'Contraseña del archivo', en: 'File password' },
+      'settings.backups.passphrasePlaceholder': { es: 'Mínimo 12 caracteres', en: 'At least 12 characters' },
+      'settings.backups.passphraseHint': { es: 'El respaldo se descarga cifrado con esta contraseña y la vas a necesitar para importarlo. Azkin no la guarda: si la pierdes, el archivo no se puede abrir.', en: 'The backup is downloaded encrypted with this password and you will need it to import it. Azkin does not store it: if you lose it, the file cannot be opened.' },
+      'settings.backups.passphraseRequired': { es: 'Escribe una contraseña de al menos 12 caracteres para cifrar el respaldo.', en: 'Enter a password of at least 12 characters to encrypt the backup.' },
+      'settings.backups.passphraseNeededToImport': { es: 'Este respaldo está cifrado: escribe su contraseña en "Contraseña del archivo" y vuelve a elegirlo.', en: 'This backup is encrypted: enter its password in "File password" and select it again.' },
       // Comunes
       'common.cancel': { es: 'Cancelar', en: 'Cancel' },
       'common.confirm': { es: 'Confirmar', en: 'Confirm' },

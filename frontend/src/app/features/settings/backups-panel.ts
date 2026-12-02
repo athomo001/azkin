@@ -11,6 +11,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
+const BACKUP_PASSPHRASE_MIN_LENGTH = 12;
+
+function isEncryptedBackup(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { format?: unknown }).format === 'azkin-backup-encrypted';
+}
+
 interface BackupEntry {
   id: string;
   strategy: string;
@@ -96,6 +102,15 @@ interface PurgeResult {
               <input type="radio" name="backupStrategy" value="replace" [(ngModel)]="backupStrategy" class="text-orange-500 focus:ring-0">
               Reemplazar último respaldo
             </label>
+          </div>
+
+          <!-- Contraseña con la que se cifra el archivo descargado (y se abre al importarlo) -->
+          <div class="space-y-1.5">
+            <label for="backupPassphrase" class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{{ lang.t('settings.backups.passphraseLabel') }}</label>
+            <input id="backupPassphrase" type="password" autocomplete="new-password" [ngModel]="backupPassphrase()" (ngModelChange)="backupPassphrase.set($event)"
+              class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500/60"
+              [placeholder]="lang.t('settings.backups.passphrasePlaceholder')">
+            <p class="text-[10px] text-zinc-500">{{ lang.t('settings.backups.passphraseHint') }}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -333,6 +348,7 @@ export class BackupsPanelComponent {
   public readonly lang = inject(LanguageService);
 
   backupStrategy: 'accumulate' | 'replace' = 'accumulate';
+  readonly backupPassphrase = signal('');
   readonly savedBackups = signal<BackupEntry[]>([]);
 
   readonly isImportingCsv = signal(false);
@@ -361,8 +377,20 @@ export class BackupsPanelComponent {
     });
   }
 
+  /** Contraseña válida para cifrar un respaldo, o null (y avisa) si falta o es corta. */
+  private passphraseForExport(): string | null {
+    const passphrase = this.backupPassphrase();
+    if (passphrase.length < BACKUP_PASSPHRASE_MIN_LENGTH) {
+      this.toast.show(this.lang.t('settings.backups.passphraseRequired'));
+      return null;
+    }
+    return passphrase;
+  }
+
   createBackup(): void {
-    this.http.post<{ payload: unknown; deletedCount: number }>('/api/v1/backup', { strategy: this.backupStrategy }).subscribe({
+    const passphrase = this.passphraseForExport();
+    if (!passphrase) return;
+    this.http.post<{ payload: unknown; deletedCount: number }>('/api/v1/backup', { strategy: this.backupStrategy, passphrase }).subscribe({
       next: (res) => {
         this.fileDownload.downloadJson(res.payload, 'azkin-backup');
         this.toast.show(
@@ -377,7 +405,9 @@ export class BackupsPanelComponent {
   }
 
   downloadBackup(id: string): void {
-    this.http.get(`/api/v1/backup/${id}`).subscribe({
+    const passphrase = this.passphraseForExport();
+    if (!passphrase) return;
+    this.http.post(`/api/v1/backup/${id}/download`, { passphrase }).subscribe({
       next: (payload) => this.fileDownload.downloadJson(payload, 'azkin-backup'),
       error: () => this.toast.show('Error al descargar el respaldo.')
     });
@@ -485,9 +515,17 @@ export class BackupsPanelComponent {
         return;
       }
 
+      const encrypted = isEncryptedBackup(data);
+      if (encrypted && !this.backupPassphrase()) {
+        this.toast.show(this.lang.t('settings.backups.passphraseNeededToImport'));
+        event.target.value = '';
+        return;
+      }
+
       this.isImportingBackup.set(true);
       this.backupImportResult.set(null);
-      this.http.post<BackupImportResult>('/api/v1/backup/import', data).subscribe({
+      const body = encrypted ? { file: data, passphrase: this.backupPassphrase() } : data;
+      this.http.post<BackupImportResult>('/api/v1/backup/import', body).subscribe({
         next: (res) => {
           this.isImportingBackup.set(false);
           this.backupImportResult.set(res);

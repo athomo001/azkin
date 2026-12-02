@@ -12,8 +12,9 @@ export interface ReencryptCliOptions {
 export const REENCRYPT_CLI_USAGE = `Uso:
   node dist/scripts/reencrypt-federation.js [opciones]
 
-Re-cifra en MongoDB los secretos compartidos de instancias federadas (QA-027)
-cuando fijas AZKIN_TLS_ENCRYPTION_KEY por primera vez, la rotas o rotas AZKIN_JWT_SECRET.
+Re-cifra en MongoDB todo lo cifrado en reposo (secretos de federación, de canales de
+notificación, credenciales SNMP, cabeceras de monitores y respaldos guardados) cuando fijas
+AZKIN_TLS_ENCRYPTION_KEY por primera vez, la rotas o rotas AZKIN_JWT_SECRET.
 
 Opciones:
   --old-jwt-secret <texto>  AZKIN_JWT_SECRET anterior (si antes no había AZKIN_TLS_ENCRYPTION_KEY)

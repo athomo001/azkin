@@ -6,6 +6,7 @@ import { MongooseFederatedInstanceRepository } from "../infrastructure/persisten
 import { MongooseAuditLogRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
 import { decryptPrivateKey, encryptPrivateKey } from "../infrastructure/security/tls-key-cipher";
 import { parseReencryptCliOptions, REENCRYPT_CLI_USAGE } from "./reencrypt-federation-cli";
+import { reencryptWith, rewriteStoredSecrets } from "../infrastructure/persistence/mongoose/rewrite-stored-secrets";
 
 async function main(): Promise<void> {
   const options = parseReencryptCliOptions(process.argv.slice(2), process.env);
@@ -47,7 +48,10 @@ async function main(): Promise<void> {
       console.error(`  - ${item.label} (${item.id}): ${item.reason}`);
     }
 
-    if (result.failed.length > 0) {
+    const stored = await rewriteStoredSecrets(reencryptWith(options.oldKeyHex, options.newKeyHex), options.dryRun);
+    console.log(`${prefix}Otros secretos (canales, monitores, respaldos) re-cifrados: ${stored.changed} | Fallidos: ${stored.failed}`);
+
+    if (result.failed.length > 0 || stored.failed > 0) {
       process.exitCode = 1;
     }
   } finally {

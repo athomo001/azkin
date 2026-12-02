@@ -19,6 +19,8 @@ import { MongooseMonitorRepository } from "./infrastructure/persistence/mongoose
 import { MongooseHeartbeatRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-heartbeat.repository";
 import { MongooseNotificationRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-notification.repository";
 import { MongooseBackupRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-backup.repository";
+import { StoredSecrets } from "./infrastructure/persistence/mongoose/stored-secrets";
+import { FieldCipher } from "./infrastructure/security/field-cipher";
 import { MongooseAuditLogRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
 import { MongooseApiKeyRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-api-key.repository";
 import { MongooseAppSmtpSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-app-smtp-settings.repository";
@@ -319,12 +321,13 @@ export function buildContainer(env: Env): AppContainer {
   const tokens = new JwtTokenService(env.jwtSecret, env.jwtExpiresInSeconds);
   const hasher = new BcryptPasswordHasher(env.bcryptCost);
 
-  // Repositorios
+  // Repositorios. Los secretos de canales, monitores y respaldos se cifran en reposo (QA-044).
+  const storedSecrets = new StoredSecrets(env.tlsEncryptionKey ? new FieldCipher(env.tlsEncryptionKey) : null);
   const users = new MongooseUserRepository();
-  const monitors = new MongooseMonitorRepository();
+  const monitors = new MongooseMonitorRepository(storedSecrets);
   const heartbeats = new MongooseHeartbeatRepository();
-  const notifications = new MongooseNotificationRepository();
-  const backupsRepo = new MongooseBackupRepository();
+  const notifications = new MongooseNotificationRepository(storedSecrets);
+  const backupsRepo = new MongooseBackupRepository(storedSecrets);
   const auditLog = new MongooseAuditLogRepository();
   const apiKeysRepo = new MongooseApiKeyRepository();
   const appSmtpSettingsRepo = new MongooseAppSmtpSettingsRepository();

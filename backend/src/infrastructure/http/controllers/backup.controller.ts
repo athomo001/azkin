@@ -7,6 +7,22 @@ import { ImportBackupUseCase } from "../../../application/use-cases/backup/impor
 import { PurgeInstanceUseCase } from "../../../application/use-cases/backup/purge-instance.usecase";
 import { GetPurgePreviewUseCase } from "../../../application/use-cases/backup/get-purge-preview.usecase";
 import { DeleteBackupUseCase } from "../../../application/use-cases/backup/delete-backup.usecase";
+import {
+  assertBackupPassphrase,
+  decryptBackupFile,
+  encryptBackupFile,
+  isEncryptedBackupFile,
+} from "../../../application/services/backup-file-envelope";
+
+/** Si llegó una contraseña, el respaldo sale cifrado; sin ella, en claro (compatibilidad con la API). */
+function hasPassphrase(passphrase: unknown): boolean {
+  return passphrase !== undefined && passphrase !== null && passphrase !== "";
+}
+
+async function asDownload(payload: unknown, passphrase: unknown): Promise<unknown> {
+  if (!hasPassphrase(passphrase)) return payload;
+  return encryptBackupFile(payload, passphrase as string);
+}
 
 export class BackupController {
   constructor(
@@ -24,13 +40,15 @@ export class BackupController {
   create = async (req: Request, res: Response): Promise<void> => {
     const userId = req.adminId!;
     const strategy = req.body.strategy === "replace" ? "replace" : "accumulate";
+    // Se valida antes de crear: con una contraseña inválida no debe quedar un respaldo a medias.
+    if (hasPassphrase(req.body.passphrase)) assertBackupPassphrase(req.body.passphrase);
     const result = await this.createUseCase.execute({ userId, strategy });
     res.status(201).json({
       id: result.backup.id,
       strategy: result.backup.strategy,
       createdAt: result.backup.createdAt,
       deletedCount: result.deletedCount,
-      payload: result.backup.payload,
+      payload: await asDownload(result.backup.payload, req.body?.passphrase),
     });
   };
 
@@ -42,17 +60,21 @@ export class BackupController {
   download = async (req: Request, res: Response): Promise<void> => {
     const id = req.params.id as string;
     const backup = await this.getUseCase.execute(req.adminId!, id);
-    res.status(200).json(backup.payload);
+    res.status(200).json(await asDownload(backup.payload, req.body?.passphrase));
   };
 
   import = async (req: Request, res: Response): Promise<void> => {
     const userId = req.adminId!;
+    // Un respaldo cifrado llega como { file, passphrase }; uno en claro, como el payload directo.
+    const body: Request["body"] = isEncryptedBackupFile(req.body?.file)
+      ? await decryptBackupFile(req.body.file, req.body.passphrase)
+      : req.body;
     const result = await this.importUseCase.execute({
       userId,
-      monitors: req.body.monitors,
-      notifications: req.body.notifications,
-      admins: req.body.admins,
-      viewers: req.body.viewers,
+      monitors: body?.monitors,
+      notifications: body?.notifications,
+      admins: body?.admins,
+      viewers: body?.viewers,
     });
     res.status(200).json(result);
   };
