@@ -39,7 +39,7 @@ const templateSchema = z.object({
   body: z.string().min(1).max(10_000),
 });
 
-const eventsSchema = z.union([z.literal("all"), z.array(z.enum(ALERT_EVENT_TYPES)).min(1)]);
+const eventsSchema = z.union([z.literal("all"), z.array(z.enum(ALERT_EVENT_TYPES)).min(1).max(20)]);
 
 const templatesSchema = z.partialRecord(z.enum(ALERT_EVENT_TYPES), templateSchema);
 

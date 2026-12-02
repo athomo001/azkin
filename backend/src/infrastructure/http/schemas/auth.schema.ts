@@ -1,33 +1,33 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { z } from "zod";
-import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
-
-const passwordSchema = z.string().refine(isPasswordStrong, PASSWORD_POLICY_MESSAGE);
+import { newPasswordSchema, presentedPasswordSchema } from "./common.schema";
 
 export const registerSchema = z.object({
   email: z
-    .string()
     .email()
+    .max(320)
     .transform((e) => e.toLowerCase()),
-  password: passwordSchema,
+  // Solo se registra el primer administrador.
+  password: newPasswordSchema("admin"),
 });
 
 export const forgotPasswordSchema = z.object({
   email: z
-    .string()
     .email()
+    .max(320)
     .transform((e) => e.toLowerCase()),
 });
 
+/** La política depende del rol de la cuenta del token: se valida en el caso de uso. */
 export const resetPasswordSchema = z.object({
-  token: z.string().min(1),
-  newPassword: passwordSchema,
+  token: z.string().min(1).max(256),
+  newPassword: presentedPasswordSchema,
 });
 
 export const loginSchema = z.object({
-  identifier: z.string().trim().optional(),
-  email: z.string().trim().optional(),
-  password: z.string().min(1),
+  identifier: z.string().trim().max(320).optional(),
+  email: z.string().trim().max(320).optional(),
+  password: presentedPasswordSchema,
 })
   .refine((v) => !!(v.identifier || v.email), {
     message: "identifier is required",

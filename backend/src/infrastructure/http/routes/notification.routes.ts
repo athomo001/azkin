@@ -5,9 +5,11 @@ import { asyncHandler } from "../middlewares/async-handler";
 import { requireRole } from "../middlewares/require-role";
 import { validateBody } from "../middlewares/validate";
 import { createNotificationSchema, updateNotificationSchema } from "../schemas/notification.schema";
+import { requireObjectIdParam } from "../middlewares/validate-params";
 
 export function notificationRoutes(controller: NotificationController): Router {
   const router = Router();
+  requireObjectIdParam(router);
   router.get("/", requireRole("admin"), asyncHandler(controller.list));
   router.post("/", requireRole("admin"), validateBody(createNotificationSchema), asyncHandler(controller.create));
   router.put("/:id", requireRole("admin"), validateBody(updateNotificationSchema), asyncHandler(controller.update));

@@ -52,6 +52,8 @@ export interface IUserRepository {
    * De dos peticiones simultáneas con el mismo token, solo una obtiene la cuenta.
    */
   consumePasswordResetToken(tokenHash: string): Promise<IUser | null>;
+  /** Rol de la cuenta dueña de un token de recuperación vigente, sin consumirlo; null si no hay. */
+  findRoleByValidResetToken(tokenHash: string): Promise<IUser["role"] | null>;
 
   // Administración de Viewers por parte de un Admin
   createViewer(data: CreateViewerData): Promise<IUser>;

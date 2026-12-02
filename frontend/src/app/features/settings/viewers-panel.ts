@@ -11,6 +11,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { ChangePasswordModalComponent } from '../../shared/components/change-password-modal';
+import { passwordPolicyError } from '../../core/utils/password-policy.util';
 
 /** Pestaña "Viewers": gestión de cuentas Viewer y de otros Administradores. Extraido de settings.ts. */
 @Component({
@@ -377,8 +378,9 @@ export class ViewersPanelComponent {
   }
 
   onConfirmViewerPassword(): void {
-    if (!this.viewerPasswordTarget || this.viewerNewPassword.length < 8) {
-      this.showToastFeedback('La contraseña debe tener al menos 8 caracteres.');
+    const policyError = passwordPolicyError(this.viewerNewPassword, 'viewer');
+    if (!this.viewerPasswordTarget || policyError) {
+      this.showToastFeedback(policyError ?? 'Selecciona un Viewer.');
       return;
     }
     const id = this.viewerPasswordTarget.id;
@@ -444,6 +446,11 @@ export class ViewersPanelComponent {
         this.showToastFeedback('El correo y la contraseña son obligatorios para crear un administrador.');
         return;
       }
+      const adminPolicyError = passwordPolicyError(this.viewerForm.password, 'admin');
+      if (adminPolicyError) {
+        this.showToastFeedback(adminPolicyError);
+        return;
+      }
 
       this.userService.createAdmin({
         email: this.viewerForm.email,
@@ -461,6 +468,11 @@ export class ViewersPanelComponent {
     } else {
       if (!this.viewerForm.username.trim() || !this.viewerForm.password.trim()) {
         this.showToastFeedback('El nombre de usuario y la contraseña son obligatorios.');
+        return;
+      }
+      const viewerPolicyError = passwordPolicyError(this.viewerForm.password, 'viewer');
+      if (viewerPolicyError) {
+        this.showToastFeedback(viewerPolicyError);
         return;
       }
 
@@ -525,8 +537,9 @@ export class ViewersPanelComponent {
   }
 
   onConfirmResetAdminPassword(): void {
-    if (!this.adminPasswordTarget || this.adminNewPassword.length < 8) {
-      this.showToastFeedback('La contraseña debe tener al menos 8 caracteres.');
+    const policyError = passwordPolicyError(this.adminNewPassword, 'admin');
+    if (!this.adminPasswordTarget || policyError) {
+      this.showToastFeedback(policyError ?? 'Selecciona un administrador.');
       return;
     }
     this.userService.resetAdminPassword(this.adminPasswordTarget.id, this.adminNewPassword).subscribe({

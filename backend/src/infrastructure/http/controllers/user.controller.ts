@@ -16,7 +16,7 @@ import { AuthSessionService } from "../../../application/services/auth-sessions"
 import { toUserOutput } from "../../../application/dtos/auth-output";
 import { respondWithSession, sessionMeta } from "../session-cookie";
 import { IAuditLogRepository } from "../../../application/ports/repositories/audit-log-repository";
-import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
+import { assertPasswordPolicy } from "../../../application/services/password-policy";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 export class UserController {
@@ -142,9 +142,6 @@ export class UserController {
   resetAdminPassword = async (req: Request, res: Response): Promise<void> => {
     const id = req.params.id as string;
     const { newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
     // AZ-053: sin este chequeo, este endpoint (pensado solo para resetear la contraseña de OTRO
     // ADMIN) aceptaba igual el id de un Viewer — incluso de un Admin distinto — porque
     // `changePassword` no filtra por rol. Se verifica explícitamente que el id objetivo sea un
@@ -189,21 +186,14 @@ export class UserController {
 
   changeOwnPassword = async (req: Request, res: Response): Promise<void> => {
     const userId = req.userId!;
+    // AZ-057: el schema exige la contraseña actual; sin ella, un token de acceso expuesto
+    // brevemente alcanzaba para tomar control permanente de la cuenta.
     const { currentPassword, newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
-    // AZ-057: exigir la contraseña actual antes de aplicar el cambio — sin esto, un token de
-    // acceso expuesto brevemente (XSS, log filtrado, sesión abierta en un equipo compartido)
-    // alcanzaba para tomar control permanente de la cuenta sin haber conocido nunca la
-    // contraseña original.
-    if (typeof currentPassword !== "string" || currentPassword.length === 0) {
-      throw new ValidationError("Debes indicar tu contraseña actual");
-    }
     const user = await this.usersRepo.findById(userId);
     if (!user) {
       throw new NotFoundError("Usuario no encontrado");
     }
+    assertPasswordPolicy(newPassword, user.role === "admin" ? "admin" : "viewer");
     const matches = await this.hasher.compare(currentPassword, user.passwordHash);
     if (!matches) {
       // 400 y no 401: el interceptor del frontend trata todo 401 como sesión vencida (renueva,
@@ -258,9 +248,6 @@ export class UserController {
     const adminId = req.userId!;
     const viewerId = req.params.id as string;
     const { newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
 
     // Verificar que el viewer pertenece a este admin
     const viewer = await this.usersRepo.findViewerById(adminId, viewerId);
@@ -286,10 +273,6 @@ export class UserController {
   updatePreferences = async (req: Request, res: Response): Promise<void> => {
     const userId = req.userId!;
     const { themeMode } = req.body;
-
-    if (themeMode !== null && typeof themeMode !== 'string') {
-      throw new ValidationError("themeMode debe ser un string o null");
-    }
 
     if (themeMode !== null) {
       const modes = await this.listThemeModes.execute();

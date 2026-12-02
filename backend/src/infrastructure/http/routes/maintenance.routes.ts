@@ -5,6 +5,7 @@ import { asyncHandler } from "../middlewares/async-handler";
 import { requireRole } from "../middlewares/require-role";
 import { validateBody } from "../middlewares/validate";
 import { createMaintenanceWindowSchema, updateMaintenanceWindowSchema } from "../schemas/maintenance.schema";
+import { requireObjectIdParam } from "../middlewares/validate-params";
 
 /**
  * Gestión de ventanas de mantenimiento: administración exclusiva de Admins (mismo criterio
@@ -14,6 +15,7 @@ import { createMaintenanceWindowSchema, updateMaintenanceWindowSchema } from "..
  */
 export function maintenanceRoutes(controller: MaintenanceController): Router {
   const router = Router();
+  requireObjectIdParam(router);
   router.get("/", requireRole("admin"), asyncHandler(controller.list));
   router.post("/", requireRole("admin"), validateBody(createMaintenanceWindowSchema), asyncHandler(controller.create));
   router.put("/:id", requireRole("admin"), validateBody(updateMaintenanceWindowSchema), asyncHandler(controller.update));

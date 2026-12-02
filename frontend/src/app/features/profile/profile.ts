@@ -8,6 +8,7 @@ import { AuthService, AuthResponse } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { passwordPolicyError } from '../../core/utils/password-policy.util';
 
 /**
  * Página de autoservicio disponible para CUALQUIER rol autenticado (admin o viewer):
@@ -78,7 +79,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               </div>
               <div>
                 <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5">{{ lang.t('settings.profile.newPass') }}</label>
-                <input type="password" [(ngModel)]="profileForm.newPassword" placeholder="Mínimo 8 caracteres"
+                <input type="password" [(ngModel)]="profileForm.newPassword" [placeholder]="authService.currentUser()?.role === 'admin' ? 'Mínimo 12 caracteres' : 'Mínimo 8 caracteres'"
                   class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all">
               </div>
               <div>
@@ -149,8 +150,9 @@ export class ProfileComponent {
       this.showToastFeedback('Debes indicar tu contraseña actual.');
       return;
     }
-    if (!newPassword || newPassword.length < 8) {
-      this.showToastFeedback('La contraseña debe tener al menos 8 caracteres.');
+    const policyError = passwordPolicyError(newPassword, this.authService.currentUser()?.role === 'admin' ? 'admin' : 'viewer');
+    if (policyError) {
+      this.showToastFeedback(policyError);
       return;
     }
     if (newPassword !== confirmPassword) {

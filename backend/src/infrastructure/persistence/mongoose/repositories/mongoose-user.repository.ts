@@ -107,6 +107,14 @@ export class MongooseUserRepository implements IUserRepository {
     });
   }
 
+  async findRoleByValidResetToken(tokenHash: string): Promise<IUser["role"] | null> {
+    const doc = await UserModel.findOne(
+      { resetPasswordTokenHash: tokenHash, resetPasswordExpiresAt: { $gt: new Date() } },
+      { role: 1 },
+    ).lean();
+    return (doc?.role as IUser["role"] | undefined) ?? null;
+  }
+
   async consumePasswordResetToken(tokenHash: string): Promise<IUser | null> {
     const doc = await UserModel.findOneAndUpdate(
       { resetPasswordTokenHash: tokenHash, resetPasswordExpiresAt: { $gt: new Date() } },

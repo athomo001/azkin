@@ -16,7 +16,7 @@ const scopeItemSchema = z
     }
   });
 
-const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance");
+const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance").max(1_000);
 
 export const createMaintenanceWindowSchema = z
   .object({

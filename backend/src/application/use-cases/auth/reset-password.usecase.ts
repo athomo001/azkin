@@ -4,11 +4,14 @@ import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IPasswordHasher } from "../../ports/services/security";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ValidationError } from "../../../domain/errors/domain-error";
+import { assertPasswordPolicy } from "../../services/password-policy";
 
 export interface ResetPasswordInput {
   token: string;
   newPassword: string;
 }
+
+const INVALID_LINK_MESSAGE = "El enlace de recuperación es inválido o ha expirado";
 
 function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -26,9 +29,17 @@ export class ResetPasswordUseCase {
 
   async execute(input: ResetPasswordInput): Promise<void> {
     const tokenHash = hashToken(input.token);
+    // La política depende del rol (QA-050). Se valida antes de consumir el token: una contraseña
+    // rechazada no debe gastar el enlace.
+    const role = await this.users.findRoleByValidResetToken(tokenHash);
+    if (!role) {
+      throw new ValidationError(INVALID_LINK_MESSAGE);
+    }
+    assertPasswordPolicy(input.newPassword, role === "admin" ? "admin" : "viewer");
+
     const user = await this.users.consumePasswordResetToken(tokenHash);
     if (!user) {
-      throw new ValidationError("El enlace de recuperación es inválido o ha expirado");
+      throw new ValidationError(INVALID_LINK_MESSAGE);
     }
 
     const passwordHash = await this.hasher.hash(input.newPassword);

@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { HOST_TARGET_TYPES, isHostOrIp } from "../../../application/services/target-validation";
 import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";
+import { objectIdListSchema, objectIdSchema } from "./common.schema";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -24,7 +25,7 @@ export const createMonitorSchema = z
     retryInterval: z.number().int().min(20).default(60),
     group: z.string().max(100).nullable().optional(),
     tags: z.array(z.string().max(50)).max(10).default([]),
-    notificationIds: z.array(z.string()).optional(),
+    notificationIds: z.array(z.string().max(64)).max(100).optional(),
     
     // Configuración avanzada / HTTP / Cloudflare
     headers: z.record(z.string(), z.string()).optional(),
@@ -52,7 +53,7 @@ export const createMonitorSchema = z
     // Detección de Defacement / Integridad
     integrityEnabled: z.boolean().optional(),
     integrityProfile: z.enum(["static", "dynamic"]).optional(),
-    integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+    integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
     integrityVisualMasks: z
       .array(
         z.object({
@@ -63,7 +64,7 @@ export const createMonitorSchema = z
         })
       )
       .optional(),
-    integrityAllowedScripts: z.array(z.string()).optional(),
+    integrityAllowedScripts: z.array(z.string().max(2048)).max(200).optional(),
     integrityThreshold: z.number().min(0).max(1).optional(),
   })
   .superRefine((data, ctx) => {
@@ -142,7 +143,7 @@ export const updateMonitorSchema = z
     group: z.string().max(100).nullable().optional(),
     tags: z.array(z.string().max(50)).max(10).optional(),
     isActive: z.boolean().optional(),
-    notificationIds: z.array(z.string()).optional(),
+    notificationIds: z.array(z.string().max(64)).max(100).optional(),
 
     headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
@@ -167,7 +168,7 @@ export const updateMonitorSchema = z
 
     integrityEnabled: z.boolean().optional(),
     integrityProfile: z.enum(["static", "dynamic"]).optional(),
-    integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+    integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
     integrityVisualMasks: z
       .array(
         z.object({
@@ -178,7 +179,7 @@ export const updateMonitorSchema = z
         })
       )
       .optional(),
-    integrityAllowedScripts: z.array(z.string()).optional(),
+    integrityAllowedScripts: z.array(z.string().max(2048)).max(200).optional(),
     integrityThreshold: z.number().min(0).max(1).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -187,15 +188,15 @@ export const updateMonitorSchema = z
   .superRefine((data, ctx) => addHostTargetIssues(data, ctx));
 
 export const bulkUpdateMonitorsSchema = z.object({
-  monitorIds: z.array(z.string()).min(1),
+  monitorIds: objectIdListSchema,
   patch: z
     .object({
       ignoreTls: z.boolean().optional(),
       tags: z.array(z.string().max(50)).max(10).optional(),
-      notificationIds: z.array(z.string()).optional(),
+      notificationIds: z.array(objectIdSchema).max(100).optional(),
       integrityEnabled: z.boolean().optional(),
       integrityProfile: z.enum(["static", "dynamic"]).optional(),
-      integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+      integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
       integrityThreshold: z.number().min(0).max(1).optional(),
     })
     .refine((data) => Object.keys(data).length > 0, {

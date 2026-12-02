@@ -2,5 +2,5 @@
 import { z } from "zod";
 
 export const updateThemeModeSettingsSchema = z.object({
-  disabledModeIds: z.array(z.string()),
+  disabledModeIds: z.array(z.string().max(100)).max(500),
 });

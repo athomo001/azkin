@@ -17,7 +17,7 @@ const scopeItemSchema = z
     }
   });
 
-const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance");
+const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance").max(1_000);
 
 const baseFields = {
   name: z.string().min(1).max(255),
@@ -40,7 +40,7 @@ const baseFields = {
     .refine(isValidTimeZone, "Zona horaria inválida: usa un identificador IANA, ej. America/Lima")
     .optional(),
   recipientMode: z.enum(["default_alert_email", "custom_list"]),
-  recipientEmails: z.array(z.string().email()),
+  recipientEmails: z.array(z.string().email()).max(100),
 };
 
 type Frequency = "daily" | "weekly" | "monthly" | "interval";

@@ -1,6 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { IUserRepository } from "../../application/ports/repositories/user-repository";
 import { IPasswordHasher } from "../../application/ports/services/security";
+import { passwordPolicyError } from "../../application/services/password-policy";
 import { Env } from "./env";
 import mongoose from "mongoose";
 import { logger } from "../logger";
@@ -29,6 +30,13 @@ export async function seedFirstAdmin(
   if (existing) {
     logger.info("[Seeder] El administrador inicial ya existe, seeder omitido.");
     return;
+  }
+
+  // No se bloquea el arranque (es la cuenta para poder entrar), pero se avisa: la contraseña del
+  // .env es la del administrador principal y debería cumplir la misma política que la UI exige.
+  const policyError = passwordPolicyError(env.firstAdminPassword, "admin");
+  if (policyError) {
+    logger.warn(`[Seeder] AZKIN_FIRST_ADMIN_PASSWORD no cumple la política de administradores: ${policyError}. Cámbiala desde el perfil al entrar.`);
   }
 
   const passwordHash = await hasher.hash(env.firstAdminPassword);

@@ -11,10 +11,11 @@ import { ValidationError } from "../../../domain/errors/domain-error";
 const TOKEN = "token-de-recuperacion";
 
 /** Una cuenta con un token vigente; `consume` cede el turno como una escritura real. */
-function makeUsers() {
+function makeUsers(role: "admin" | "viewer" = "viewer") {
   let storedHash: string | null = crypto.createHash("sha256").update(TOKEN).digest("hex");
   const changes: string[] = [];
   const users = {
+    findRoleByValidResetToken: async (hash: string) => (hash === storedHash ? role : null),
     consumePasswordResetToken: async (hash: string) => {
       await new Promise((resolve) => setImmediate(resolve));
       if (hash !== storedHash) return null;
@@ -50,4 +51,12 @@ test("QA-043: el token de recuperación sirve una sola vez, aun con peticiones s
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   assert.ok((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason instanceof ValidationError);
   assert.equal(changes.length, 1);
+});
+
+test("QA-050: la contraseña nueva de un admin exige 12 caracteres y, si no cumple, el enlace sigue sirviendo", async () => {
+  const { users, changes } = makeUsers("admin");
+  const useCase = new ResetPasswordUseCase(users, hasher, auditLog);
+  await assert.rejects(useCase.execute({ token: TOKEN, newPassword: "Corta123" }), /12 caracteres/);
+  await useCase.execute({ token: TOKEN, newPassword: "UnaClaveLarga123" });
+  assert.deepEqual(changes, ["hashed:UnaClaveLarga123"]);
 });

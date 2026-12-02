@@ -12,6 +12,7 @@ import {
   setFederationOwnUrlSchema,
   testAddressConnectionSchema,
 } from "../schemas/federation.schema";
+import { requireObjectIdParam } from "../middlewares/validate-params";
 
 /**
  * `/tokens` e `/instances` son administración (requieren sesión de Admin, como el resto de
@@ -22,6 +23,7 @@ import {
  */
 export function federationRoutes(controller: FederationController, authGuard: RequestHandler): Router {
   const router = Router();
+  requireObjectIdParam(router);
   const enrollmentLimiter = makeAuthRateLimiter(10, 15);
 
   router.post("/tokens", authGuard, requireRole("admin"), asyncHandler(controller.createToken));

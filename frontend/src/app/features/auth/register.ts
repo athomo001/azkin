@@ -6,6 +6,7 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { LanguageService } from '../../core/services/language.service';
+import { passwordPolicyError } from '../../core/utils/password-policy.util';
 
 type ToastType = 'error' | 'success';
 
@@ -75,7 +76,7 @@ type ToastType = 'error' | 'success';
               <label class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
                 {{ lang.t('auth.login.password') }}
               </label>
-              <input type="password" name="password" [(ngModel)]="password" required
+              <input type="password" name="password" [(ngModel)]="password" required minlength="12" autocomplete="new-password" placeholder="Mínimo 12 caracteres, con letra y número"
                 class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-white placeholder-zinc-600 focus:outline-none focus:border-emerald-500 transition-colors">
             </div>
 
@@ -141,6 +142,12 @@ export class RegisterComponent implements OnInit {
 
   onSubmit(): void {
     this.toast.set(null);
+    // Es la cuenta del primer administrador: aplica la política de admins.
+    const policyError = passwordPolicyError(this.password, 'admin');
+    if (policyError) {
+      this.showToast(policyError);
+      return;
+    }
     this.isLoading.set(true);
     this.authService.register(this.name, this.email, this.password).subscribe({
       next: () => {

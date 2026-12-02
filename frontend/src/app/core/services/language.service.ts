@@ -123,7 +123,7 @@ const TRANSLATIONS = {
       'auth.resetPassword.tokenPlaceholder': { es: 'Pega aquí el código que recibiste por correo', en: 'Paste the code you received by email here' },
       'auth.resetPassword.tokenHint': { es: 'Si hiciste clic en el enlace del correo, ya viene completado.', en: 'If you clicked the link in the email, this is already filled in.' },
       'auth.resetPassword.newPassword': { es: 'Nueva Contraseña', en: 'New Password' },
-      'auth.resetPassword.policy': { es: 'Mínimo 8 caracteres, con al menos una letra y un número.', en: 'At least 8 characters, with at least one letter and one number.' },
+      'auth.resetPassword.policy': { es: 'Mínimo 8 caracteres (12 para administradores), con al menos una letra y un número.', en: 'At least 8 characters (12 for administrators), with at least one letter and one number.' },
       'auth.resetPassword.confirmPassword': { es: 'Confirmar Contraseña', en: 'Confirm Password' },
       'auth.resetPassword.mismatch': { es: 'Las contraseñas no coinciden.', en: 'Passwords do not match.' },
       'auth.resetPassword.btn': { es: 'Restablecer contraseña', en: 'Reset password' },
