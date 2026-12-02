@@ -249,6 +249,8 @@ const IMPORT_BODY_LIMIT = "10mb";
 export interface AppContainer {
   server: http.Server;
   scheduler: IScheduler;
+  /** Detiene las tareas periódicas y cierra Socket.IO (apagado ordenado). */
+  stopBackgroundWork: () => Promise<void>;
 }
 
 /**
@@ -821,7 +823,7 @@ export function buildContainer(env: Env): AppContainer {
   // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
   // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
   // seguridad ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
-  cron.schedule("* * * * *", () => {
+  const minuteTick = cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
     });
@@ -833,7 +835,7 @@ export function buildContainer(env: Env): AppContainer {
 
   // Tick de sondeo periódico de federación (AZ-049, slice 2): `RunFederationSyncUseCase` ya
   // captura errores por instancia/vínculo individualmente; este catch es solo red de seguridad.
-  cron.schedule(`*/${FEDERATION_SYNC_INTERVAL_MINUTES} * * * *`, () => {
+  const federationTick = cron.schedule(`*/${FEDERATION_SYNC_INTERVAL_MINUTES} * * * *`, () => {
     runFederationSync.execute().catch((err) => {
       logger.error(`[Federation] Fallo inesperado en el tick de sondeo: ${getErrorMessage(err)}`);
     });
@@ -842,6 +844,10 @@ export function buildContainer(env: Env): AppContainer {
   return {
     server,
     scheduler,
+    stopBackgroundWork: async () => {
+      await Promise.all([minuteTick.stop(), federationTick.stop()]);
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+    },
   };
 }
 

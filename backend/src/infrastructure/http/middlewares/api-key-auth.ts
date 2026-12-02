@@ -4,6 +4,8 @@ import { NextFunction, Request, Response } from "express";
 import { IApiKeyRepository } from "../../../application/ports/repositories/api-key-repository";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { UnauthorizedError, ForbiddenError } from "../../../domain/errors/domain-error";
+import { getErrorMessage } from "../../../application/services/get-error-message";
+import { logger } from "../../logger";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -46,7 +48,10 @@ export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepositor
       req.adminId = apiKey.adminId;
       req.permissions = [];
 
-      void apiKeys.touchLastUsed(apiKey.id);
+      // No bloquea la petición; un fallo al actualizar la fecha solo se registra.
+      apiKeys.touchLastUsed(apiKey.id).catch((err: unknown) => {
+        logger.warn(`[ApiKey] No se pudo actualizar lastUsedAt de ${apiKey.id}: ${getErrorMessage(err)}`);
+      });
 
       next();
     } catch (error) {

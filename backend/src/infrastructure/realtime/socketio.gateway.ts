@@ -54,7 +54,9 @@ export class SocketIoGateway implements IRealtimePublisher {
     });
 
     this.revalidationTimer = setInterval(() => {
-      void this.revalidateSessions();
+      this.revalidateSessions().catch((err: unknown) => {
+        logger.warn(`[Realtime] Falló la revalidación periódica de sesiones: ${String(err)}`);
+      });
     }, SESSION_REVALIDATION_MS);
     this.revalidationTimer.unref();
   }
@@ -118,11 +120,12 @@ export class SocketIoGateway implements IRealtimePublisher {
       sessionId,
     };
     socket.data = session;
-    if (user.role === "admin") {
-      void socket.join(ADMINS_ROOM);
-    } else {
-      void socket.leave(ADMINS_ROOM);
-    }
+    // Con el adaptador en memoria join/leave son síncronos; con uno distribuido devuelven una
+    // promesa, y un rechazo sin capturar terminaría el proceso.
+    const membership = user.role === "admin" ? socket.join(ADMINS_ROOM) : socket.leave(ADMINS_ROOM);
+    Promise.resolve(membership).catch((err: unknown) => {
+      logger.warn(`[Realtime] No se pudo actualizar la room del socket ${socket.id}: ${String(err)}`);
+    });
   }
 
   /**
