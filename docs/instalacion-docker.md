@@ -194,12 +194,13 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
          - "${AZKIN_FRONTEND_PORT:-80}:80"
          - "443:443"
    ```
-3. Agregá un `server {}` para 443 en `frontend/nginx.conf` (podés duplicar el bloque existente y
-   ajustarlo), por ejemplo:
+3. Agrega un `server {}` para 443 en `frontend/nginx/default.conf.template` (puedes duplicar el
+   bloque existente y ajustarlo; conserva los `include` de cabeceras), por ejemplo:
    ```nginx
    server {
        listen 443 ssl;
-       server_name _;
+       server_name ${AZKIN_SERVER_NAME};
+       include /etc/nginx/azkin/security-headers.conf;
        ssl_certificate     /etc/nginx/certs/fullchain.pem;
        ssl_certificate_key /etc/nginx/certs/privkey.pem;
 
@@ -214,7 +215,7 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
            proxy_http_version 1.1;
            proxy_set_header   Host              $host;
            proxy_set_header   X-Real-IP         $remote_addr;
-           proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+           proxy_set_header   X-Forwarded-For   $remote_addr;
            proxy_set_header   X-Forwarded-Proto $scheme;
        }
        location /socket.io/ {
@@ -233,6 +234,17 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
 
 El backend no necesita ningún cambio — sigue sin publicar ningún puerto propio (§1/§12), nginx es
 quien termina TLS y le habla por HTTP interno dentro de `azkin-network`, como ya hace hoy.
+
+### Detrás de otro proxy o CDN (Traefik, Caddy, Cloudflare, un balanceador)
+
+Si el TLS lo termina otro equipo delante de nginx, decláralo en `AZKIN_TRUSTED_PROXIES` (IPs o
+rangos CIDR separados por comas, ej. `172.16.0.0/12` para otro contenedor de Docker, o los rangos
+publicados de Cloudflare). Solo de esas direcciones nginx acepta `X-Forwarded-For` (la IP real del
+cliente, que usan el límite de intentos y la auditoría) y `X-Forwarded-Proto` (de él depende que la
+cookie de sesión salga con `Secure` y que se envíe HSTS). Sin la variable, nginx se considera el
+borde y esas cabeceras se ignoran: un cliente no puede hacerse pasar por otra IP ni simular HTTPS.
+
+`AZKIN_SERVER_NAME` fija el dominio que atiende nginx (por defecto `_`, cualquiera).
 
 ---
 

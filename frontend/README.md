@@ -55,4 +55,4 @@ pnpm run build       # ng build, compila a dist/
 
 Ver [README raíz](../README.md#-inicio-rápido-docker): `docker compose -f compose.dev.yaml build --no-cache && docker compose -f compose.dev.yaml up`
 (hot-reload) o `docker compose build --no-cache && docker compose up -d` (producción, build multi-stage servido por Nginx —
-ver [`nginx.conf`](./nginx.conf) para el proxy de `/api/` y `/socket.io/` hacia el backend).
+ver [`nginx/default.conf.template`](./nginx/default.conf.template) para el proxy de `/api/` y `/socket.io/` hacia el backend).

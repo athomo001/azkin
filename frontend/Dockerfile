@@ -17,11 +17,12 @@ FROM nginx:alpine AS runtime
 ARG APP_VERSION=1.1.0
 LABEL org.opencontainers.image.version="${APP_VERSION}"
 
-# Inyecta la configuración personalizada:
-#   - try_files para Angular Router (SPA fallback a index.html)
-#   - proxy /api/ → backend:3000
-#   - proxy /socket.io/ → backend:3000 (con upgrade WebSocket)
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Plantilla de nginx (se completa con las variables AZKIN_* al arrancar), cabeceras comunes y
+# el script que arma la lista de proxies de confianza.
+ENV AZKIN_SERVER_NAME=_     AZKIN_TRUSTED_PROXIES=     NGINX_ENVSUBST_FILTER=^AZKIN_
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/security-headers.conf /etc/nginx/azkin/security-headers.conf
+COPY --chmod=755 nginx/15-azkin-trusted-proxies.sh /docker-entrypoint.d/15-azkin-trusted-proxies.sh
 
 # Copia los archivos compilados de Angular al directorio público de Nginx
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html

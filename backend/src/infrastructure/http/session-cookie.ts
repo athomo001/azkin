@@ -18,7 +18,9 @@ export const REFRESH_COOKIE_PATH = "/api/v1/auth";
 export function respondWithSession(req: Request, res: Response, status: number, result: AuthOutput): void {
   res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
     httpOnly: true,
-    secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+    // req.secure ya respeta X-Forwarded-Proto del proxy de confianza (trust proxy); leer el header
+    // crudo permitía que un cliente lo falsificara.
+    secure: req.secure,
     sameSite: "lax",
     path: REFRESH_COOKIE_PATH,
     // TV/Kiosko: la cookie vive lo mismo que su refresh token (1 año), no 7 días (QA-018).

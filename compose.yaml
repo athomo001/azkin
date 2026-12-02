@@ -72,7 +72,7 @@ services:
       - azkin-network
     # sin publicar ningún puerto por defecto — azkin-back, azkin-front y azkin-db se hablan
     # entre sí por nombre de servicio dentro de `azkin-network` (nginx → `http://backend:3000` en
-    # nginx.conf), lo cual nunca requiere publicar nada al host. El backend ya no tiene ninguna
+    # frontend/nginx/default.conf.template), lo cual nunca requiere publicar nada al host. El backend ya no tiene ninguna
     # función que necesite ser alcanzada directamente (el listener HTTPS nativo se eliminó — TLS se
     # termina en nginx si hace falta, ver `docs/instalacion-docker.md` §6). Descomentá la línea de
     # abajo SOLO si necesitás depuración directa o un scraper de Prometheus externo sin pasar por
@@ -152,6 +152,9 @@ services:
       - backend
     networks:
       - azkin-network
+    environment:
+      AZKIN_SERVER_NAME: ${AZKIN_SERVER_NAME:-_}
+      AZKIN_TRUSTED_PROXIES: ${AZKIN_TRUSTED_PROXIES:-}
     ports:
       # Puerto del host configurable desde el .env (AZKIN_FRONTEND_PORT)
       - "${AZKIN_FRONTEND_PORT:-80}:80"

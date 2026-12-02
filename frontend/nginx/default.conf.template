@@ -1,0 +1,97 @@
+# nginx para la SPA de Angular y proxy al backend. Es una plantilla: al arrancar, la imagen de
+# nginx reemplaza las variables ${AZKIN_*} (NGINX_ENVSUBST_FILTER) y la deja en conf.d/.
+
+# Proxies de confianza (AZKIN_TRUSTED_PROXIES). Solo de ellos se aceptan X-Forwarded-For y
+# X-Forwarded-Proto: si nginx es el borde, un cliente podría mandar "X-Forwarded-Proto: https" o
+# una IP falsa y el backend se la creería. La lista la arma 15-azkin-trusted-proxies.sh.
+geo $realip_remote_addr $azkin_from_trusted_proxy {
+    default 0;
+    include /etc/nginx/azkin/trusted-proxies-geo.conf;
+}
+
+map "$azkin_from_trusted_proxy:$http_x_forwarded_proto" $azkin_forwarded_proto {
+    default    $scheme;
+    "1:https"  https;
+    "1:http"   http;
+}
+
+# HSTS solo sobre HTTPS: en HTTP plano los navegadores lo ignoran y forzarlo rompería
+# instalaciones de LAN sin TLS.
+map $azkin_forwarded_proto $azkin_hsts {
+    https   "max-age=31536000";
+    default "";
+}
+
+server {
+    listen 80;
+    # Dominio público (AZKIN_SERVER_NAME). "_" acepta cualquier Host.
+    server_name ${AZKIN_SERVER_NAME};
+    server_tokens off;
+
+    include /etc/nginx/azkin/trusted-proxies-realip.conf;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    # Las cabeceras de seguridad van en un include porque un add_header dentro de una location
+    # anula todos los heredados del server.
+    include /etc/nginx/azkin/security-headers.conf;
+
+    # index.html se revalida siempre para que una actualización llegue sin esperar al caché.
+    location / {
+        try_files $uri $uri/ /index.html;
+        include /etc/nginx/azkin/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # Archivos del build con hash en el nombre (main-ABC123.js): cambian de nombre en cada
+    # versión, así que se pueden cachear un año.
+    location ~* "-[A-Z0-9]{8,}\.(?:js|css)$" {
+        try_files $uri =404;
+        include /etc/nginx/azkin/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    location /api/ {
+        # Importaciones de respaldo/CSV de hasta 10 MB; el backend aplica 100 KB al resto.
+        client_max_body_size 10m;
+        proxy_pass         http://backend:3000;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        # Solo la IP ya resuelta: no se reenvía la cadena que mandó el cliente.
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $azkin_forwarded_proto;
+    }
+
+    location /theme-assets/ {
+        proxy_pass         http://backend:3000;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $azkin_forwarded_proto;
+    }
+
+    location /socket.io/ {
+        proxy_pass         http://backend:3000;
+        proxy_http_version 1.1;
+        proxy_set_header   Upgrade           $http_upgrade;
+        proxy_set_header   Connection        "upgrade";
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $remote_addr;
+        proxy_set_header   X-Forwarded-Proto $azkin_forwarded_proto;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    error_page 500 502 503 504 /50x.html;
+    location = /50x.html {
+        root /usr/share/nginx/html;
+    }
+}
