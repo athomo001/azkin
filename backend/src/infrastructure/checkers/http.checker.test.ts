@@ -185,3 +185,32 @@ test("QA-040: un monitor contra la metadata de la nube falla sin salir a la red"
   assert.equal(result.ok, false);
   assert.match(result.msg ?? "", /destino bloqueado/);
 });
+
+test("QA-045: con keyword el body se lee con tope; lo que viene después no se carga", async () => {
+  const filler = Buffer.alloc(1024 * 1024, 0x61);
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.write("INICIO_OK");
+    let sent = 0;
+    const pump = () => {
+      // 64 MB en total: si el checker leyera todo, el test tardaría y gastaría esa memoria.
+      while (sent < 64 && res.write(filler)) sent++;
+      if (sent < 64) res.once("drain", () => { sent++; pump(); });
+      else res.end("FIN_OK");
+    };
+    pump();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const checker = new HttpChecker(undefined, getGlobalDispatcher);
+    const found = await checker.check(makeMonitor({ target: `http://127.0.0.1:${port}/`, keyword: "INICIO_OK" }));
+    assert.equal(found.ok, true);
+    const beyondCap = await checker.check(makeMonitor({ target: `http://127.0.0.1:${port}/`, keyword: "FIN_OK" }));
+    assert.equal(beyondCap.ok, false);
+    assert.match(beyondCap.msg ?? "", /Keyword not found/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

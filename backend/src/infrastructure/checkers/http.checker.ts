@@ -4,6 +4,7 @@ import tls from "tls";
 import dns from "dns";
 import { Dispatcher, fetch as undiciFetch } from "undici";
 import { assertLiteralAllowed, createSafeAgent, safeDispatcher, safeLookup } from "../security/safe-egress";
+import { readBodySnippet } from "../security/bounded-body";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
@@ -44,6 +45,8 @@ export interface TlsCertSummary {
 
 /** Tope del fragmento de body guardado en la traza de debug. */
 export const DEBUG_BODY_SNIPPET_BYTES = 2048;
+/** Máximo de body que se lee para buscar la keyword. */
+export const KEYWORD_BODY_MAX_BYTES = 5 * 1024 * 1024;
 
 interface DomainExpiryInfo {
   days: number | null;
@@ -390,32 +393,6 @@ function snapshotConnections(dispatcher: Dispatcher, origin: string): Record<str
   }
 }
 
-/** Lee como mucho `maxBytes` del body y libera el resto de la conexión. */
-async function readBodySnippet(res: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
-  if (!res.body) return { text: "", truncated: false };
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let truncated = false;
-  try {
-    while (size < maxBytes) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
-    }
-    if (size >= maxBytes) truncated = true;
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // ya cerrado
-    }
-  }
-  const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
-  return { text: buffer.subarray(0, maxBytes).toString("utf8"), truncated };
-}
-
 /**
  * Estrategia de chequeo para peticiones HTTP/HTTPS (HttpChecker).
  * Soporta headers dinámicos, evasión de WAF de Cloudflare, bypass de certificados SSL (ignoreTls),
@@ -692,15 +669,20 @@ export class HttpChecker implements ICheckStrategy {
       }
 
       if (monitor.keyword) {
-        const bodyText = await res.text();
-        const contains = bodyText.includes(monitor.keyword);
+        // El body se lee con tope: un objetivo que devuelve gigas no puede agotar la memoria.
+        const body = await readBodySnippet(res, KEYWORD_BODY_MAX_BYTES);
+        const contains = body.text.includes(monitor.keyword);
         if (detail) {
           const totalMs = Math.round(performance.now() - start);
           (detail.response as Record<string, unknown>).totalMs = totalMs;
-          detail.body = { snippet: bodyText.slice(0, DEBUG_BODY_SNIPPET_BYTES), truncated: bodyText.length > DEBUG_BODY_SNIPPET_BYTES, bytes: Buffer.byteLength(bodyText) };
+          detail.body = {
+            snippet: body.text.slice(0, DEBUG_BODY_SNIPPET_BYTES),
+            truncated: body.truncated || body.bytes > DEBUG_BODY_SNIPPET_BYTES,
+            bytes: body.bytes,
+          };
           detail.keyword = { keyword: monitor.keyword, method: monitor.keywordMethod ?? "presence", found: contains };
           rawLog?.log(
-            `* Body leído (${Buffer.byteLength(bodyText)} bytes en ${totalMs} ms) | Keyword "${monitor.keyword}" (${monitor.keywordMethod ?? "presence"}): ${contains ? "ENCONTRADA" : "NO encontrada"}`,
+            `* Body leído (${body.bytes} bytes${body.truncated ? `, cortado en ${KEYWORD_BODY_MAX_BYTES}` : ""} en ${totalMs} ms) | Keyword "${monitor.keyword}" (${monitor.keywordMethod ?? "presence"}): ${contains ? "ENCONTRADA" : "NO encontrada"}`,
           );
         }
 

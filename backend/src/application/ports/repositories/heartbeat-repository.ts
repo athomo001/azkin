@@ -36,7 +36,8 @@ export interface IHeartbeatRepository {
   findHistory(monitorId: string, durationMs: number): Promise<IHeartbeat[]>;
   /** Heartbeats desde un cursor absoluto (AZ-049: responder de `/federation/sync`), orden
    * ascendente. `since: null` trae todo el historial disponible dentro del TTL. */
-  findSince(monitorId: string, since: Date | null): Promise<IHeartbeat[]>;
+  /** Del más viejo al más nuevo; `limit` corta la lista para que el llamador pagine por `since`. */
+  findSince(monitorId: string, since: Date | null, limit?: number): Promise<IHeartbeat[]>;
   /**
    * Igual que `findHistory` pero para varios monitores a la vez (ej. todos los de un Monitor
    * Group) — orden descendente por timestamp (más reciente primero), pensado para una tabla de

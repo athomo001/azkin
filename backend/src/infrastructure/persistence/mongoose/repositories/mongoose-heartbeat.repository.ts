@@ -62,13 +62,15 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
     }));
   }
 
-  async findSince(monitorId: string, since: Date | null): Promise<IHeartbeat[]> {
+  async findSince(monitorId: string, since: Date | null, limit?: number): Promise<IHeartbeat[]> {
     if (!Types.ObjectId.isValid(monitorId)) return [];
     const filter: Record<string, unknown> = { monitorId: new Types.ObjectId(monitorId) };
     if (since) {
       filter.timestamp = { $gt: since };
     }
-    const docs = await HeartbeatModel.find(filter).sort({ timestamp: 1 });
+    const query = HeartbeatModel.find(filter).sort({ timestamp: 1 });
+    if (limit) query.limit(limit);
+    const docs = await query;
 
     return docs.map((doc) => ({
       monitorId,

@@ -100,7 +100,10 @@ export class RunFederationSyncUseCase {
             });
           }
         }
-        await this.links.markSynced(link.id, new Date());
+        // Con latidos, se marca hasta el último recibido: si el par cortó la tanda, el resto llega
+        // en el próximo sondeo en lugar de perderse.
+        const syncedUpTo = heartbeats.length > 0 ? new Date(heartbeats[heartbeats.length - 1].timestamp) : new Date();
+        await this.links.markSynced(link.id, syncedUpTo);
       } catch (err) {
         const msg = getErrorMessage(err);
         logger.error(

@@ -11,6 +11,7 @@ import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
 import nodemailer, { type Transporter } from "nodemailer";
 import { FetchLike, safeFetch } from "../security/safe-egress";
+import { OUTBOUND_REQUEST_TIMEOUT_MS, discardBody } from "../security/bounded-body";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 /** Crea el transporte SMTP de un canal de correo; inyectable para tests. */
@@ -173,10 +174,12 @@ export class MultichannelNotifier implements INotifier {
     if (!url) throw new Error("Webhook URL de Slack faltante en la configuración");
 
     const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Slack API respondió con código ${res.status}: ${res.statusText}`);
@@ -189,10 +192,12 @@ export class MultichannelNotifier implements INotifier {
     if (!url) throw new Error("Webhook URL de Discord faltante en la configuración");
 
     const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Discord API respondió con código ${res.status}: ${res.statusText}`);
@@ -209,6 +214,7 @@ export class MultichannelNotifier implements INotifier {
 
     const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
     const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -217,6 +223,7 @@ export class MultichannelNotifier implements INotifier {
         parse_mode: "Markdown",
       }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Telegram API respondió con código ${res.status}: ${res.statusText}`);
@@ -230,10 +237,12 @@ export class MultichannelNotifier implements INotifier {
 
     // renderedJsonBody ya fue validado como JSON válido al guardar la plantilla (ver notification.schema.ts).
     const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: renderedJsonBody,
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Webhook externo respondió con código ${res.status}: ${res.statusText}`);

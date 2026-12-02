@@ -8,11 +8,17 @@ import { SyncedHeartbeat } from "../../ports/services/federation-client";
  * peer que pregunta, es su "remoteMonitorId"). Responde a cualquier par ya enrolado, sin ACL
  * granular adicional (ver modelo de confianza en ISSUES.md AZ-049).
  */
+/**
+ * Máximo de latidos por respuesta. El par guarda el último timestamp recibido y en el siguiente
+ * sondeo pide desde ahí, así que el historial largo llega en tandas sin respuestas gigantes.
+ */
+export const FEDERATION_SYNC_BATCH_SIZE = 5_000;
+
 export class RespondToSyncRequestUseCase {
   constructor(private readonly heartbeats: IHeartbeatRepository) {}
 
   async execute(localMonitorId: string, since: Date | null): Promise<SyncedHeartbeat[]> {
-    const records = await this.heartbeats.findSince(localMonitorId, since);
+    const records = await this.heartbeats.findSince(localMonitorId, since, FEDERATION_SYNC_BATCH_SIZE);
     return records.map((r) => ({
       timestamp: r.timestamp.toISOString(),
       status: r.status,
