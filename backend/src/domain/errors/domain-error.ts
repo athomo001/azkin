@@ -89,3 +89,15 @@ export class QuotaExceededError extends DomainError {
     super(message);
   }
 }
+
+export class TooManyAttemptsError extends DomainError {
+  readonly code = "TOO_MANY_ATTEMPTS";
+  readonly httpStatus = 429;
+
+  constructor(
+    public readonly retryAfterSeconds: number,
+    message = "Demasiados intentos. Espera un momento antes de volver a intentarlo.",
+  ) {
+    super(message);
+  }
+}

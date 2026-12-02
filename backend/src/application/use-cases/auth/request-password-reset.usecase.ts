@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IMailer } from "../../ports/services/mailer";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
+import { AttemptThrottle, throttleKey } from "../../services/attempt-throttle";
 
 const TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutos
 const LOGO_CID = "azkin-logo";
@@ -114,12 +115,18 @@ export class RequestPasswordResetUseCase {
     private readonly users: IUserRepository,
     private readonly mailer: IMailer,
     private readonly auditLog: IAuditLogRepository,
+    /** Un correo cada pocos minutos por dirección (QA-046): sin esto, varias IPs podían llenar de
+     * correos la bandeja de una persona. */
+    private readonly throttle: AttemptThrottle,
     /** Logo inline (cid) para el correo HTML; si no se inyecta, el correo HTML sigue enviándose
      * igual, solo que sin la imagen del logo (queda como adjunto roto en el header). */
     private readonly logo?: Buffer,
   ) {}
 
   async execute(input: RequestPasswordResetInput): Promise<void> {
+    // El límite se aplica exista o no la cuenta, y en silencio: la respuesta sigue siendo genérica.
+    if (!(await this.throttle.tryConsume(throttleKey("password-reset", input.email)))) return;
+
     const user = await this.users.findByEmail(input.email);
     if (!user) {
       return; // Anti-enumeración: no se revela si el correo existe.

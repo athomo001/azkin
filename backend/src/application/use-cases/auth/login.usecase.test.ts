@@ -9,6 +9,11 @@ import { InMemoryAuthSessionRepository } from "../../../test-support/in-memory-a
 import { IAuditLogRepository, RecordAuditLogData } from "../../ports/repositories/audit-log-repository";
 import { IUser } from "../../../domain/entities/user";
 import { IAuditLog } from "../../../domain/entities/audit-log";
+import { InvalidCredentialsError, TooManyAttemptsError } from "../../../domain/errors/domain-error";
+import { AttemptThrottle, LOGIN_ATTEMPT_POLICY } from "../../services/attempt-throttle";
+import { InMemoryAttemptThrottleRepository } from "../../../test-support/in-memory-attempt-throttle-repository";
+
+const freshThrottle = () => new AttemptThrottle(new InMemoryAttemptThrottleRepository(), LOGIN_ATTEMPT_POLICY);
 
 function makeViewer(overrides: Partial<IUser> = {}): IUser {
   return {
@@ -80,7 +85,7 @@ test("LoginUseCase pasa los permisos del usuario al firmar el token", async () =
   const { tokens, signedWith } = makeTokens();
   const { auditLog } = makeAuditLogSpy();
 
-  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog, freshThrottle());
   await useCase.execute({ identifier: viewer.email!, password: "whatever" });
 
   assert.deepEqual(signedWith[0]?.permissions, viewer.permissions, "el token debe llevar los permisos del usuario");
@@ -91,7 +96,7 @@ test("LoginUseCase registra LOGIN_SUCCESS con el actorId del usuario tras un log
   const { tokens } = makeTokens();
   const { auditLog, calls } = makeAuditLogSpy();
 
-  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog, freshThrottle());
   await useCase.execute({ identifier: viewer.email!, password: "correcta" });
 
   assert.equal(calls.length, 1);
@@ -103,7 +108,7 @@ test("LoginUseCase registra LOGIN_FAILED con actorId nulo cuando el identificado
   const { tokens } = makeTokens();
   const { auditLog, calls } = makeAuditLogSpy();
 
-  const useCase = new LoginUseCase(makeUsers(null), makeHasher(false), tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(null), makeHasher(false), tokens, auditLog, freshThrottle());
   await assert.rejects(() => useCase.execute({ identifier: "nadie@azkin.test", password: "loquesea" }));
 
   assert.equal(calls.length, 1);
@@ -118,7 +123,7 @@ test("LoginUseCase registra LOGIN_FAILED con el actorId del usuario cuando la co
   const { tokens } = makeTokens();
   const { auditLog, calls } = makeAuditLogSpy();
 
-  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(false), tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(false), tokens, auditLog, freshThrottle());
   await assert.rejects(() => useCase.execute({ identifier: viewer.email!, password: "incorrecta" }));
 
   assert.equal(calls.length, 1);
@@ -132,7 +137,7 @@ test("LoginUseCase registra LOGIN_BLOCKED cuando la cuenta está bloqueada", asy
   const { tokens } = makeTokens();
   const { auditLog, calls } = makeAuditLogSpy();
 
-  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(viewer), makeHasher(true), tokens, auditLog, freshThrottle());
   await assert.rejects(() => useCase.execute({ identifier: viewer.email!, password: "correcta" }));
 
   assert.equal(calls.length, 1);
@@ -151,8 +156,47 @@ test("QA-028: con un identificador inexistente igual se ejecuta un compare de bc
   };
   const { auditLog } = makeAuditLogSpy();
   const { tokens } = makeTokens();
-  const useCase = new LoginUseCase(makeUsers(null), hasher, tokens, auditLog);
+  const useCase = new LoginUseCase(makeUsers(null), hasher, tokens, auditLog, freshThrottle());
 
   await assert.rejects(() => useCase.execute({ identifier: "nadie@azkin.test", password: "x" }));
   assert.equal(compares, 1);
+});
+
+test("QA-046: tras 4 fallos la cuenta queda en espera aunque la contraseña sea correcta, y el éxito reinicia el contador", async () => {
+  let now = new Date("2026-12-01T10:00:00Z");
+  const viewer = makeViewer();
+  let passwordOk = false;
+  const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => passwordOk };
+  const throttle = new AttemptThrottle(new InMemoryAttemptThrottleRepository(), LOGIN_ATTEMPT_POLICY, () => now);
+  const { tokens } = makeTokens();
+  const { auditLog } = makeAuditLogSpy();
+  const useCase = new LoginUseCase(makeUsers(viewer), hasher, tokens, auditLog, throttle);
+
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(useCase.execute({ identifier: "viewer@azkin.test", password: "x" }), InvalidCredentialsError);
+  }
+  passwordOk = true;
+  await assert.rejects(useCase.execute({ identifier: "viewer@azkin.test", password: "ok" }), (err: unknown) => {
+    assert.ok(err instanceof TooManyAttemptsError);
+    assert.equal(err.retryAfterSeconds, 60);
+    return true;
+  });
+
+  now = new Date(now.getTime() + 61_000);
+  const result = await useCase.execute({ identifier: "viewer@azkin.test", password: "ok" });
+  assert.ok(result.token);
+
+  // Contador reiniciado: un fallo posterior no bloquea.
+  passwordOk = false;
+  await assert.rejects(useCase.execute({ identifier: "viewer@azkin.test", password: "x" }), InvalidCredentialsError);
+});
+
+test("QA-046: un identificador inexistente se limita igual (no revela si la cuenta existe)", async () => {
+  const { tokens } = makeTokens();
+  const { auditLog } = makeAuditLogSpy();
+  const useCase = new LoginUseCase(makeUsers(null), makeHasher(false), tokens, auditLog, freshThrottle());
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(useCase.execute({ identifier: "nadie@azkin.test", password: "x" }), InvalidCredentialsError);
+  }
+  await assert.rejects(useCase.execute({ identifier: "nadie@azkin.test", password: "x" }), TooManyAttemptsError);
 });

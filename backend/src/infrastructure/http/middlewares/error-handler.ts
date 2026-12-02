@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { NextFunction, Request, Response } from "express";
-import { DomainError, ValidationError } from "../../../domain/errors/domain-error";
+import { DomainError, TooManyAttemptsError, ValidationError } from "../../../domain/errors/domain-error";
 import { logger } from "../../logger";
 
 interface ErrorBody {
@@ -22,6 +22,9 @@ export function errorHandler(
     const body: ErrorBody = { error: { code: err.code, message: err.message } };
     if (err instanceof ValidationError && err.details !== undefined) {
       body.error.details = err.details;
+    }
+    if (err instanceof TooManyAttemptsError) {
+      res.setHeader("Retry-After", String(err.retryAfterSeconds));
     }
     res.status(err.httpStatus).json(body);
     return;

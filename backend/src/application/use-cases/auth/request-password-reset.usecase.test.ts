@@ -5,6 +5,10 @@ import { RequestPasswordResetUseCase } from "./request-password-reset.usecase";
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IMailer } from "../../ports/services/mailer";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
+import { AttemptThrottle, PASSWORD_RESET_EMAIL_POLICY } from "../../services/attempt-throttle";
+import { InMemoryAttemptThrottleRepository } from "../../../test-support/in-memory-attempt-throttle-repository";
+
+const freshResetThrottle = () => new AttemptThrottle(new InMemoryAttemptThrottleRepository(), PASSWORD_RESET_EMAIL_POLICY);
 
 test("RequestPasswordResetUseCase no envía correo ni falla si el email no existe (anti-enumeración)", async () => {
   let mailSent = false;
@@ -38,7 +42,7 @@ test("RequestPasswordResetUseCase no envía correo ni falla si el email no exist
     listRecent: async () => [],
   };
 
-  const useCase = new RequestPasswordResetUseCase(users, mailer, auditLog);
+  const useCase = new RequestPasswordResetUseCase(users, mailer, auditLog, freshResetThrottle());
   await useCase.execute({ email: "no-existe@azkin.test" });
 
   assert.equal(mailSent, false);
@@ -65,7 +69,28 @@ test("QA-003: si el correo de recuperación no sale, queda registrado en la audi
     listRecent: async () => [],
   } as unknown as IAuditLogRepository;
 
-  await new RequestPasswordResetUseCase(users, mailer, auditLog).execute({ email: "admin@azkin.test" });
+  await new RequestPasswordResetUseCase(users, mailer, auditLog, freshResetThrottle()).execute({ email: "admin@azkin.test" });
 
   assert.deepEqual(actions, ["PASSWORD_RESET_EMAIL_FAILED"]);
+});
+
+test("QA-046: un segundo pedido de recuperación al mismo correo dentro de 2 minutos no manda otro correo", async () => {
+  let sent = 0;
+  const users = {
+    findByEmail: async () => ({ id: "user-1", email: "admin@azkin.test", role: "admin" }),
+    setPasswordResetToken: async () => undefined,
+  } as unknown as IUserRepository;
+  const mailer: IMailer = { send: async () => void sent++ };
+  const auditLog = { record: async () => ({}) } as unknown as IAuditLogRepository;
+  let now = new Date("2026-12-01T10:00:00Z");
+  const throttle = new AttemptThrottle(new InMemoryAttemptThrottleRepository(), PASSWORD_RESET_EMAIL_POLICY, () => now);
+  const useCase = new RequestPasswordResetUseCase(users, mailer, auditLog, throttle);
+
+  await useCase.execute({ email: "admin@azkin.test" });
+  await useCase.execute({ email: "ADMIN@azkin.test " });
+  assert.equal(sent, 1);
+
+  now = new Date(now.getTime() + 121_000);
+  await useCase.execute({ email: "admin@azkin.test" });
+  assert.equal(sent, 2);
 });

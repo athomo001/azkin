@@ -5,6 +5,7 @@ import { IAuditLogRepository } from "../../ports/repositories/audit-log-reposito
 import { AccountBlockedError, InvalidCredentialsError } from "../../../domain/errors/domain-error";
 import { AuthOutput, toUserOutput } from "../../dtos/auth-output";
 import { AuthSessionService, SessionMeta } from "../../services/auth-sessions";
+import { AttemptThrottle, throttleKey } from "../../services/attempt-throttle";
 
 export interface LoginInput {
   identifier: string;
@@ -22,6 +23,7 @@ export class LoginUseCase {
     private readonly hasher: IPasswordHasher,
     private readonly sessions: AuthSessionService,
     private readonly auditLog: IAuditLogRepository,
+    private readonly throttle: AttemptThrottle,
   ) {}
 
   /** Hash de una contraseña ficticia, generado una vez con el mismo costo que los reales. */
@@ -29,6 +31,11 @@ export class LoginUseCase {
 
   async execute(input: LoginInput): Promise<AuthOutput> {
     const user = await this.users.findByIdentifier(input.identifier);
+    // Límite por cuenta (QA-046), además del límite por IP de la ruta. Un identificador que no
+    // existe se limita igual, para que la respuesta no revele si la cuenta existe.
+    const attemptKey = user ? throttleKey("login-user", user.id) : throttleKey("login-identifier", input.identifier);
+    await this.throttle.consume(attemptKey);
+
     // Mensaje genérico: no revela si el identificador existe (anti-enumeración).
     if (!user) {
       // QA-028: se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
@@ -55,6 +62,8 @@ export class LoginUseCase {
       });
       throw new InvalidCredentialsError();
     }
+
+    await this.throttle.reset(attemptKey);
 
     // Se verifica después de confirmar la contraseña: evita revelar el estado de bloqueo
     // a alguien que aún no demostró conocer la contraseña correcta (anti-enumeración).

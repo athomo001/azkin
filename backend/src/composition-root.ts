@@ -21,6 +21,8 @@ import { MongooseNotificationRepository } from "./infrastructure/persistence/mon
 import { MongooseBackupRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-backup.repository";
 import { StoredSecrets } from "./infrastructure/persistence/mongoose/stored-secrets";
 import { FieldCipher } from "./infrastructure/security/field-cipher";
+import { MongooseAttemptThrottleRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-attempt-throttle.repository";
+import { AttemptThrottle, LOGIN_ATTEMPT_POLICY, PASSWORD_RESET_EMAIL_POLICY } from "./application/services/attempt-throttle";
 import { MongooseAuditLogRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
 import { MongooseApiKeyRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-api-key.repository";
 import { MongooseAppSmtpSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-app-smtp-settings.repository";
@@ -401,9 +403,16 @@ export function buildContainer(env: Env): AppContainer {
 
   // Casos de uso
   const register = new RegisterUseCase(users, hasher, authSessions);
-  const login = new LoginUseCase(users, hasher, authSessions, auditLog);
+  const attemptThrottles = new MongooseAttemptThrottleRepository();
+  const login = new LoginUseCase(users, hasher, authSessions, auditLog, new AttemptThrottle(attemptThrottles, LOGIN_ATTEMPT_POLICY));
   const refresh = new RefreshUseCase(users, tokens, authSessions, auditLog);
-  const requestPasswordReset = new RequestPasswordResetUseCase(users, mailer, auditLog, loadAzkinLogo());
+  const requestPasswordReset = new RequestPasswordResetUseCase(
+    users,
+    mailer,
+    auditLog,
+    new AttemptThrottle(attemptThrottles, PASSWORD_RESET_EMAIL_POLICY),
+    loadAzkinLogo(),
+  );
   const resetPassword = new ResetPasswordUseCase(users, hasher, auditLog);
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
