@@ -35,14 +35,39 @@ services:
       retries: 12
       start_period: 10s
 
+
+  # Crea o actualiza el usuario de la aplicación (solo readWrite sobre `azkin`) con las
+  # credenciales root, y termina. El backend nunca recibe las credenciales root.
+  azkin-db-init:
+    image: mongo:8
+    container_name: azkin-db-init
+    restart: "no"
+    depends_on:
+      azkin-db:
+        condition: service_healthy
+    networks:
+      - azkin-network
+    environment:
+      MONGO_ROOT_USER: ${AZKIN_MONGO_USER}
+      MONGO_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
+      AZKIN_MONGO_APP_USER: ${AZKIN_MONGO_APP_USER:-azkin_app}
+      AZKIN_MONGO_APP_PASSWORD: ${AZKIN_MONGO_APP_PASSWORD:?Define AZKIN_MONGO_APP_PASSWORD en .env (ver .env.example)}
+    volumes:
+      - ./scripts/mongo/ensure-app-user.js:/scripts/ensure-app-user.js:ro
+    entrypoint:
+      - sh
+      - -c
+      - mongosh --quiet --host azkin-db --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --file /scripts/ensure-app-user.js
+
+
   backend:
     build:
       context: ./backend
     container_name: azkin-back
     restart: unless-stopped
     depends_on:
-      azkin-db:
-        condition: service_healthy
+      azkin-db-init:
+        condition: service_completed_successfully
     networks:
       - azkin-network
     # sin publicar ningún puerto por defecto — azkin-back, azkin-front y azkin-db se hablan
@@ -71,10 +96,8 @@ services:
       # Puerto interno de escucha del proceso — constante arquitectónica, no un
       # valor configurable por el operador (ver AZKIN_BACK_PORT arriba para exponerlo).
       AZKIN_PORT: 3000
-      # Construida a partir de AZKIN_MONGO_USER/AZKIN_MONGO_PASSWORD y del nombre
-      # del servicio de Mongo (azkin-db) — evita mantener una URI duplicada y
-      # potencialmente desincronizada en el .env.
-      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_USER}:${AZKIN_MONGO_PASSWORD}@azkin-db:27017/azkin?authSource=admin
+      # Usuario de la aplicación (solo readWrite sobre `azkin`, lo crea azkin-db-init), no el root.
+      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_APP_USER:-azkin_app}:${AZKIN_MONGO_APP_PASSWORD}@azkin-db:27017/azkin?authSource=azkin
       AZKIN_JWT_SECRET: ${AZKIN_JWT_SECRET}
       AZKIN_JWT_EXPIRES_IN: ${AZKIN_JWT_EXPIRES_IN}
       AZKIN_BCRYPT_COST: ${AZKIN_BCRYPT_COST:-10}

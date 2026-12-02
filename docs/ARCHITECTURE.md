@@ -257,7 +257,7 @@ El modo Nyan Cat se renderiza directamente sobre las curvas de latencia de EChar
 
 MongoDB 8.x se ejecuta en contenedores Docker Compose con el control de acceso activado:
 
-1. **Inicialización:** La primera vez que el volumen se levanta, se crean los usuarios raíz basados en `AZKIN_MONGO_USER` y `AZKIN_MONGO_PASSWORD` inyectados desde el entorno.
+1. **Inicialización:** La primera vez que el volumen se levanta, se crea el usuario root con `AZKIN_MONGO_USER` y `AZKIN_MONGO_PASSWORD`. En cada arranque, el servicio `azkin-db-init` crea o actualiza el usuario de la aplicación (`AZKIN_MONGO_APP_USER`, rol `readWrite` solo sobre `azkin`), que es el único que recibe el backend.
 2. **URI de Conexión:** El backend se autentica contra la base de datos `azkin` utilizando la base de autenticación `admin` mediante el parámetro de consulta `?authSource=admin`.
 
 ---

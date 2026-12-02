@@ -49,7 +49,8 @@ para el listado completo y comentado):
 
 | Variable | Qué controla | Valor por defecto |
 |---|---|---|
-| `AZKIN_MONGO_USER` / `AZKIN_MONGO_PASSWORD` | Credenciales root de MongoDB. El compose construye `AZKIN_MONGO_URI` automáticamente a partir de estas dos — no se define a mano en `.env`. La URI se arma por interpolación directa de texto (sin URL-encoding), así que una contraseña con caracteres especiales (`@ : / % ? #`) rompe el parseo de forma silenciosa; genera una solo alfanumérica con `openssl rand -hex 24`. | credenciales de ejemplo — **cámbialas** |
+| `AZKIN_MONGO_USER` / `AZKIN_MONGO_PASSWORD` | Credenciales root de MongoDB. Solo las usan el propio Mongo y el servicio `azkin-db-init`; el backend nunca las recibe. | credenciales de ejemplo — **cámbialas** |
+| `AZKIN_MONGO_APP_USER` / `AZKIN_MONGO_APP_PASSWORD` | Usuario con el que se conecta el backend: permiso `readWrite` solo sobre la base `azkin`. `azkin-db-init` lo crea o le actualiza la contraseña en cada `docker compose up` (también en instalaciones existentes), así que cambiar la contraseña aquí basta. El compose arma `AZKIN_MONGO_URI` con estas dos. Si un atacante llega a ejecutar código en el backend, no obtiene el root de Mongo. Como la URI se arma por interpolación de texto (sin URL-encoding), usa contraseñas solo alfanuméricas: `openssl rand -hex 24`. | `azkin_app` / **obligatoria** |
 | `AZKIN_JWT_SECRET` | Firma los tokens de sesión. | placeholder — **obligatorio cambiar** |
 | `AZKIN_FIRST_ADMIN_NAME` / `_EMAIL` / `_PASSWORD` | Cuenta Admin creada automáticamente al primer arranque (seeder), si no existe ningún Admin aún. | credenciales de ejemplo — **cámbialas** |
 | `AZKIN_TLS_ENCRYPTION_KEY` | Cifra en reposo los secretos guardados en MongoDB: federación, canales de notificación, credenciales SNMP, cabeceras de monitores y respaldos guardados. Vacío = se deriva de `AZKIN_JWT_SECRET` (funciona sin configurar nada, con un warning en el arranque). **En producción, fíjala**: con la clave derivada, rotar `AZKIN_JWT_SECRET` requiere re-cifrar los secretos guardados (ver [§8b](#8b-rotar-azkin_jwt_secret-o-fijar-azkin_tls_encryption_key-qa-027)) y un único secreto filtrado compromete a la vez sesiones y datos cifrados. Generar con `openssl rand -hex 32`. | vacío (se deriva sola) |
@@ -246,6 +247,11 @@ La versión desplegada se toma de `backend/package.json` en tiempo de ejecución
 `/health` y en el login) — no hay ninguna variable de entorno que fijar al actualizar. Revisa
 [`CHANGELOG.md`](../CHANGELOG.md) antes de saltar de versión: ahí se anotan cambios que requieran
 una acción manual (por ejemplo, variables de `.env` renombradas o eliminadas).
+
+**Al actualizar a una versión con usuario de aplicación para MongoDB:** agrega
+`AZKIN_MONGO_APP_PASSWORD` (y opcionalmente `AZKIN_MONGO_APP_USER`) a tu `.env` antes del
+`docker compose up`. Si falta, compose se detiene con un mensaje que la nombra. No hace falta tocar
+los datos: `azkin-db-init` crea el usuario sobre la base existente.
 
 ---
 
