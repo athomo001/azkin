@@ -7,11 +7,24 @@
 #
 # Para desarrollo con hot-reload usa:
 #   docker compose -f compose.dev.yaml build --no-cache && docker compose -f compose.dev.yaml up
+# Rotación de logs para todos los servicios: sin esto, json-file crece hasta llenar el disco.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   azkin-db:
-    image: mongo:8
+    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
     container_name: azkin-db
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    # MongoDB dimensiona su caché (WiredTiger) según este límite y no según la RAM del host.
+    mem_limit: ${AZKIN_DB_MEM_LIMIT:-2g}
+    pids_limit: 512
     networks:
       - azkin-network
     ports:
@@ -39,9 +52,12 @@ services:
   # Crea o actualiza el usuario de la aplicación (solo readWrite sobre `azkin`) con las
   # credenciales root, y termina. El backend nunca recibe las credenciales root.
   azkin-db-init:
-    image: mongo:8
+    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
     container_name: azkin-db-init
     restart: "no"
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       azkin-db:
         condition: service_healthy
@@ -63,8 +79,20 @@ services:
   backend:
     build:
       context: ./backend
+      args:
+        APP_VERSION: ${AZKIN_VERSION:-dev}
     container_name: azkin-back
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: ${AZKIN_BACKEND_MEM_LIMIT:-1g}
+    cpus: ${AZKIN_BACKEND_CPUS:-2}
+    pids_limit: 512
+    # El backend no escribe en disco: sistema de archivos de solo lectura, con /tmp en memoria.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       azkin-db-init:
         condition: service_completed_successfully
@@ -146,10 +174,19 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        APP_VERSION: ${AZKIN_VERSION:-dev}
     container_name: azkin-front
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
     depends_on:
-      - backend
+      # nginx resuelve "backend" al arrancar: si todavía no existe, no levanta.
+      backend:
+        condition: service_healthy
     networks:
       - azkin-network
     environment:

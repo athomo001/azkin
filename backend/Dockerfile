@@ -1,5 +1,15 @@
-# --- Etapa de build ---
-FROM node:24-alpine AS build
+# Imagen base fijada por digest para builds reproducibles; Dependabot la actualiza (.github/dependabot.yml).
+ARG NODE_IMAGE=node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+
+# --- Dependencias de producción ---
+FROM ${NODE_IMAGE} AS deps
+RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm install --prod --frozen-lockfile
+
+# --- Build ---
+FROM ${NODE_IMAGE} AS build
 RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
@@ -9,24 +19,23 @@ COPY scripts ./scripts
 COPY src ./src
 RUN pnpm run build
 
-# --- Etapa de runtime ---
-FROM node:24-alpine AS runtime
-ARG APP_VERSION=1.1.0
-LABEL org.opencontainers.image.version="${APP_VERSION}"
-RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
+# --- Runtime: solo Node, las dependencias de producción y el build (sin pnpm ni código fuente) ---
+FROM ${NODE_IMAGE} AS runtime
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.title="azkin-backend" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.licenses="SSPL-1.0 OR LicenseRef-Azkin-Commercial"
 WORKDIR /app
 ENV NODE_ENV=production
-# iputils provee un binario `ping` compatible con la librería de monitoreo ICMP y ca-certificates para HTTPS
+# iputils: binario `ping` para el checker ICMP; ca-certificates: HTTPS saliente.
 RUN apk add --no-cache iputils ca-certificates
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN pnpm install --prod --frozen-lockfile
-COPY --from=build /app/dist ./dist
-# AZ-065: correr como usuario sin privilegios — antes el proceso Node corría como root, ampliando
-# innecesariamente el radio de impacto de cualquier RCE futura. Usa el usuario `node` ya incluido
-# en la imagen node:24-alpine (uid 1000). El checker de Ping necesita CAP_NET_RAW para su socket
-# ICMP crudo aun como no-root: se otorga a nivel de contenedor vía `cap_add: [NET_RAW]` en
-# compose.yaml/compose.dev.yaml, no aquí.
-RUN chown -R node:node /app
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node package.json ./
+# Usuario sin privilegios (uid 1000 de la imagen). El ping necesita CAP_NET_RAW, que se otorga en
+# compose con cap_add.
 USER node
 EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 CMD ["node", "dist/main.js"]
