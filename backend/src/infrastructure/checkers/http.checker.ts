@@ -1,7 +1,9 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+import net from "net";
 import tls from "tls";
 import dns from "dns";
-import { Agent, Dispatcher, fetch as undiciFetch, getGlobalDispatcher } from "undici";
+import { Dispatcher, fetch as undiciFetch } from "undici";
+import { assertLiteralAllowed, createSafeAgent, safeDispatcher, safeLookup } from "../security/safe-egress";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
@@ -161,12 +163,14 @@ async function withDailyCache<T>(
 function getSslExpiryInfo(host: string, port = 443): Promise<SslExpiryInfo> {
   return new Promise((resolve) => {
     try {
+      assertLiteralAllowed(host);
       const socket = tls.connect(
         {
           host,
           port,
-          servername: host,
+          servername: net.isIP(host) ? undefined : host,
           rejectUnauthorized: false,
+          lookup: safeLookup,
         },
         () => {
           const cert = socket.getPeerCertificate();
@@ -284,8 +288,8 @@ async function getCachedDomainExpiry(hostname: string): Promise<DomainExpiryInfo
  * reutiliza conexiones keep-alive y limita las simultáneas por origen, para no saturar equipos
  * con pocas conexiones HTTPS disponibles (BMCs, paneles de hipervisores).
  */
-const INSECURE_TLS_AGENT = new Agent({
-  connect: { rejectUnauthorized: false },
+const INSECURE_TLS_AGENT = createSafeAgent({
+  tls: { rejectUnauthorized: false },
   keepAliveTimeout: 4_000,
   connections: 2,
 });
@@ -420,7 +424,15 @@ async function readBodySnippet(res: { body: ReadableStream<Uint8Array> | null },
 export class HttpChecker implements ICheckStrategy {
   readonly type = "http" as const;
 
-  constructor(private readonly timeoutMs = 15_000) {} // Timeout máximo de 15 segundos según spec
+  /**
+   * @param timeoutMs tope por petición (15 s según spec).
+   * @param defaultDispatcher dispatcher de las peticiones con validación TLS; por defecto el que
+   *   aplica la política de salida. Los tests inyectan uno mockeado.
+   */
+  constructor(
+    private readonly timeoutMs = 15_000,
+    private readonly defaultDispatcher: () => Dispatcher = () => safeDispatcher,
+  ) {}
 
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     const debug = options.debug === true;
@@ -436,7 +448,7 @@ export class HttpChecker implements ICheckStrategy {
 
     // QA-031: un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
     // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
-    const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : undefined;
+    const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : this.defaultDispatcher();
 
     // QA-036: detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
     // conexión contra el equipo) y se toma una foto de los sockets ya abiertos hacia ese origen.
@@ -450,9 +462,9 @@ export class HttpChecker implements ICheckStrategy {
       rawLog.log(
         monitor.ignoreTls
           ? "* Dispatcher: INSECURE_TLS_AGENT (rejectUnauthorized=false, keepAliveTimeout=4000ms, connections=2)"
-          : "* Dispatcher: undici global dispatcher (validación TLS estricta)",
+          : "* Dispatcher: con validación TLS estricta",
       );
-      await this.collectPreRequestDetail(monitor, dispatcher ?? getGlobalDispatcher(), detail, rawLog);
+      await this.collectPreRequestDetail(monitor, dispatcher, detail, rawLog);
       detail.request = {
         method: "GET",
         url: safeTarget,
@@ -484,7 +496,7 @@ export class HttpChecker implements ICheckStrategy {
     const { cert, ...metadata } = await collectHttpMetadata(monitor.target);
     if (detail) {
       detail.tls = cert;
-      detail.connectionsAfter = snapshotConnections(dispatcher ?? getGlobalDispatcher(), safeOrigin(monitor.target));
+      detail.connectionsAfter = snapshotConnections(dispatcher, safeOrigin(monitor.target));
       if (rawLog) {
         if (cert) {
           rawLog.log(
@@ -553,7 +565,7 @@ export class HttpChecker implements ICheckStrategy {
   private async fetchFollowingRedirectsInDebug(
     monitor: IMonitor,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     signal: AbortSignal,
     rawLog: RawDebugLogger,
     detail: CheckDetail,
@@ -619,7 +631,7 @@ export class HttpChecker implements ICheckStrategy {
   private async request(
     monitor: IMonitor,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     signal: AbortSignal,
     start: number,
     detail?: CheckDetail,
@@ -764,7 +776,7 @@ export class HttpChecker implements ICheckStrategy {
     monitor: IMonitor,
     originalError: unknown,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     start: number,
     detail?: CheckDetail,
     rawLog?: RawDebugLogger,

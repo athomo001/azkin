@@ -11,6 +11,7 @@ import {
 } from "../../application/ports/services/federation-client";
 import { ValidationError } from "../../domain/errors/domain-error";
 import { getErrorMessage } from "../../application/services/get-error-message";
+import { FetchLike, safeFetch } from "./safe-egress";
 
 /**
  * Implementa los llamados salientes de federación. Todos corren sobre el mismo puerto que la API
@@ -24,12 +25,15 @@ import { getErrorMessage } from "../../application/services/get-error-message";
  * URL configurada es la definitiva; una redirección se trata como error.
  */
 export class FederationFetchClient implements IFederationClient {
+  /** Por defecto `safeFetch`: los pares también pasan por la política de conexiones salientes. */
+  constructor(private readonly fetch: FetchLike = safeFetch) {}
+
   async requestEnrollment(input: RequestEnrollmentInput): Promise<void> {
     const url = `${input.remoteUrl.replace(/\/$/, "")}/api/v1/federation/enrollments`;
 
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await this.fetch(url, {
         redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -63,7 +67,7 @@ export class FederationFetchClient implements IFederationClient {
   async notifyRevocation(peer: RemotePeerAddress): Promise<void> {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/notify-revocation`;
     try {
-      await fetch(url, {
+      await this.fetch(url, {
         redirect: "error",
         method: "POST",
         headers: { "X-Federation-Secret": peer.secret },
@@ -76,7 +80,7 @@ export class FederationFetchClient implements IFederationClient {
   async notifyDeletion(peer: RemotePeerAddress): Promise<void> {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/notify-deletion`;
     try {
-      await fetch(url, {
+      await this.fetch(url, {
         redirect: "error",
         method: "POST",
         headers: { "X-Federation-Secret": peer.secret },
@@ -91,7 +95,7 @@ export class FederationFetchClient implements IFederationClient {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/links`;
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await this.fetch(url, {
         redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json", "X-Federation-Secret": peer.secret },
@@ -109,7 +113,7 @@ export class FederationFetchClient implements IFederationClient {
     const url = `${peer.remoteUrl.replace(/\/$/, "")}/api/v1/federation/peer/sponsor-unlocked`;
     let res: Response;
     try {
-      res = await fetch(url, {
+      res = await this.fetch(url, {
         redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json", "X-Federation-Secret": peer.secret },
@@ -132,7 +136,7 @@ export class FederationFetchClient implements IFederationClient {
 
     let res: Response;
     try {
-      res = await fetch(url, { redirect: "error", headers: { "X-Federation-Secret": peer.secret } });
+      res = await this.fetch(url, { redirect: "error", headers: { "X-Federation-Secret": peer.secret } });
     } catch (err) {
       throw new ValidationError(`No se pudo contactar al par federado: ${getErrorMessage(err)}`);
     }

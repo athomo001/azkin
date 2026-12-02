@@ -78,5 +78,6 @@ export const ERROR_CODE_HINTS: Record<string, string> = {
   LATENCY: 'Respondió, pero más lento que el umbral de degradación.',
   ISP_OUTAGE: 'Posible corte de Internet del servidor de Azkin.',
   INVALID_TARGET: 'El objetivo configurado no es válido para este tipo de monitor.',
+  BLOCKED_TARGET: 'El destino está bloqueado por la política de red de Azkin (metadata de la nube, red interna del contenedor o un rango bloqueado por el administrador). Ver AZKIN_EGRESS_* en el .env.',
   UNKNOWN: 'Fallo no clasificado: revisa el mensaje completo.',
 };

@@ -2,6 +2,37 @@
 import { z } from "zod";
 import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-type";
 import { renderTemplate, sampleTemplateContext } from "../../notifier/template-renderer";
+import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";
+import { SECRET_MASK_PREFIX } from "../../../application/services/notification-secrets";
+
+/**
+ * QA-040: el webhook debe ser una URL http(s) y no apuntar a un destino bloqueado siempre. Un valor
+ * enmascarado (`••••abcd`) significa "sin cambios" al editar y se deja pasar.
+ */
+function validateWebhookUrl(config: Record<string, unknown> | undefined, ctx: z.RefinementCtx): void {
+  const url = config?.webhookUrl;
+  if (url === undefined || url === null || url === "") return;
+  if (typeof url !== "string") {
+    ctx.addIssue({ code: "custom", message: "webhookUrl debe ser texto", path: ["config", "webhookUrl"] });
+    return;
+  }
+  if (url.startsWith(SECRET_MASK_PREFIX)) return;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    ctx.addIssue({ code: "custom", message: "webhookUrl no es una URL válida", path: ["config", "webhookUrl"] });
+    return;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    ctx.addIssue({ code: "custom", message: "webhookUrl debe usar http:// o https://", path: ["config", "webhookUrl"] });
+    return;
+  }
+  const blocked = alwaysBlockedTargetReason(url);
+  if (blocked) {
+    ctx.addIssue({ code: "custom", message: describeBlockedEgress(parsed.host, blocked), path: ["config", "webhookUrl"] });
+  }
+}
 
 const templateSchema = z.object({
   subject: z.string().max(255).optional(),
@@ -67,7 +98,10 @@ export const createNotificationSchema = z
     events: eventsSchema.optional(),
     templates: templatesSchema.optional(),
   })
-  .superRefine((data, ctx) => validateTemplatesForType(data.type, data.templates, ctx));
+  .superRefine((data, ctx) => {
+    validateTemplatesForType(data.type, data.templates, ctx);
+    validateWebhookUrl(data.config, ctx);
+  });
 
 export const updateNotificationSchema = z
   .object({
@@ -79,4 +113,7 @@ export const updateNotificationSchema = z
     // El tipo de canal es inmutable tras la creación; se requiere para validar plantillas al editar.
     type: z.enum(["email", "slack", "telegram", "discord", "webhook"]).optional(),
   })
-  .superRefine((data, ctx) => validateTemplatesForType(data.type ?? "", data.templates, ctx));
+  .superRefine((data, ctx) => {
+    validateTemplatesForType(data.type ?? "", data.templates, ctx);
+    validateWebhookUrl(data.config, ctx);
+  });

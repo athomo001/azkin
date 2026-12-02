@@ -70,7 +70,7 @@ test("extractFetchErrorMessage tiene un fallback para valores que no son Error",
 });
 
 test("Cloudflare 429 (rate limit del WAF) se reporta como UP, no como caída", async () => {
-  const checker = new HttpChecker();
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(429, { "cf-ray": "abc123" }, () =>
     checker.check(makeMonitor()),
   );
@@ -79,7 +79,7 @@ test("Cloudflare 429 (rate limit del WAF) se reporta como UP, no como caída", a
 });
 
 test("Cloudflare 403 (bloqueo del WAF) sigue reportándose como UP", async () => {
-  const checker = new HttpChecker();
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(403, { server: "cloudflare" }, () =>
     checker.check(makeMonitor()),
   );
@@ -88,7 +88,7 @@ test("Cloudflare 403 (bloqueo del WAF) sigue reportándose como UP", async () =>
 });
 
 test("Cloudflare 522 (origen inalcanzable) se reporta como caída real, no se fuerza a UP", async () => {
-  const checker = new HttpChecker();
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(522, { "cf-ray": "abc123" }, () =>
     checker.check(makeMonitor()),
   );
@@ -97,7 +97,7 @@ test("Cloudflare 522 (origen inalcanzable) se reporta como caída real, no se fu
 });
 
 test("Vercel 429 (rate limit del edge) se reporta como UP, no como caída", async () => {
-  const checker = new HttpChecker();
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(429, { "x-vercel-id": "cdg1::abcde-123" }, () =>
     checker.check(makeMonitor()),
   );
@@ -106,7 +106,7 @@ test("Vercel 429 (rate limit del edge) se reporta como UP, no como caída", asyn
 });
 
 test("un 500 sin headers de Cloudflare/Vercel se reporta como caída normal", async () => {
-  const checker = new HttpChecker();
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(500, {}, () => checker.check(makeMonitor()));
   assert.equal(result.ok, false);
 });
@@ -133,7 +133,7 @@ test("QA-031: discardResponseBody tolera body nulo o ya cerrado", async () => {
 });
 
 test("QA-031: un 200 sin keyword sigue siendo UP tras liberar el body", async () => {
-  const result = await withMockedResponse(200, {}, () => new HttpChecker().check(makeMonitor()));
+  const result = await withMockedResponse(200, {}, () => new HttpChecker(undefined, getGlobalDispatcher).check(makeMonitor()));
   assert.equal(result.ok, true);
   assert.equal(result.msg, "200 OK");
 });
@@ -152,7 +152,7 @@ test("QA-036 verbose: HttpChecker en modo debug registra TCP, redirecciones, hea
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const addr = server.address() as { port: number };
-    const result = await new HttpChecker().check(
+    const result = await new HttpChecker(undefined, getGlobalDispatcher).check(
       makeMonitor({
         target: `http://127.0.0.1:${addr.port}/start`,
         headers: { Authorization: "Bearer token-super-secreto", "X-Custom": "visible" },
@@ -178,4 +178,10 @@ test("QA-036 verbose: HttpChecker en modo debug registra TCP, redirecciones, hea
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test("QA-040: un monitor contra la metadata de la nube falla sin salir a la red", async () => {
+  const result = await new HttpChecker().check(makeMonitor({ target: "http://169.254.169.254/latest/meta-data/" }));
+  assert.equal(result.ok, false);
+  assert.match(result.msg ?? "", /destino bloqueado/);
 });

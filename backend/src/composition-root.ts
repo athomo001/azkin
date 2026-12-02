@@ -217,6 +217,13 @@ import { makeVerifyPeerSecret } from "./infrastructure/http/middlewares/verify-p
 import { makeAuthGuard } from "./infrastructure/http/middlewares/auth-guard";
 import { makeApiKeyAuth } from "./infrastructure/http/middlewares/api-key-auth";
 import { makeCredentialRateLimiter } from "./infrastructure/http/middlewares/rate-limit";
+import {
+  assertLiteralAllowed,
+  configureEgressPolicy,
+  isRunningInContainer,
+  localInterfaceCidrs,
+  safeLookup,
+} from "./infrastructure/security/safe-egress";
 import { ReceivePushHeartbeatUseCase } from "./application/use-cases/push/receive-push-heartbeat.usecase";
 import { PushController } from "./infrastructure/http/controllers/push.controller";
 import { pushRoutes } from "./infrastructure/http/routes/push.routes";
@@ -242,7 +249,26 @@ export interface AppContainer {
  * El orden respeta la regla: io necesita el server; el resto se construye después
  * y las rutas se montan sobre el app ya creado.
  */
+/** Fija la política de conexiones salientes (QA-040) antes de construir cualquier checker. */
+function applyEgressPolicy(env: Env): void {
+  const blockInternal = env.egress.blockInternal === "auto" ? isRunningInContainer() : env.egress.blockInternal;
+  const internalCidrs = blockInternal ? localInterfaceCidrs() : [];
+  configureEgressPolicy({
+    blockLoopback: blockInternal,
+    blockPrivate: env.egress.blockPrivate,
+    internalCidrs,
+    extraCidrs: env.egress.blockedCidrs,
+  });
+  logger.info(
+    `[Egress] Bloqueado: metadata de la nube y link-local` +
+      (blockInternal ? `, loopback y red interna (${internalCidrs.join(", ") || "sin interfaces"})` : "") +
+      (env.egress.blockPrivate ? ", redes privadas" : "") +
+      (env.egress.blockedCidrs.length ? `, ${env.egress.blockedCidrs.join(", ")}` : ""),
+  );
+}
+
 export function buildContainer(env: Env): AppContainer {
+  applyEgressPolicy(env);
   const app = express();
   // Confía en el primer hop (nginx del contenedor frontend) para resolver la IP real del
   // cliente desde X-Forwarded-For — requerido para que express-rate-limit limite
@@ -582,8 +608,9 @@ export function buildContainer(env: Env): AppContainer {
   );
   const getFederationOwnUrl = new GetFederationOwnUrlUseCase(federationSettingsRepo);
   const setFederationOwnUrl = new SetFederationOwnUrlUseCase(federationSettingsRepo, auditLog);
-  const testAddressConnection = new TestAddressConnectionUseCase();
-  const testFederatedInstanceConnection = new TestFederatedInstanceConnectionUseCase(federatedInstancesRepo);
+  const egressGuard = { assertLiteral: assertLiteralAllowed, lookup: safeLookup };
+  const testAddressConnection = new TestAddressConnectionUseCase(egressGuard);
+  const testFederatedInstanceConnection = new TestFederatedInstanceConnectionUseCase(federatedInstancesRepo, egressGuard);
   const listFederatedInstances = new ListFederatedInstancesUseCase(federatedInstancesRepo);
   const revokeFederatedInstance = new RevokeFederatedInstanceUseCase(
     federatedInstancesRepo,

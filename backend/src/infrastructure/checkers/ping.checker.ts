@@ -5,6 +5,7 @@ import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME } from "./same-host-fallback";
 import { isHostOrIp } from "../../application/services/target-validation";
+import { EgressBlockedError, assertHostAllowed } from "../security/safe-egress";
 
 export class PingChecker implements ICheckStrategy {
   readonly type = "ping" as const;
@@ -19,6 +20,12 @@ export class PingChecker implements ICheckStrategy {
     }
     const rawLog = options.debug ? new RawDebugLogger() : undefined;
     rawLog?.log(`* Iniciando Ping ICMP hacia ${monitor.target} (timeout=${this.timeoutSeconds}s, sameHostAsAzkin=${monitor.sameHostAsAzkin === true})`);
+    try {
+      // El binario `ping` resuelve por su cuenta: se valida antes, con todas las direcciones.
+      await assertHostAllowed(monitor.target);
+    } catch (err) {
+      if (err instanceof EgressBlockedError) return { ok: false, ping: null, msg: err.message };
+    }
     try {
       const res = await pingPromise.probe(monitor.target, { timeout: this.timeoutSeconds });
       // QA-036: salida del ping (pérdida, RTT y stdout recortado) para la traza de debug.

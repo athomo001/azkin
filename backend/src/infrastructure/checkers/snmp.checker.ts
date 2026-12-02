@@ -4,6 +4,7 @@ import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/por
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { getErrorMessage } from "../../application/services/get-error-message";
+import { assertLiteralAllowed, safeUdpLookup } from "../security/safe-egress";
 
 /**
  * Genera un buffer para un SNMP GetRequest v1/v2c (BER ASN.1 encoding).
@@ -109,6 +110,11 @@ export class SnmpChecker implements ICheckStrategy {
   }
 
   private async run(monitor: IMonitor): Promise<CheckResult> {
+    try {
+      assertLiteralAllowed(monitor.target);
+    } catch (blocked) {
+      return { ok: false, ping: null, msg: (blocked as Error).message };
+    }
     const start = performance.now();
     const port = monitor.snmpPort || 161;
     const community = monitor.snmpCommunity || "public";
@@ -118,7 +124,7 @@ export class SnmpChecker implements ICheckStrategy {
     // ya que v3 requiere cifrado complejo (USM) que sin librerías nativas es inviable.
     if (monitor.snmpVersion === "v3") {
       return new Promise<CheckResult>((resolve) => {
-        const socket = dgram.createSocket("udp4");
+        const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
         let resolved = false;
 
         const timer = setTimeout(() => {
@@ -157,7 +163,7 @@ export class SnmpChecker implements ICheckStrategy {
     }
 
     return new Promise<CheckResult>((resolve) => {
-      const socket = dgram.createSocket("udp4");
+      const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
       let resolved = false;
 
       const timer = setTimeout(() => {

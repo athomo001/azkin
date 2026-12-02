@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
-import { checkTcpReachability, TcpReachabilityResult } from "../../services/check-tcp-reachability";
+import { checkTcpReachability, ConnectGuard, TcpReachabilityResult } from "../../services/check-tcp-reachability";
 import { getErrorMessage } from "../../services/get-error-message";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
@@ -11,7 +11,10 @@ import { NotFoundError, ValidationError } from "../../../domain/errors/domain-er
  * puerto de federación separado: el sondeo corre sobre el mismo puerto que su API principal).
  */
 export class TestFederatedInstanceConnectionUseCase {
-  constructor(private readonly federatedInstances: IFederatedInstanceRepository) {}
+  constructor(
+    private readonly federatedInstances: IFederatedInstanceRepository,
+    private readonly guard?: ConnectGuard,
+  ) {}
 
   async execute(instanceId: string): Promise<TcpReachabilityResult> {
     const instance = await this.federatedInstances.findById(instanceId);
@@ -29,6 +32,6 @@ export class TestFederatedInstanceConnectionUseCase {
       throw new ValidationError(`La URL guardada de la instancia no es válida: ${getErrorMessage(err)}`);
     }
 
-    return checkTcpReachability(host, port);
+    return checkTcpReachability(host, port, undefined, this.guard);
   }
 }

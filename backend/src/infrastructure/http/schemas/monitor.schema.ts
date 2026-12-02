@@ -1,6 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import { z } from "zod";
 import { HOST_TARGET_TYPES, isHostOrIp } from "../../../application/services/target-validation";
+import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -114,6 +115,10 @@ function addHostTargetIssues(
       message: "target must be a valid hostname or IP address for this monitor type",
       path: ["target"],
     });
+  }
+  const blocked = data.target ? alwaysBlockedTargetReason(data.target) : null;
+  if (blocked) {
+    ctx.addIssue({ code: "custom", message: describeBlockedEgress(data.target!, blocked), path: ["target"] });
   }
   if (data.dnsResolver && !isHostOrIp(data.dnsResolver)) {
     ctx.addIssue({

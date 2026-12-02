@@ -89,6 +89,10 @@ services:
       AZKIN_APP_URL: ${AZKIN_APP_URL}
       # Zona horaria por defecto de informes sin zona propia (ver AZKIN_TIMEZONE en .env.example).
       AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
+      # Protección SSRF de conexiones salientes (ver AZKIN_EGRESS_* en .env.example).
+      AZKIN_EGRESS_BLOCK_INTERNAL: ${AZKIN_EGRESS_BLOCK_INTERNAL:-auto}
+      AZKIN_EGRESS_BLOCK_PRIVATE: ${AZKIN_EGRESS_BLOCK_PRIVATE:-false}
+      AZKIN_EGRESS_BLOCKED_CIDRS: ${AZKIN_EGRESS_BLOCKED_CIDRS:-}
       # Seeder del primer administrador — leído directamente del .env raíz
       AZKIN_FIRST_ADMIN_NAME: ${AZKIN_FIRST_ADMIN_NAME}
       AZKIN_FIRST_ADMIN_EMAIL: ${AZKIN_FIRST_ADMIN_EMAIL}

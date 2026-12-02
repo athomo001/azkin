@@ -1,5 +1,5 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { checkTcpReachability, TcpReachabilityResult } from "../../services/check-tcp-reachability";
+import { checkTcpReachability, ConnectGuard, TcpReachabilityResult } from "../../services/check-tcp-reachability";
 
 export interface TestAddressConnectionInput {
   host: string;
@@ -13,9 +13,11 @@ export interface TestAddressConnectionInput {
  * tanto una IP/dominio simple como una URL completa (se extrae el hostname en ese caso).
  */
 export class TestAddressConnectionUseCase {
+  constructor(private readonly guard?: ConnectGuard) {}
+
   async execute(input: TestAddressConnectionInput): Promise<TcpReachabilityResult> {
     const host = this.extractHost(input.host);
-    return checkTcpReachability(host, input.port);
+    return checkTcpReachability(host, input.port, undefined, this.guard);
   }
 
   private extractHost(input: string): string {

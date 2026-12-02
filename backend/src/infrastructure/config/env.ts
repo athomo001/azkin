@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import { z } from "zod";
 import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
 import { resolveDefaultTimeZone, isValidTimeZone } from "../../application/services/report-schedule";
+import { isValidCidr } from "../../application/services/egress-policy";
 
 dotenv.config();
 
@@ -11,6 +12,28 @@ dotenv.config();
 // length) deben tratar "" como "ausente" antes de validarse, o rechazan un valor que en la
 // práctica significa "no configurado".
 const emptyToUndefined = (val: unknown): unknown => (val === "" ? undefined : val);
+
+/**
+ * Booleano de entorno. `z.coerce.boolean()` no sirve: convierte cualquier texto no vacío en true,
+ * incluido "false". Un valor no reconocido hace fallar el arranque en vez de adivinar.
+ */
+const envBoolean = (defaultValue: boolean) =>
+  z.preprocess((val) => {
+    if (val === undefined || val === "") return defaultValue;
+    const normalized = String(val).trim().toLowerCase();
+    if (["true", "1", "yes", "on"].includes(normalized)) return true;
+    if (["false", "0", "no", "off"].includes(normalized)) return false;
+    return val;
+  }, z.boolean());
+
+const cidrList = z.preprocess(
+  (val) =>
+    String(val ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  z.array(z.string().refine(isValidCidr, { error: (issue) => `CIDR inválido: '${String(issue.input)}' (ej. 10.20.0.0/16)` })),
+);
 
 const schema = z.object({
   AZKIN_PORT: z.coerce.number().int().positive().default(3000),
@@ -58,7 +81,7 @@ const schema = z.object({
   // SMTP a nivel de aplicación para correos transaccionales (recuperación de contraseña).
   AZKIN_SMTP_HOST: z.string().optional(),
   AZKIN_SMTP_PORT: z.coerce.number().int().positive().default(587),
-  AZKIN_SMTP_SECURE: z.coerce.boolean().default(false),
+  AZKIN_SMTP_SECURE: envBoolean(false),
   AZKIN_SMTP_USER: z.string().optional(),
   AZKIN_SMTP_PASSWORD: z.string().optional(),
   AZKIN_SMTP_FROM: z.string().optional(),
@@ -73,6 +96,17 @@ const schema = z.object({
   // Solo aplica a informes sin zona propia (creados antes de QA-002 o vía API sin `timezone`).
   // Si se omite: la zona del proceso (TZ), y si tampoco hay, UTC.
   AZKIN_TIMEZONE: z.string().optional(),
+  // Política de conexiones salientes (checkers, webhooks, federación). La metadata de la nube y
+  // las direcciones link-local/multicast se bloquean siempre.
+  //   BLOCK_INTERNAL: loopback y red propia del contenedor. "auto" = solo si corre en Docker.
+  //   BLOCK_PRIVATE: también las redes privadas (para instancias que no monitorean una LAN).
+  //   BLOCKED_CIDRS: lista adicional separada por comas.
+  AZKIN_EGRESS_BLOCK_INTERNAL: z.preprocess(
+    (val) => (val === undefined || val === "" ? "auto" : String(val).trim().toLowerCase()),
+    z.enum(["auto", "true", "false"]),
+  ),
+  AZKIN_EGRESS_BLOCK_PRIVATE: envBoolean(false),
+  AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
 });
 
 const parsed = schema.safeParse(process.env);
@@ -126,6 +160,11 @@ export interface Env {
   appUrl?: string;
   themeModesPath: string;
   reportsDefaultTimeZone: string;
+  egress: {
+    blockInternal: "auto" | boolean;
+    blockPrivate: boolean;
+    blockedCidrs: string[];
+  };
 }
 
 export const env: Env = {
@@ -163,6 +202,11 @@ export const env: Env = {
   appUrl: raw.AZKIN_APP_URL || (raw.AZKIN_CORS_ORIGIN !== "*" ? raw.AZKIN_CORS_ORIGIN : undefined),
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
+  egress: {
+    blockInternal: raw.AZKIN_EGRESS_BLOCK_INTERNAL === "auto" ? "auto" : raw.AZKIN_EGRESS_BLOCK_INTERNAL === "true",
+    blockPrivate: raw.AZKIN_EGRESS_BLOCK_PRIVATE,
+    blockedCidrs: raw.AZKIN_EGRESS_BLOCKED_CIDRS,
+  },
 };
 
 // Advertencia de arranque para configuraciones explícitas pero permisivas —

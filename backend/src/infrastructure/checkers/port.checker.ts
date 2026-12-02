@@ -5,6 +5,7 @@ import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../ap
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
+import { assertLiteralAllowed, safeLookup, safeUdpLookup } from "../security/safe-egress";
 
 type AttemptResult = { ok: boolean; msg: string; code?: string };
 
@@ -65,7 +66,13 @@ export class PortChecker implements ICheckStrategy {
 
   private attemptTcp(host: string, port: number, timeoutMs: number): Promise<AttemptResult> {
     return new Promise((resolve) => {
-      const socket = net.createConnection({ host, port });
+      try {
+        assertLiteralAllowed(host);
+      } catch (blocked) {
+        resolve({ ok: false, msg: (blocked as Error).message, code: "EGRESS_BLOCKED" });
+        return;
+      }
+      const socket = net.createConnection({ host, port, lookup: safeLookup });
       let settled = false;
 
       const finish = (ok: boolean, msg: string, code?: string): void => {
@@ -92,7 +99,13 @@ export class PortChecker implements ICheckStrategy {
    */
   private attemptUdp(host: string, port: number, timeoutMs: number): Promise<AttemptResult> {
     return new Promise((resolve) => {
-      const socket = dgram.createSocket("udp4");
+      try {
+        assertLiteralAllowed(host);
+      } catch (blocked) {
+        resolve({ ok: false, msg: (blocked as Error).message, code: "EGRESS_BLOCKED" });
+        return;
+      }
+      const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
       let settled = false;
       let timer: NodeJS.Timeout;
 

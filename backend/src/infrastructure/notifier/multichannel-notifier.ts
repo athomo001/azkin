@@ -10,10 +10,17 @@ import { defaultTemplateFor } from "./default-templates";
 import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
 import nodemailer, { type Transporter } from "nodemailer";
+import { FetchLike, safeFetch } from "../security/safe-egress";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 /** Crea el transporte SMTP de un canal de correo; inyectable para tests. */
 export type SmtpTransportFactory = (options: SMTPTransport.Options) => Pick<Transporter, "sendMail">;
+
+export interface MultichannelNotifierDeps {
+  createSmtpTransport?: SmtpTransportFactory;
+  /** Por defecto `safeFetch`: los webhooks respetan la política de conexiones salientes. */
+  fetch?: FetchLike;
+}
 
 type NotificationAuditAction =
   | "NOTIFICATION_EMAIL_SENT"
@@ -38,8 +45,14 @@ export class MultichannelNotifier implements INotifier {
     // Respaldo persistente de `openIncidents`: tras un reinicio el Set arranca vacío, y sin esto
     // el RECOVERED de una caída ya avisada antes del reinicio se descartaría.
     private readonly incidentLookup?: IIncidentAlertLookup,
-    private readonly createSmtpTransport: SmtpTransportFactory = (options) => nodemailer.createTransport(options),
-  ) {}
+    deps: MultichannelNotifierDeps = {},
+  ) {
+    this.createSmtpTransport = deps.createSmtpTransport ?? ((options) => nodemailer.createTransport(options));
+    this.fetch = deps.fetch ?? safeFetch;
+  }
+
+  private readonly createSmtpTransport: SmtpTransportFactory;
+  private readonly fetch: FetchLike;
 
   async notify(event: NotificationEvent): Promise<void> {
     const config = await this.notificationRepo.findById(event.notificationId);
@@ -159,7 +172,7 @@ export class MultichannelNotifier implements INotifier {
     const url = conf?.webhookUrl;
     if (!url) throw new Error("Webhook URL de Slack faltante en la configuración");
 
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
@@ -175,7 +188,7 @@ export class MultichannelNotifier implements INotifier {
     const url = conf?.webhookUrl;
     if (!url) throw new Error("Webhook URL de Discord faltante en la configuración");
 
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content }),
@@ -195,7 +208,7 @@ export class MultichannelNotifier implements INotifier {
     }
 
     const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -216,7 +229,7 @@ export class MultichannelNotifier implements INotifier {
     if (!url) throw new Error("Endpoint URL de Webhook faltante en la configuración");
 
     // renderedJsonBody ya fue validado como JSON válido al guardar la plantilla (ver notification.schema.ts).
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: renderedJsonBody,

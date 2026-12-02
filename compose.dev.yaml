@@ -66,6 +66,10 @@ services:
       AZKIN_CORS_ORIGIN: ${AZKIN_CORS_ORIGIN:-*}
       AZKIN_APP_URL: ${AZKIN_APP_URL:-http://localhost:4200}
       AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
+      # Protección SSRF de conexiones salientes (ver AZKIN_EGRESS_* en .env.example).
+      AZKIN_EGRESS_BLOCK_INTERNAL: ${AZKIN_EGRESS_BLOCK_INTERNAL:-auto}
+      AZKIN_EGRESS_BLOCK_PRIVATE: ${AZKIN_EGRESS_BLOCK_PRIVATE:-false}
+      AZKIN_EGRESS_BLOCKED_CIDRS: ${AZKIN_EGRESS_BLOCKED_CIDRS:-}
       AZKIN_TLS_ENCRYPTION_KEY: ${AZKIN_TLS_ENCRYPTION_KEY}
       # Seeder del primer administrador — leído del .env raíz
       AZKIN_FIRST_ADMIN_NAME: ${AZKIN_FIRST_ADMIN_NAME}
