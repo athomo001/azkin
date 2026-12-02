@@ -26,7 +26,7 @@ export const createMonitorSchema = z
     notificationIds: z.array(z.string()).optional(),
     
     // Configuración avanzada / HTTP / Cloudflare
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
@@ -139,7 +139,7 @@ export const updateMonitorSchema = z
     isActive: z.boolean().optional(),
     notificationIds: z.array(z.string()).optional(),
 
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),

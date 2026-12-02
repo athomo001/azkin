@@ -9,7 +9,11 @@ import { renderTemplate, TemplateContext, escapeJsonStringValue, escapeTelegramM
 import { defaultTemplateFor } from "./default-templates";
 import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
+
+/** Crea el transporte SMTP de un canal de correo; inyectable para tests. */
+export type SmtpTransportFactory = (options: SMTPTransport.Options) => Pick<Transporter, "sendMail">;
 
 type NotificationAuditAction =
   | "NOTIFICATION_EMAIL_SENT"
@@ -34,6 +38,7 @@ export class MultichannelNotifier implements INotifier {
     // Respaldo persistente de `openIncidents`: tras un reinicio el Set arranca vacío, y sin esto
     // el RECOVERED de una caída ya avisada antes del reinicio se descartaría.
     private readonly incidentLookup?: IIncidentAlertLookup,
+    private readonly createSmtpTransport: SmtpTransportFactory = (options) => nodemailer.createTransport(options),
   ) {}
 
   async notify(event: NotificationEvent): Promise<void> {
@@ -261,7 +266,7 @@ export class MultichannelNotifier implements INotifier {
         // nodemailer (rejectUnauthorized: true), igual que smtp-mailer.ts. Antes este transporte
         // desactivaba la validación de forma incondicional (ni siquiera atada a un toggle de
         // Admin), permitiendo un MITM contra el relay SMTP configurado para las alertas.
-        const transporter = nodemailer.createTransport({
+        const transporter = this.createSmtpTransport({
           host,
           port,
           secure,

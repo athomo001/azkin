@@ -65,7 +65,7 @@ const monitorAssetSchema = z
     snmpV3AuthKey: z.string().optional(),
     snmpV3PrivProtocol: z.enum(["des", "aes"]).optional(),
     snmpV3PrivKey: z.string().optional(),
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),

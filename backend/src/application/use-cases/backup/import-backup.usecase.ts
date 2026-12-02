@@ -70,10 +70,10 @@ const backupViewerSchema = z
 const backupNotificationSchema = z.object({
   name: z.string().min(1).max(255),
   type: z.enum(["email", "slack", "telegram", "discord", "webhook"]),
-  config: z.record(z.unknown()).default({}),
+  config: z.record(z.string(), z.unknown()).default({}),
   isActive: z.boolean().optional(),
   events: z.union([z.literal("all"), z.array(z.enum(ALERT_EVENT_TYPES))]).optional(),
-  templates: z.record(z.object({ subject: z.string().optional(), body: z.string() })).optional(),
+  templates: z.record(z.string(), z.object({ subject: z.string().optional(), body: z.string() })).optional(),
 });
 
 /**

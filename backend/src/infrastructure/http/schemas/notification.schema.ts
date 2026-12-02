@@ -10,7 +10,7 @@ const templateSchema = z.object({
 
 const eventsSchema = z.union([z.literal("all"), z.array(z.enum(ALERT_EVENT_TYPES)).min(1)]);
 
-const templatesSchema = z.record(z.enum(ALERT_EVENT_TYPES), templateSchema);
+const templatesSchema = z.partialRecord(z.enum(ALERT_EVENT_TYPES), templateSchema);
 
 /**
  * Valida el formato mínimo por canal (JSON válido para webhook, asunto+cuerpo para email)
@@ -62,7 +62,7 @@ export const createNotificationSchema = z
   .object({
     name: z.string().min(1).max(255),
     type: z.enum(["email", "slack", "telegram", "discord", "webhook"]),
-    config: z.record(z.any()),
+    config: z.record(z.string(), z.any()),
     isActive: z.boolean().optional(),
     events: eventsSchema.optional(),
     templates: templatesSchema.optional(),
@@ -72,7 +72,7 @@ export const createNotificationSchema = z
 export const updateNotificationSchema = z
   .object({
     name: z.string().min(1).max(255).optional(),
-    config: z.record(z.any()).optional(),
+    config: z.record(z.string(), z.any()).optional(),
     isActive: z.boolean().optional(),
     events: eventsSchema.optional(),
     templates: templatesSchema.optional(),

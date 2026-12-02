@@ -40,7 +40,7 @@ const baseFields = {
     .refine(isValidTimeZone, "Zona horaria inválida: usa un identificador IANA, ej. America/Lima")
     .optional(),
   recipientMode: z.enum(["default_alert_email", "custom_list"]),
-  recipientEmails: z.array(z.string().email()).default([]),
+  recipientEmails: z.array(z.string().email()),
 };
 
 type Frequency = "daily" | "weekly" | "monthly" | "interval";
@@ -85,7 +85,7 @@ function validateCustomListRecipients<T extends { recipientMode?: "default_alert
 }
 
 export const createReportDefinitionSchema = z
-  .object({ ...baseFields, minute: baseFields.minute.default(0) })
+  .object({ ...baseFields, minute: baseFields.minute.default(0), recipientEmails: baseFields.recipientEmails.default([]) })
   .superRefine((data, ctx) => {
     validateFrequencyFields(data, ctx);
     validateCustomListRecipients(data, ctx);

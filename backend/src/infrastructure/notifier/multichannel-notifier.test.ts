@@ -128,11 +128,8 @@ test("MultichannelNotifier registra auditoría cuando se envía un correo SMTP",
     sendMail: async () => undefined,
   }, "sendMail", async () => undefined);
 
-  const originalCreateTransport = (await import("nodemailer")).default.createTransport;
-  (await import("nodemailer")).default.createTransport = (() => ({ sendMail })) as any;
-
   try {
-    const notifier = new MultichannelNotifier(repo, auditLog);
+    const notifier = new MultichannelNotifier(repo, auditLog, undefined, () => ({ sendMail }) as never);
     await notifier.notify(makeEvent({ eventType: "DOWN" }));
 
     assert.equal(recorded.length > 0, true, "debería registrar auditoría del correo");
@@ -141,7 +138,6 @@ test("MultichannelNotifier registra auditoría cuando se envía un correo SMTP",
     assert.ok(String(recorded[0].metadata?.subject).includes("DOWN"));
     assert.deepEqual(recorded[0].metadata?.recipients, ["ops@example.test"]);
   } finally {
-    (await import("nodemailer")).default.createTransport = originalCreateTransport;
     sendMail.mock.restore();
   }
 });
