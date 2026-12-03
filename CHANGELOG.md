@@ -4,6 +4,48 @@ Todos los cambios notables de **Azkin** se documentan aquí.
 
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y sigue [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Actualizar desde 1.5.1
+
+- **Obligatorio:** definir `AZKIN_MONGO_APP_PASSWORD` en el `.env` antes de `docker compose up`. Sin ella el compose se detiene con un mensaje que la nombra. El servicio `azkin-db-init` crea el usuario de la aplicación también en instalaciones que ya tienen datos.
+- **Detrás de otro proxy o CDN que termina TLS:** declarar sus IPs o rangos en `AZKIN_TRUSTED_PROXIES`. Sin esa variable, nginx ya no acepta `X-Forwarded-For`/`X-Forwarded-Proto`: las cookies de sesión pierden `Secure` y el límite por IP pasa a ver la IP del proxy.
+- Al primer arranque se cifran los secretos que estaban en claro en la base. Conviene fijar `AZKIN_TLS_ENCRYPTION_KEY` antes de actualizar (ver `docs/instalacion-docker.md` §8b).
+- Los respaldos descargados piden una frase de paso. Los archivos de versiones anteriores, sin cifrar, se siguen importando.
+
+### Added
+
+- Bloqueo por cuenta ante fuerza bruta: tras 4 intentos fallidos la cuenta espera 1 minuto, y la espera se duplica hasta 15 minutos. Responde 429 con `Retry-After`. Un correo de recuperación cada 2 minutos por dirección (QA-046).
+- Cifrado en reposo (AES-256-GCM) de webhooks y tokens de canales, contraseña SMTP, credenciales SNMP, cabeceras HTTP de monitores y respaldos guardados. `reencrypt-federation` los re-cifra al rotar la clave (QA-044).
+- Respaldos descargados cifrados con frase de paso (scrypt + AES-256-GCM, mínimo 12 caracteres) (QA-044).
+- Política de salida para monitores, webhooks y federación: siempre se bloquea la metadata de la nube, link-local y rangos reservados. Variables `AZKIN_EGRESS_BLOCK_INTERNAL`, `AZKIN_EGRESS_BLOCK_PRIVATE` y `AZKIN_EGRESS_BLOCKED_CIDRS` (QA-040).
+- Sesiones en base de datos con rotación del refresh token y detección de reuso; el logout las invalida en el acto. Nuevo botón «Cerrar sesión en los demás dispositivos» en el perfil (QA-041).
+- Retención de auditoría configurable con `AZKIN_AUDIT_RETENTION_DAYS` (180 días por defecto; 0 = sin límite) (QA-051).
+- Variables `AZKIN_SMTP_*` disponibles en Docker (QA-061). `AZKIN_SERVER_NAME`, `AZKIN_TRUSTED_PROXIES`, `AZKIN_DB_MEM_LIMIT`, `AZKIN_BACKEND_MEM_LIMIT`, `AZKIN_BACKEND_CPUS` y `AZKIN_VERSION` en compose (QA-052, QA-053).
+- `HEALTHCHECK` en las imágenes del backend y del frontend (QA-060).
+
+### Changed
+
+- El backend se conecta a MongoDB con un usuario `readWrite` limitado a la base `azkin`, no con root (QA-047).
+- Política de contraseñas: mínimo 12 caracteres para administradores y 8 para viewers, máximo 72 bytes (QA-050).
+- Toda ruta de escritura se valida con un schema; los arreglos tienen un tope de 1.000 elementos y los `:id` se validan como ObjectId (QA-049).
+- nginx: `connect-src 'self'`, `Permissions-Policy`, gzip y cache inmutable de estáticos con hash (QA-052).
+- Contenedores con límites de memoria, CPU y procesos, rotación de logs, `no-new-privileges`; backend con sistema de archivos de solo lectura; imágenes base fijadas por digest; runtime sin pnpm (QA-053, QA-060).
+- Apagado ordenado: se detienen los chequeos, se cierran los sockets, el HTTP y MongoDB, con salida forzada a los 8 s. Una promesa rechazada sin manejar se registra en vez de pasar desapercibida (QA-048).
+
+### Fixed
+
+- Webhooks, federación y monitores keyword sin timeout ni tope de tamaño; las respuestas de pares se validan, y la sincronización se pagina de a 5.000 latidos (QA-045).
+- Dos registros simultáneos en una instalación nueva podían crear dos primeros administradores (QA-042).
+- Un token de recuperación podía usarse dos veces en peticiones concurrentes (QA-043).
+- `AZKIN_SMTP_SECURE=false` se interpretaba como `true` (QA-040).
+
+### Security
+
+- Dependencias de producción sin vulnerabilidades críticas ni altas: backend 60 → 0, frontend 11 → 0 (QA-039).
+- El intento de login con un identificador inexistente queda enmascarado en la auditoría (QA-051).
+- `frontend/.pnpm-store` deja de versionarse; `.env*` excluido de los contextos de build de Docker (QA-054).
+
 ## [1.5.1] - 2026-12-01
 
 ### Added
