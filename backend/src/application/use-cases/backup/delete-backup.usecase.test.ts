@@ -5,6 +5,7 @@ import { DeleteBackupUseCase } from "./delete-backup.usecase";
 import { IBackupRepository } from "../../ports/repositories/backup-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeBackupsRepo(deleteById: IBackupRepository["deleteById"]): IBackupRepository {
   return {
@@ -19,7 +20,7 @@ function makeBackupsRepo(deleteById: IBackupRepository["deleteById"]): IBackupRe
 test("DeleteBackupUseCase elimina el respaldo y registra auditoría", async () => {
   let auditRecorded: any = null;
   const backups = makeBackupsRepo(async () => true);
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditRecorded = data;
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -27,7 +28,7 @@ test("DeleteBackupUseCase elimina el respaldo y registra auditoría", async () =
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new DeleteBackupUseCase(backups, auditLog);
   await useCase.execute("admin-1", "backup-1");
@@ -40,7 +41,7 @@ test("DeleteBackupUseCase elimina el respaldo y registra auditoría", async () =
 test("DeleteBackupUseCase lanza NotFoundError y no registra auditoría si el respaldo no existe", async () => {
   let auditCalled = false;
   const backups = makeBackupsRepo(async () => false);
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditCalled = true;
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -48,7 +49,7 @@ test("DeleteBackupUseCase lanza NotFoundError y no registra auditoría si el res
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new DeleteBackupUseCase(backups, auditLog);
   await assert.rejects(() => useCase.execute("admin-1", "no-existe"), NotFoundError);

@@ -13,6 +13,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { QuotaExceededError, ValidationError } from "../../../domain/errors/domain-error";
 import { encryptPrivateKey, decryptPrivateKey } from "../../../infrastructure/security/tls-key-cipher";
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
+import { stub } from "../../../test-support/stub";
 
 const ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
 const OWN_URL = "https://china.example.com";
@@ -39,7 +40,7 @@ function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedIn
 
 function makeFakes(opts: { activeCount?: number } = {}) {
   const created: CreateFederatedInstanceData[] = [];
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async (data) => {
       created.push(data);
       return makeInstance({ label: data.label, remoteUrl: data.remoteUrl, remoteSecretEncrypted: data.remoteSecretEncrypted });
@@ -51,21 +52,21 @@ function makeFakes(opts: { activeCount?: number } = {}) {
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
+  });
   const clientCalls: RequestEnrollmentInput[] = [];
-  const client: IFederationClient = {
+  const client = stub<IFederationClient>({
     requestEnrollment: async (input) => {
       clientCalls.push(input);
     },
     listRemoteMonitors: async () => [],
     syncHeartbeats: async () => [],
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { federatedInstances, client, auditLog, created, clientCalls };
 }
 

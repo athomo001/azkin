@@ -12,6 +12,7 @@ import { IAuditLog } from "../../../domain/entities/audit-log";
 import { InvalidCredentialsError, TooManyAttemptsError } from "../../../domain/errors/domain-error";
 import { AttemptThrottle, LOGIN_ATTEMPT_POLICY } from "../../services/attempt-throttle";
 import { InMemoryAttemptThrottleRepository } from "../../../test-support/in-memory-attempt-throttle-repository";
+import { stub } from "../../../test-support/stub";
 
 const freshThrottle = () => new AttemptThrottle(new InMemoryAttemptThrottleRepository(), LOGIN_ATTEMPT_POLICY);
 
@@ -31,7 +32,7 @@ function makeViewer(overrides: Partial<IUser> = {}): IUser {
 }
 
 function makeUsers(user: IUser | null): IUserRepository {
-  return {
+  return stub<IUserRepository>({
     create: async () => user as IUser,
     findByEmail: async () => user,
     findByIdentifier: async () => user,
@@ -43,7 +44,7 @@ function makeUsers(user: IUser | null): IUserRepository {
     updateViewerPermissions: async () => user as IUser,
     deleteViewer: async () => true,
     updatePreferences: async () => undefined,
-  };
+  });
 }
 
 function makeHasher(matches: boolean): IPasswordHasher {
@@ -68,7 +69,7 @@ function makeTokens(): { tokens: AuthSessionService; signedWith: TokenClaims[] }
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
   const calls: RecordAuditLogData[] = [];
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       calls.push(data);
       return { id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data } as IAuditLog;
@@ -76,7 +77,7 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { auditLog, calls };
 }
 

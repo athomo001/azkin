@@ -1,15 +1,8 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import { NextFunction, Request, Response } from "express";
 import { IFederatedInstanceRepository } from "../../../application/ports/repositories/federated-instance-repository";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
-
-function secureCompare(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+import { constantTimeEqual } from "../../../application/services/hashing";
 
 /**
  * Middleware de autenticación entre pares de federación: lee el header `X-Federation-Secret` y lo
@@ -35,7 +28,7 @@ export function makeVerifyPeerSecret(
       const active = await federatedInstances.findAllActive();
       const match = active.find((instance) => {
         try {
-          return secureCompare(decryptSecret(instance.remoteSecretEncrypted, encryptionKey), secret);
+          return constantTimeEqual(decryptSecret(instance.remoteSecretEncrypted, encryptionKey), secret);
         } catch {
           return false;
         }

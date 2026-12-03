@@ -6,13 +6,14 @@ import { IReportDefinitionRepository } from "../../ports/repositories/report-def
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IReportDefinition } from "../../../domain/entities/report-definition";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 function makeDefinition(overrides: Partial<IReportDefinition> = {}): IReportDefinition {
   return {

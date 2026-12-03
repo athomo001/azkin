@@ -1,11 +1,11 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import { NextFunction, Request, Response } from "express";
 import { IApiKeyRepository } from "../../../application/ports/repositories/api-key-repository";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { UnauthorizedError, ForbiddenError } from "../../../domain/errors/domain-error";
 import { getErrorMessage } from "../../../application/services/get-error-message";
 import { logger } from "../../logger";
+import { sha256Hex } from "../../../application/services/hashing";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -27,7 +27,7 @@ export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepositor
     }
 
     try {
-      const keyHash = crypto.createHash("sha256").update(key).digest("hex");
+      const keyHash = sha256Hex(key);
       const apiKey = await apiKeys.findByHash(keyHash);
       if (!apiKey) {
         return next(new UnauthorizedError("API Key inválida o revocada"));

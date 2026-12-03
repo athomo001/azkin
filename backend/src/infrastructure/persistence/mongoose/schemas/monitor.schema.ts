@@ -65,7 +65,7 @@ const monitorSchema = new Schema<MonitorDoc>(
     type: { type: String, enum: ["http", "ping", "port", "dns", "push", "snmp"], required: true },
     target: {
       type: String,
-      required: function (this: any): boolean {
+      required: function (this: { type?: string }): boolean {
         return this.type !== "push"; // target no es obligatorio para push (pasivo)
       },
       trim: true,
@@ -74,7 +74,7 @@ const monitorSchema = new Schema<MonitorDoc>(
       type: Number,
       min: 1,
       max: 65535,
-      required: function (this: any): boolean {
+      required: function (this: { type?: string }): boolean {
         return this.type === "port";
       },
     },

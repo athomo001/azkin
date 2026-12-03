@@ -9,6 +9,7 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
+import { stub } from "../../../test-support/stub";
 
 // AZ-053: los schemas de import ahora exigen que passwordHash tenga forma de hash bcrypt real.
 const FAKE_BCRYPT_HASH_A = "$2b$10$" + "a".repeat(53);
@@ -35,7 +36,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeMonitorsRepo(existing: IMonitor[] = []): IMonitorRepository {
-  return {
+  return stub<IMonitorRepository>({
     create: async (data) => makeMonitor({ id: `new-monitor-${Math.random()}`, name: data.name, target: data.target }),
     findAll: async () => existing,
     findById: async () => null,
@@ -45,7 +46,7 @@ function makeMonitorsRepo(existing: IMonitor[] = []): IMonitorRepository {
     deleteAll: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 }
 
 const scheduler: IScheduler = {
@@ -57,18 +58,18 @@ const scheduler: IScheduler = {
   receivePushHeartbeat: async () => undefined,
 };
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 function makeUsersRepo(seedAdmins: IUser[] = [], seedViewers: IUser[] = []) {
   const admins = [...seedAdmins];
   const viewers = [...seedViewers];
   let seq = 0;
-  const repo: IUserRepository = {
+  const repo = stub<IUserRepository>({
     create: async (data: CreateUserData) => {
       const user: IUser = {
         id: `admin-new-${++seq}`,
@@ -136,7 +137,7 @@ function makeUsersRepo(seedAdmins: IUser[] = [], seedViewers: IUser[] = []) {
       if (u) u.preferences = prefs;
     },
     deleteAllUsersExcept: async () => ({ deletedAdmins: 0, deletedViewers: 0 }),
-  };
+  });
   return { repo, admins, viewers };
 }
 

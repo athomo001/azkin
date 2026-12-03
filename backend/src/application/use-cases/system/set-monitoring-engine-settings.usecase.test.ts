@@ -7,6 +7,7 @@ import {
   UpsertMonitoringEngineSettingsData,
 } from "../../ports/repositories/monitoring-engine-settings-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
+import { stub } from "../../../test-support/stub";
 
 function makeSettingsRepo() {
   const upserts: UpsertMonitoringEngineSettingsData[] = [];
@@ -22,7 +23,7 @@ function makeSettingsRepo() {
 
 function makeAuditLog() {
   const recorded: any[] = [];
-  const repo: IAuditLogRepository = {
+  const repo = stub<IAuditLogRepository>({
     record: async (data) => {
       recorded.push(data);
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -30,7 +31,7 @@ function makeAuditLog() {
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { repo, recorded };
 }
 

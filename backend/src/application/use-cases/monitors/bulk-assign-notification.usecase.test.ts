@@ -6,6 +6,7 @@ import { IMonitorRepository, UpdateMonitorData } from "../../ports/repositories/
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -29,7 +30,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 
 function makeMonitorsRepo(existing: Map<string, IMonitor>) {
   const updated: { id: string; data: UpdateMonitorData }[] = [];
-  const repo: IMonitorRepository = {
+  const repo = stub<IMonitorRepository>({
     create: async () => makeMonitor(),
     findAll: async () => Array.from(existing.values()),
     findById: async (id) => existing.get(id) ?? null,
@@ -45,7 +46,7 @@ function makeMonitorsRepo(existing: Map<string, IMonitor>) {
     deleteMany: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
   return { repo, updated };
 }
 
@@ -60,14 +61,14 @@ const scheduler: IScheduler = {
 
 function makeAuditLog() {
   const records: any[] = [];
-  const repo: IAuditLogRepository = {
+  const repo = stub<IAuditLogRepository>({
     record: async (data) => {
       records.push(data);
       return { id: "log-1", ...data, createdAt: new Date() } as any;
     },
     listRecent: async () => [],
     listAll: async () => [],
-  };
+  });
   return { repo, records };
 }
 

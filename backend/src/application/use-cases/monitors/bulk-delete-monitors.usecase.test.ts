@@ -7,6 +7,7 @@ import { IHeartbeatRepository, HeartbeatSummary } from "../../ports/repositories
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(id: string): IMonitor {
   return {
@@ -33,7 +34,7 @@ test("BulkDeleteMonitorsUseCase solo borra ids que pertenecen al usuario y regis
   let deleteManyCalledWith: string[] = [];
   let auditRecorded: any = null;
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     create: async () => makeMonitor("x"),
     findAll: async () => [],
     findById: async (id) => (owned.has(id) ? makeMonitor(id) : null),
@@ -45,15 +46,15 @@ test("BulkDeleteMonitorsUseCase solo borra ids que pertenecen al usuario y regis
     },
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async () => undefined,
     findLast24h: async () => [],
     findHistory: async () => [],
     deleteByMonitor: async () => undefined,
     getSummaries: async () => ({} as Record<string, HeartbeatSummary>),
-  };
+  });
 
   const scheduler: IScheduler = {
     start: async () => undefined,
@@ -66,13 +67,13 @@ test("BulkDeleteMonitorsUseCase solo borra ids que pertenecen al usuario y regis
     receivePushHeartbeat: async () => undefined,
   };
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditRecorded = data;
       return { id: "audit-1", createdAt: new Date(), ...data };
     },
     listRecent: async () => [],
-  };
+  });
 
   const useCase = new BulkDeleteMonitorsUseCase(monitors, heartbeats, scheduler, auditLog);
   const result = await useCase.execute("admin-1", ["m1", "m2", "not-owned"]);

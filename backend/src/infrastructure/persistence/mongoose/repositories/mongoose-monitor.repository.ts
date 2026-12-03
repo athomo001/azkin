@@ -171,9 +171,9 @@ export class MongooseMonitorRepository implements IMonitorRepository {
       snmpPort: doc.snmpPort,
       snmpOid: doc.snmpOid,
       snmpV3Username: doc.snmpV3Username,
-      snmpV3AuthProtocol: doc.snmpV3AuthProtocol as any,
+      snmpV3AuthProtocol: doc.snmpV3AuthProtocol as IMonitor["snmpV3AuthProtocol"],
       snmpV3AuthKey: this.secrets.openMonitorFields({ snmpV3AuthKey: doc.snmpV3AuthKey }).snmpV3AuthKey,
-      snmpV3PrivProtocol: doc.snmpV3PrivProtocol as any,
+      snmpV3PrivProtocol: doc.snmpV3PrivProtocol as IMonitor["snmpV3PrivProtocol"],
       snmpV3PrivKey: this.secrets.openMonitorFields({ snmpV3PrivKey: doc.snmpV3PrivKey }).snmpV3PrivKey,
 
       importedFromFederatedInstanceId: doc.importedFromFederatedInstanceId ? String(doc.importedFromFederatedInstanceId) : null,

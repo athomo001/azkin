@@ -7,12 +7,13 @@ import { IMailer } from "../../ports/services/mailer";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { AttemptThrottle, PASSWORD_RESET_EMAIL_POLICY } from "../../services/attempt-throttle";
 import { InMemoryAttemptThrottleRepository } from "../../../test-support/in-memory-attempt-throttle-repository";
+import { stub } from "../../../test-support/stub";
 
 const freshResetThrottle = () => new AttemptThrottle(new InMemoryAttemptThrottleRepository(), PASSWORD_RESET_EMAIL_POLICY);
 
 test("RequestPasswordResetUseCase no envía correo ni falla si el email no existe (anti-enumeración)", async () => {
   let mailSent = false;
-  const users: IUserRepository = {
+  const users = stub<IUserRepository>({
     create: async () => {
       throw new Error("no usado");
     },
@@ -31,16 +32,16 @@ test("RequestPasswordResetUseCase no envía correo ni falla si el email no exist
     updateViewerPermissions: async () => null,
     deleteViewer: async () => true,
     updatePreferences: async () => undefined,
-  };
+  });
   const mailer: IMailer = {
     send: async () => {
       mailSent = true;
     },
   };
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
-  };
+  });
 
   const useCase = new RequestPasswordResetUseCase(users, mailer, auditLog, freshResetThrottle());
   await useCase.execute({ email: "no-existe@azkin.test" });

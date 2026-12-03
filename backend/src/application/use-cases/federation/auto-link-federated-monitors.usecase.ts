@@ -13,6 +13,7 @@ import { IFederationClient } from "../../ports/services/federation-client";
 import { IRealtimePublisher } from "../../ports/services/realtime-publisher";
 
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
+import { isMonitorType } from "../../../domain/value-objects/monitor-type";
 
 /**
  * Traduce el `lastStatus` del catálogo remoto (numérico `MonitorStatus` o, por compatibilidad,
@@ -119,7 +120,7 @@ export class AutoLinkFederatedMonitorsUseCase {
             if (!local) {
               local = await this.monitors.create({
                 name: remote.name,
-                type: (remote.type as any) || "http",
+                type: isMonitorType(remote.type) ? remote.type : "http",
                 target: remote.target,
                 // Requerido por el schema para type "port" (TCP) — sin esto, crear el monitor
                 // remoto lanzaba ValidationError y abortaba (antes) el resto del lote.

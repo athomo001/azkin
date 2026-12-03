@@ -107,7 +107,9 @@ export class PortChecker implements ICheckStrategy {
       }
       const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
       let settled = false;
-      let timer: NodeJS.Timeout;
+      const timer = setTimeout(() => {
+        finish(true, `Sin respuesta de ${host}:${port}/udp en ${timeoutMs}ms (sin rechazo explícito, típico en UDP)`);
+      }, timeoutMs);
 
       const finish = (ok: boolean, msg: string, code?: string): void => {
         if (settled) return;
@@ -116,10 +118,6 @@ export class PortChecker implements ICheckStrategy {
         socket.close();
         resolve({ ok, msg, code });
       };
-
-      timer = setTimeout(() => {
-        finish(true, `Sin respuesta de ${host}:${port}/udp en ${timeoutMs}ms (sin rechazo explícito, típico en UDP)`);
-      }, timeoutMs);
 
       socket.on("error", (err: NodeJS.ErrnoException) => finish(false, err.message, err.code));
       socket.on("message", () => finish(true, `Respuesta UDP recibida de ${host}:${port}`));

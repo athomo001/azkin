@@ -5,6 +5,7 @@ import { GetRecentEventsUseCase } from "./get-recent-events.usecase";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IHeartbeatRepository, RecentEventRecord } from "../../ports/repositories/heartbeat-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(id: string, group: string | null = null): IMonitor {
   return {
@@ -26,7 +27,7 @@ function makeMonitor(id: string, group: string | null = null): IMonitor {
 }
 
 function makeRepos(monitors: IMonitor[], events: RecentEventRecord[]) {
-  const monitorsRepo: IMonitorRepository = {
+  const monitorsRepo = stub<IMonitorRepository>({
     create: async () => monitors[0],
     findAll: async () => monitors,
     findById: async () => null,
@@ -35,16 +36,16 @@ function makeRepos(monitors: IMonitor[], events: RecentEventRecord[]) {
     deleteMany: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async () => undefined,
     findLast24h: async () => [],
     findHistory: async () => [],
     deleteByMonitor: async () => undefined,
     getSummaries: async () => ({}),
     findLastEventsForMonitors: async (monitorIds) => events.filter((e) => monitorIds.includes(e.monitorId)),
-  };
+  });
 
   return { monitorsRepo, heartbeats };
 }

@@ -9,6 +9,7 @@ import {
 } from "../../ports/repositories/federation-enrollment-token-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ValidationError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeFakes() {
   const created: CreateFederationEnrollmentTokenData[] = [];
@@ -18,12 +19,12 @@ function makeFakes() {
     },
     consumeValid: async (): Promise<ConsumedFederationEnrollmentToken | null> => null,
   };
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { tokens, created, auditLog };
 }
 

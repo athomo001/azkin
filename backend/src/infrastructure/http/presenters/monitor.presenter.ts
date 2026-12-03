@@ -118,7 +118,7 @@ export function toGroupOverviewResponse(overview: GroupOverview, role: string) {
         timestamp: p.timestamp,
         status: p.status,
         ping: p.ping,
-        isLocalNetworkDown: (p as any).isLocalNetworkDown ?? false,
+        isLocalNetworkDown: p.isLocalNetworkDown ?? false,
       })),
     })),
   };

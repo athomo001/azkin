@@ -6,6 +6,7 @@ import { IMonitorRepository } from "../../ports/repositories/monitor-repository"
 import { HeartbeatSummary, IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(id: string, overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -31,7 +32,7 @@ test("QA-036: GetGroupOverviewUseCase excluye monitores en modo debug del estado
   const mUp = makeMonitor("m1");
   const mDebugDown = makeMonitor("m2", { debugMode: true, debugUntil: new Date(Date.now() + 60_000) });
 
-  const monitorsRepo: IMonitorRepository = {
+  const monitorsRepo = stub<IMonitorRepository>({
     create: async () => mUp,
     findAll: async () => [mUp, mDebugDown],
     findById: async () => null,
@@ -40,7 +41,7 @@ test("QA-036: GetGroupOverviewUseCase excluye monitores en modo debug del estado
     deleteMany: async () => 0,
     findAllActive: async () => [mUp, mDebugDown],
     distinctTags: async () => [],
-  };
+  });
 
   const summaries: Record<string, HeartbeatSummary> = {
     m1: {
@@ -61,14 +62,14 @@ test("QA-036: GetGroupOverviewUseCase excluye monitores en modo debug del estado
     },
   };
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async () => undefined,
     findLast24h: async () => [],
     findHistory: async () => [],
     deleteByMonitor: async () => undefined,
     getSummaries: async () => summaries,
     findLastEventsForMonitors: async () => [],
-  };
+  });
 
   const useCase = new GetGroupOverviewUseCase(monitorsRepo, heartbeats);
   const overview = await useCase.execute("admin-1", "admin", "admin-1", [], "CDC");

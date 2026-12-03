@@ -1,5 +1,4 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import { IFederationEnrollmentTokenRepository } from "../../ports/repositories/federation-enrollment-token-repository";
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
@@ -8,16 +7,13 @@ import { QuotaExceededError, ValidationError } from "../../../domain/errors/doma
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
 import { getErrorMessage } from "../../services/get-error-message";
 import { logger } from "../../../infrastructure/logger";
+import { sha256Hex } from "../../services/hashing";
 
 export interface AcceptEnrollmentInput {
   token: string;
   callerLabel: string;
   callerUrl: string;
   callerSecret: string;
-}
-
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 /**
@@ -40,7 +36,7 @@ export class AcceptEnrollmentUseCase {
   ) {}
 
   async execute(input: AcceptEnrollmentInput): Promise<void> {
-    const consumed = await this.tokens.consumeValid(hashToken(input.token));
+    const consumed = await this.tokens.consumeValid(sha256Hex(input.token));
     if (!consumed) {
       throw new ValidationError("El token de enrollment es inválido o ha expirado");
     }

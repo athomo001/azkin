@@ -40,7 +40,7 @@ const userSchema = new Schema<UserDoc>(
       ref: "User",
       default: null,
       index: true,
-      required: function (this: any): boolean {
+      required: function (this: { role?: string }): boolean {
         return this.role === "viewer";
       },
     },

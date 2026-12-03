@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RunFederationSyncUseCase } from "./run-federation-sync.usecase";
 import {
-  CreateFederatedInstanceData,
   IFederatedInstanceRepository,
 } from "../../ports/repositories/federated-instance-repository";
 import { IFederatedMonitorLinkRepository } from "../../ports/repositories/federated-monitor-link-repository";
@@ -17,6 +16,7 @@ import { ResolveDefaultAlertRecipients } from "../../services/resolve-default-al
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
 import { IFederatedMonitorLink } from "../../../domain/entities/federated-monitor-link";
 import { FEDERATION_REPORTING_THRESHOLD_SECONDS } from "./federation-limits";
+import { stub } from "../../../test-support/stub";
 
 function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -63,7 +63,7 @@ function makeFakeResolver(recipients: string[]): ResolveDefaultAlertRecipients {
 }
 
 test("RunFederationSyncUseCase no hace nada si la instancia no tiene ningun vinculo", async () => {
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => null,
@@ -72,8 +72,8 @@ test("RunFederationSyncUseCase no hace nada si la instancia no tiene ningun vinc
     findAllActive: async () => [makeInstance()],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => makeLink(),
     findAll: async () => [],
     findByLocalMonitorId: async () => [],
@@ -81,12 +81,12 @@ test("RunFederationSyncUseCase no hace nada si la instancia no tiene ningun vinc
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedHeartbeats: IFederatedHeartbeatRepository = {
+  });
+  const federatedHeartbeats = stub<IFederatedHeartbeatRepository>({
     insertMany: async () => undefined,
     findLatest: async () => null,
-  };
-  const client: IFederationClient = {
+  });
+  const client = stub<IFederationClient>({
     requestEnrollment: async () => {
       throw new Error("no debería llamarse");
     },
@@ -94,7 +94,7 @@ test("RunFederationSyncUseCase no hace nada si la instancia no tiene ningun vinc
     syncHeartbeats: async () => {
       throw new Error("no debería llamarse, la instancia no tiene vinculos");
     },
-  };
+  });
   const { mailer, sent } = makeFakeMailer();
   const useCase = new RunFederationSyncUseCase(
     federatedInstances,
@@ -120,7 +120,7 @@ test("RunFederationSyncUseCase persiste heartbeats, marca sincronizacion exitosa
   const markSyncedCalls: string[] = [];
   const inserted: CreateFederatedHeartbeatData[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => instance,
     findAll: async () => [instance],
     findById: async () => instance,
@@ -133,8 +133,8 @@ test("RunFederationSyncUseCase persiste heartbeats, marca sincronizacion exitosa
     setNotifiedDown: async (id, value) => {
       setNotifiedDownCalls.push({ id, value });
     },
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => link,
     findAll: async () => [link],
     findByLocalMonitorId: async () => [link],
@@ -144,14 +144,14 @@ test("RunFederationSyncUseCase persiste heartbeats, marca sincronizacion exitosa
     markSynced: async (id) => {
       markSyncedCalls.push(id);
     },
-  };
-  const federatedHeartbeats: IFederatedHeartbeatRepository = {
+  });
+  const federatedHeartbeats = stub<IFederatedHeartbeatRepository>({
     insertMany: async (data) => {
       inserted.push(...data);
     },
     findLatest: async () => null,
-  };
-  const client: IFederationClient = {
+  });
+  const client = stub<IFederationClient>({
     requestEnrollment: async () => {
       throw new Error("no debería llamarse");
     },
@@ -159,7 +159,7 @@ test("RunFederationSyncUseCase persiste heartbeats, marca sincronizacion exitosa
     syncHeartbeats: async () => [
       { timestamp: new Date().toISOString(), status: 1, ping: 42 },
     ],
-  };
+  });
   const { mailer, sent } = makeFakeMailer();
   const useCase = new RunFederationSyncUseCase(
     federatedInstances,
@@ -190,7 +190,7 @@ test("RunFederationSyncUseCase guarda el heartbeat local con el status numerico 
   const markSyncedCalls: string[] = [];
   const savedLocalHeartbeats: { monitorId: string; status: unknown; ping: number | null }[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => instance,
     findAll: async () => [instance],
     findById: async () => instance,
@@ -199,8 +199,8 @@ test("RunFederationSyncUseCase guarda el heartbeat local con el status numerico 
     findAllActive: async () => [instance],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => link,
     findAll: async () => [link],
     findByLocalMonitorId: async () => [link],
@@ -210,21 +210,21 @@ test("RunFederationSyncUseCase guarda el heartbeat local con el status numerico 
     markSynced: async (id) => {
       markSyncedCalls.push(id);
     },
-  };
-  const federatedHeartbeats: IFederatedHeartbeatRepository = {
+  });
+  const federatedHeartbeats = stub<IFederatedHeartbeatRepository>({
     insertMany: async () => undefined,
     findLatest: async () => null,
-  };
+  });
   // Status DOWN (0) a propósito: el bug original re-mapeaba con un ternario que además rompía por
   // el cast string->Number, y por separado un `if (status)` en otro lugar del código trataba 0
   // como falsy — este caso cubre que 0 se propague igual que cualquier otro valor.
-  const client: IFederationClient = {
+  const client = stub<IFederationClient>({
     requestEnrollment: async () => {
       throw new Error("no debería llamarse");
     },
     listRemoteMonitors: async () => [],
     syncHeartbeats: async () => [{ timestamp: new Date().toISOString(), status: 0, ping: null }],
-  };
+  });
   const localHeartbeats = {
     save: async (beat: any) => {
       savedLocalHeartbeats.push(beat);
@@ -261,7 +261,7 @@ test("RunFederationSyncUseCase notifica 'sin reportar' solo tras superar el umbr
   const link = makeLink();
   const setNotifiedDownCalls: boolean[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => overdueInstance,
     findAll: async () => [overdueInstance],
     findById: async () => overdueInstance,
@@ -272,8 +272,8 @@ test("RunFederationSyncUseCase notifica 'sin reportar' solo tras superar el umbr
     setNotifiedDown: async (_id, value) => {
       setNotifiedDownCalls.push(value);
     },
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => link,
     findAll: async () => [link],
     findByLocalMonitorId: async () => [link],
@@ -281,12 +281,12 @@ test("RunFederationSyncUseCase notifica 'sin reportar' solo tras superar el umbr
     findByFederatedInstanceId: async () => [link],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedHeartbeats: IFederatedHeartbeatRepository = {
+  });
+  const federatedHeartbeats = stub<IFederatedHeartbeatRepository>({
     insertMany: async () => undefined,
     findLatest: async () => null,
-  };
-  const client: IFederationClient = {
+  });
+  const client = stub<IFederationClient>({
     requestEnrollment: async () => {
       throw new Error("no debería llamarse");
     },
@@ -294,7 +294,7 @@ test("RunFederationSyncUseCase notifica 'sin reportar' solo tras superar el umbr
     syncHeartbeats: async () => {
       throw new Error("peer inalcanzable");
     },
-  };
+  });
   const { mailer, sent } = makeFakeMailer();
   const useCase = new RunFederationSyncUseCase(
     federatedInstances,

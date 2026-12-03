@@ -13,6 +13,7 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 import { IPasswordHasher } from "../../ports/services/security";
+import { stub } from "../../../test-support/stub";
 
 // QA-021: la purga exige la contraseña actual de quien la ejecuta.
 const ACTOR: IUser = {
@@ -63,7 +64,7 @@ function makeSeedAdmin(): IUser {
 }
 
 function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepository["deleteAllUsersExcept"]): IUserRepository {
-  return {
+  return stub<IUserRepository>({
     create: async () => { throw new Error("not implemented"); },
     findByEmail: async () => null,
     findByIdentifier: async (identifier) => (seedAdmin && (seedAdmin.email === identifier || seedAdmin.username === identifier) ? seedAdmin : null),
@@ -84,7 +85,7 @@ function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepo
     deleteViewer: async () => true,
     updatePreferences: async () => undefined,
     deleteAllUsersExcept: deleteAllUsersExcept ?? (async () => ({ deletedAdmins: 0, deletedViewers: 0 })),
-  };
+  });
 }
 
 function makeDeps(overrides: {
@@ -97,7 +98,7 @@ function makeDeps(overrides: {
   scheduler?: Partial<IScheduler>;
 }) {
   const unscheduled: string[] = [];
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
     findById: async () => null,
@@ -108,7 +109,7 @@ function makeDeps(overrides: {
     findAllActive: async () => [makeMonitor()],
     distinctTags: async () => [],
     ...overrides.monitors,
-  };
+  });
   const notifications: INotificationRepository = {
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
@@ -128,20 +129,20 @@ function makeDeps(overrides: {
     deleteAll: async () => 1,
     ...overrides.apiKeys,
   };
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 5,
     ...overrides.auditLog,
-  };
-  const backups: IBackupRepository = {
+  });
+  const backups = stub<IBackupRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
     findById: async () => null,
     deleteAll: async () => 4,
     ...overrides.backups,
-  };
+  });
   const scheduler: IScheduler = {
     start: async () => undefined,
     schedule: () => undefined,

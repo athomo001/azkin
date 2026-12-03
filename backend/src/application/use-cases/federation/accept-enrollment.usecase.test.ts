@@ -16,6 +16,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { QuotaExceededError, ValidationError } from "../../../domain/errors/domain-error";
 import { encryptPrivateKey, decryptPrivateKey } from "../../../infrastructure/security/tls-key-cipher";
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
+import { stub } from "../../../test-support/stub";
 
 const ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
 
@@ -41,7 +42,7 @@ function makeFakes(opts: { activeCount?: number; validToken?: ConsumedFederation
     create: async () => undefined,
     consumeValid: async () => (opts.validToken === undefined ? { createdById: "admin-1" } : opts.validToken),
   };
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async (data) => {
       created.push(data);
       return makeInstance({ label: data.label, remoteUrl: data.remoteUrl, remoteSecretEncrypted: data.remoteSecretEncrypted });
@@ -53,13 +54,13 @@ function makeFakes(opts: { activeCount?: number; validToken?: ConsumedFederation
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { tokens, federatedInstances, auditLog, created };
 }
 

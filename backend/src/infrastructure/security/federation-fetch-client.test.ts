@@ -7,7 +7,7 @@ import { ValidationError } from "../../domain/errors/domain-error";
 
 const peer = { remoteUrl: "https://par.example", secret: "s" };
 
-function clientReturning(body: BodyInit | null, init: ResponseInit = {}) {
+function clientReturning(body: ConstructorParameters<typeof Response>[0], init: ResponseInit = {}) {
   const calls: RequestInit[] = [];
   const client = new FederationFetchClient(async (_url, requestInit) => {
     calls.push(requestInit ?? {});

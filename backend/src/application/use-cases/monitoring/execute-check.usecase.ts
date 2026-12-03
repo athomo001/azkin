@@ -151,9 +151,9 @@ export class ExecuteCheckUseCase {
       // QA-032: el error original se conserva siempre; antes se reemplazaba por completo y la
       // causa real (TLS, timeout, conexión rechazada) se perdía.
       msg: isLocalNetworkDown ? `${beatMsg ?? "Fallo del chequeo"} · posible corte de Internet del servidor (ISP Outage)` : beatMsg,
-      certExpiry: (result as any).certExpiry,
-      certExpiryAt: (result as any).certExpiryAt,
-      domainExpiry: (result as any).domainExpiry,
+      certExpiry: result.certExpiry,
+      certExpiryAt: result.certExpiryAt,
+      domainExpiry: result.domainExpiry,
       isLocalNetworkDown,
       debug,
       errorCode,

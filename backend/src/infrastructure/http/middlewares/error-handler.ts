@@ -11,7 +11,6 @@ interface ErrorBody {
  * Middleware centralizado de Express para el manejo de errores.
  * Intercepta excepciones de tipo DomainError y formatea la respuesta en un envelope estandarizado.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(
   err: unknown,
   _req: Request,

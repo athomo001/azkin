@@ -1,5 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
 import crypto from "crypto";
+import { sha256Hex } from "./hashing";
 
 export const SPONSOR_PROJECT_ID = "azkin";
 export const SPONSOR_TOKEN_PREFIX = "AZK1";
@@ -85,7 +86,7 @@ export function verifySponsorUnlockToken(
     if (!ok) {
       return invalid;
     }
-    const fingerprint = crypto.createHash("sha256").update(trimmed).digest("hex").slice(0, 16);
+    const fingerprint = sha256Hex(trimmed).slice(0, 16);
     return { valid: true, version: prefix, fingerprint };
   } catch {
     return invalid;

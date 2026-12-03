@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { IFederationEnrollmentTokenRepository } from "../../ports/repositories/federation-enrollment-token-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ValidationError } from "../../../domain/errors/domain-error";
+import { sha256Hex } from "../../services/hashing";
 
 const TOKEN_TTL_MS = 20 * 60 * 1000; // 20 minutos
 
@@ -15,10 +16,6 @@ export interface CreateEnrollmentTokenOutput {
    * sola vez para unirse — el Admin solo copia "un código", no dos datos separados. */
   code: string;
   expiresAt: Date;
-}
-
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 /**
@@ -42,7 +39,7 @@ export class CreateEnrollmentTokenUseCase {
     }
 
     const token = crypto.randomBytes(32).toString("hex");
-    const tokenHash = hashToken(token);
+    const tokenHash = sha256Hex(token);
     const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
 
     await this.tokens.create({ tokenHash, createdById: input.actorId, expiresAt });

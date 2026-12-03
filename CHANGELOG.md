@@ -32,6 +32,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - nginx: `connect-src 'self'`, `Permissions-Policy`, gzip y cache inmutable de estáticos con hash (QA-052).
 - Contenedores con límites de memoria, CPU y procesos, rotación de logs, `no-new-privileges`; backend con sistema de archivos de solo lectura; imágenes base fijadas por digest; runtime sin pnpm (QA-053, QA-060).
 - Apagado ordenado: se detienen los chequeos, se cierran los sockets, el HTTP y MongoDB, con salida forzada a los 8 s. Una promesa rechazada sin manejar se registra en vez de pasar desapercibida (QA-048).
+- Backend: ESLint (`pnpm lint`) y typecheck de los tests (`pnpm typecheck:test`); los dobles de prueba quedaban desalineados con sus interfaces sin que nadie lo notara. Sin `any` en el código de producción; hash SHA-256 y comparación en tiempo constante en un solo módulo (antes, siete copias) (QA-058).
 
 ### Fixed
 

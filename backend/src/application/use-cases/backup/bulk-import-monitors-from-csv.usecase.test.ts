@@ -6,6 +6,7 @@ import { IMonitorRepository, CreateMonitorData } from "../../ports/repositories/
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -29,7 +30,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 
 function makeMonitorsRepo(existing: IMonitor[]): IMonitorRepository & { created: CreateMonitorData[] } {
   const created: CreateMonitorData[] = [];
-  return {
+  return stub<IMonitorRepository & { created: CreateMonitorData[] }>({
     created,
     create: async (data) => {
       created.push(data);
@@ -42,7 +43,7 @@ function makeMonitorsRepo(existing: IMonitor[]): IMonitorRepository & { created:
     deleteMany: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 }
 
 const scheduler: IScheduler = {
@@ -54,12 +55,12 @@ const scheduler: IScheduler = {
   receivePushHeartbeat: async () => undefined,
 };
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 test("BulkImportMonitorsFromCsvUseCase importa filas válidas y acumula errores de filas inválidas sin abortar el lote", async () => {
   const monitors = makeMonitorsRepo([]);

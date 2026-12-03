@@ -241,7 +241,8 @@ import { licenseNotice } from "./infrastructure/http/middlewares/license-notice"
 import { asyncHandler } from "./infrastructure/http/middlewares/async-handler";
 import { GetMetricsUseCase } from "./application/use-cases/system/get-metrics.usecase";
 import { MetricsController } from "./infrastructure/http/controllers/metrics.controller";
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// package.json queda fuera de rootDir: se lee en ejecución en vez de importarlo.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const appVersion: string = require("../package.json").version;
 
 /** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */

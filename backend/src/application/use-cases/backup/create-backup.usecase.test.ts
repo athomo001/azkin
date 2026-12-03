@@ -11,6 +11,7 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { INotification } from "../../../domain/entities/notification";
 import { IUser } from "../../../domain/entities/user";
 import { IBackup } from "../../../domain/entities/backup";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -78,7 +79,7 @@ function makeNotification(overrides: Partial<INotification> = {}): INotification
   };
 }
 
-const noopMonitors: IMonitorRepository = {
+const noopMonitors = stub<IMonitorRepository>({
   create: async () => { throw new Error("not implemented"); },
   findAll: async () => [],
   findById: async () => null,
@@ -88,9 +89,9 @@ const noopMonitors: IMonitorRepository = {
   deleteAll: async () => 0,
   findAllActive: async () => [],
   distinctTags: async () => [],
-};
+});
 
-const noopUsers: IUserRepository = {
+const noopUsers = stub<IUserRepository>({
   create: async () => { throw new Error("not implemented"); },
   findByEmail: async () => null,
   findByIdentifier: async () => null,
@@ -111,7 +112,7 @@ const noopUsers: IUserRepository = {
   deleteViewer: async () => true,
   updatePreferences: async () => undefined,
   deleteAllUsersExcept: async () => ({ deletedAdmins: 0, deletedViewers: 0 }),
-};
+});
 
 const noopNotifications: INotificationRepository = {
   create: async () => { throw new Error("not implemented"); },
@@ -124,7 +125,7 @@ const noopNotifications: INotificationRepository = {
 
 function makeBackupsRepo(overrides: Partial<IBackupRepository> = {}) {
   const created: { userId: string; strategy: string; payload: unknown }[] = [];
-  const repo: IBackupRepository = {
+  const repo = stub<IBackupRepository>({
     create: async (data) => {
       created.push(data);
       return { id: "backup-1", userId: data.userId, strategy: data.strategy, payload: data.payload, createdAt: new Date() } as IBackup;
@@ -133,16 +134,16 @@ function makeBackupsRepo(overrides: Partial<IBackupRepository> = {}) {
     findById: async () => null,
     deleteAll: async () => 0,
     ...overrides,
-  };
+  });
   return { repo, created };
 }
 
-const noopAuditLog: IAuditLogRepository = {
+const noopAuditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 test("CreateBackupUseCase incluye monitores, canales y admins/viewers en el mismo respaldo (atómico)", async () => {
   const monitors: IMonitorRepository = { ...noopMonitors, findAll: async () => [makeMonitor()] };

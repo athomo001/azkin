@@ -11,6 +11,7 @@ import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-reposit
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IFederatedMonitorLink } from "../../../domain/entities/federated-monitor-link";
+import { stub } from "../../../test-support/stub";
 
 function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -33,7 +34,7 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
   const savedHeartbeats: any[] = [];
   const createdLinks: CreateFederatedMonitorLinkData[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -42,9 +43,9 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => {
       createdMonitors.push(data);
@@ -53,24 +54,18 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async (data) => {
       savedHeartbeats.push(data);
       return data as any;
     },
     getSummaries: async () => ({}),
     findHistory: async () => [],
-    findRecent: async () => [],
-    getIncidentLog: async () => [],
-    getAvailabilityKPI: async () => 100,
-    getUptimeStats: async () => ({ uptimeSeconds: 100, downtimeSeconds: 0 }),
-    findRecentIncidents: async () => [],
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => {
       createdLinks.push(data);
       return { id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink;
@@ -80,7 +75,7 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -88,12 +83,12 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new AutoLinkFederatedMonitorsUseCase(
     federatedInstances,
@@ -121,7 +116,7 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
 test("AutoLinkFederatedMonitorsUseCase inicializa el heartbeat aunque el remoto esté DOWN (status numérico 0, falsy en JS)", async () => {
   const savedHeartbeats: any[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -130,39 +125,33 @@ test("AutoLinkFederatedMonitorsUseCase inicializa el heartbeat aunque el remoto 
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => ({ id: `local-${data.name}`, ...data, isActive: true } as IMonitor),
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async (data) => {
       savedHeartbeats.push(data);
       return data as any;
     },
     getSummaries: async () => ({}),
     findHistory: async () => [],
-    findRecent: async () => [],
-    getIncidentLog: async () => [],
-    getAvailabilityKPI: async () => 100,
-    getUptimeStats: async () => ({ uptimeSeconds: 100, downtimeSeconds: 0 }),
-    findRecentIncidents: async () => [],
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => ({ id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink),
     findByFederatedInstanceId: async () => [],
     findByLocalMonitorId: async () => [],
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -170,12 +159,12 @@ test("AutoLinkFederatedMonitorsUseCase inicializa el heartbeat aunque el remoto 
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new AutoLinkFederatedMonitorsUseCase(federatedInstances, links, monitors, listRemoteMonitors, auditLog, heartbeats);
 
@@ -189,7 +178,7 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
   const createdMonitors: CreateMonitorData[] = [];
   const createdLinks: CreateFederatedMonitorLinkData[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -198,9 +187,9 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => {
       // Simula la validación real del schema: type "port" exige el campo `port`.
@@ -213,21 +202,15 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async (data) => data as any,
     getSummaries: async () => ({}),
     findHistory: async () => [],
-    findRecent: async () => [],
-    getIncidentLog: async () => [],
-    getAvailabilityKPI: async () => 100,
-    getUptimeStats: async () => ({ uptimeSeconds: 100, downtimeSeconds: 0 }),
-    findRecentIncidents: async () => [],
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => {
       createdLinks.push(data);
       return { id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink;
@@ -237,7 +220,7 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -247,12 +230,12 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new AutoLinkFederatedMonitorsUseCase(
     federatedInstances,
@@ -275,7 +258,7 @@ test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monit
 test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear monitores tipo \"port\"", async () => {
   const createdMonitors: CreateMonitorData[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -284,9 +267,9 @@ test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => {
       createdMonitors.push(data);
@@ -295,17 +278,16 @@ test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => ({ id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink),
     findByFederatedInstanceId: async () => [],
     findByLocalMonitorId: async () => [],
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -313,12 +295,12 @@ test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new AutoLinkFederatedMonitorsUseCase(federatedInstances, links, monitors, listRemoteMonitors, auditLog);
 
@@ -330,7 +312,7 @@ test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear
 });
 
 test("AutoLinkFederatedMonitorsUseCase avisa por Socket.IO cuando crea vínculos nuevos, para refrescar el dashboard sin F5 (AZ-050)", async () => {
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -339,32 +321,31 @@ test("AutoLinkFederatedMonitorsUseCase avisa por Socket.IO cuando crea vínculos
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
-  const monitors: IMonitorRepository = {
+  });
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => ({ id: "local-1", ...data, isActive: true } as IMonitor),
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => ({ id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink),
     findByFederatedInstanceId: async () => [],
     findByLocalMonitorId: async () => [],
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
   const listRemoteMonitors = {
     execute: async () => [{ id: "remote-1", name: "sitio", type: "http", target: "https://sitio.com", lastStatus: 1, lastPing: 10 }],
   } as unknown as ListRemoteMonitorsUseCase;
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   const publishCalls: string[] = [];
   const realtimePublisher = {
     publishHeartbeat: () => {},
@@ -393,7 +374,7 @@ test("AutoLinkFederatedMonitorsUseCase avisa por Socket.IO cuando crea vínculos
 });
 
 test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó ningún vínculo nuevo", async () => {
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -402,8 +383,8 @@ test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó nin
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
-  const monitors: IMonitorRepository = {
+  });
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async () => {
       throw new Error("no debería crear nada, no hay monitores remotos");
@@ -411,9 +392,8 @@ test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó nin
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
-  const links: IFederatedMonitorLinkRepository = {
+  });
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => {
       throw new Error("no debería crear vínculos");
     },
@@ -422,14 +402,14 @@ test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó nin
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
   const listRemoteMonitors = { execute: async () => [] } as unknown as ListRemoteMonitorsUseCase;
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   const publishCalls: string[] = [];
   const realtimePublisher = {
     publishHeartbeat: () => {},
@@ -458,7 +438,7 @@ test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó nin
 });
 
 test("AutoLinkFederatedMonitorsUseCase registra el vínculo recíproco en el par (AZ-050: sin esto el gráfico Multi-Nodo solo aparecía del lado que importó)", async () => {
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -467,25 +447,24 @@ test("AutoLinkFederatedMonitorsUseCase registra el vínculo recíproco en el par
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     create: async (data) => ({ id: "local-google", ...data, isActive: true } as IMonitor),
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => ({ id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink),
     findByFederatedInstanceId: async () => [],
     findByLocalMonitorId: async () => [],
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -493,12 +472,12 @@ test("AutoLinkFederatedMonitorsUseCase registra el vínculo recíproco en el par
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const registerCalls: any[] = [];
   const client = {
@@ -532,7 +511,7 @@ test("AutoLinkFederatedMonitorsUseCase previene creaciones duplicadas ante ejecu
   const createdMonitors: CreateMonitorData[] = [];
   const localList: IMonitor[] = [];
 
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
     countActive: async () => 1,
@@ -541,9 +520,9 @@ test("AutoLinkFederatedMonitorsUseCase previene creaciones duplicadas ante ejecu
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
     create: async () => makeInstance(),
-  };
+  });
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => localList,
     create: async (data) => {
       createdMonitors.push(data);
@@ -554,17 +533,16 @@ test("AutoLinkFederatedMonitorsUseCase previene creaciones duplicadas ante ejecu
     findById: async () => null,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => ({ id: `link-${data.localMonitorId}`, ...data } as IFederatedMonitorLink),
     findByFederatedInstanceId: async () => [],
     findByLocalMonitorId: async () => [],
     markSynced: async () => undefined,
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
-  };
+  });
 
   const listRemoteMonitors = {
     execute: async () => [
@@ -572,12 +550,12 @@ test("AutoLinkFederatedMonitorsUseCase previene creaciones duplicadas ante ejecu
     ],
   } as unknown as ListRemoteMonitorsUseCase;
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new AutoLinkFederatedMonitorsUseCase(
     federatedInstances,
@@ -588,7 +566,7 @@ test("AutoLinkFederatedMonitorsUseCase previene creaciones duplicadas ante ejecu
   );
 
   // Ejecutamos en paralelo para simular la condición de carrera
-  const [res1, res2] = await Promise.all([
+  await Promise.all([
     useCase.execute("admin-1", "instance-1"),
     useCase.execute("admin-1", "instance-1"),
   ]);

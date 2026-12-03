@@ -15,6 +15,7 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
 import { NetworkDiagnostics } from "../../../infrastructure/services/network-diagnostics";
+import { stub } from "../../../test-support/stub";
 
 // `NetworkDiagnostics.checkIsLocalNetworkDown()` hace una resolución DNS real (ver
 // infrastructure/services/network-diagnostics.ts) — en un entorno de test sin egress de DNS
@@ -101,7 +102,7 @@ function makeTypedRegistry(results: Partial<Record<"http" | "ping" | "port", Che
 
 function makeHeartbeats(): IHeartbeatRepository & { saved: IHeartbeat[] } {
   const saved: IHeartbeat[] = [];
-  return {
+  return stub<IHeartbeatRepository & { saved: IHeartbeat[] }>({
     saved,
     save: async (beat) => {
       saved.push(beat);
@@ -112,17 +113,17 @@ function makeHeartbeats(): IHeartbeatRepository & { saved: IHeartbeat[] } {
     deleteByMonitor: async () => undefined,
     getSummaries: async () => ({} as Record<string, HeartbeatSummary>),
     findLastEventsForMonitors: async () => [],
-  };
+  });
 }
 
 function makeRealtime(): IRealtimePublisher & { published: IHeartbeat[] } {
   const published: IHeartbeat[] = [];
-  return {
+  return stub<IRealtimePublisher & { published: IHeartbeat[] }>({
     published,
     publishHeartbeat: (_monitor, beat) => {
       published.push(beat);
     },
-  };
+  });
 }
 
 function makeNotifier(): INotifier & { events: NotificationEvent[] } {

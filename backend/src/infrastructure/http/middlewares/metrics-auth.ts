@@ -1,19 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import { NextFunction, Request, Response } from "express";
 import { Env } from "../../config/env";
-
-/** Compara dos strings en tiempo constante, sin filtrar longitud vía early-exit del `===`. */
-function timingSafeEqualString(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) {
-    // Igual costo que una comparación real, para no filtrar la longitud por temporización.
-    crypto.timingSafeEqual(bufA, bufA);
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+import { constantTimeEqual } from "../../../application/services/hashing";
 
 /**
  * Middleware de autenticación para `/metrics`.
@@ -29,7 +17,7 @@ export function makeMetricsAuth(env: Env) {
     let authorized = false;
 
     if (env.prometheusApiKey) {
-      if (providedKey && timingSafeEqualString(providedKey, env.prometheusApiKey)) {
+      if (providedKey && constantTimeEqual(providedKey, env.prometheusApiKey)) {
         authorized = true;
       }
     } else if (env.prometheusUser && env.prometheusPass) {
@@ -39,7 +27,7 @@ export function makeMetricsAuth(env: Env) {
         const separatorIdx = decoded.indexOf(":");
         const user = separatorIdx >= 0 ? decoded.slice(0, separatorIdx) : decoded;
         const pass = separatorIdx >= 0 ? decoded.slice(separatorIdx + 1) : "";
-        if (timingSafeEqualString(user, env.prometheusUser) && timingSafeEqualString(pass, env.prometheusPass)) {
+        if (constantTimeEqual(user, env.prometheusUser) && constantTimeEqual(pass, env.prometheusPass)) {
           authorized = true;
         }
       }

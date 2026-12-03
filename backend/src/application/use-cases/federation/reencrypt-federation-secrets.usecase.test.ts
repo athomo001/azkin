@@ -9,6 +9,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { ValidationError } from "../../../domain/errors/domain-error";
 import { decryptPrivateKey, encryptPrivateKey } from "../../../infrastructure/security/tls-key-cipher";
 import { resolveTlsEncryptionKey } from "../../../infrastructure/config/resolve-tls-encryption-key";
+import { stub } from "../../../test-support/stub";
 
 const KEY_A = crypto.randomBytes(32).toString("hex");
 const KEY_B = crypto.randomBytes(32).toString("hex");
@@ -42,7 +43,7 @@ function makeDeps(initial: IFederatedInstance[]) {
     },
   };
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       audits.push(data);
       return { id: `audit-${audits.length}`, createdAt: new Date(), ...data };
@@ -50,7 +51,7 @@ function makeDeps(initial: IFederatedInstance[]) {
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new ReencryptFederationSecretsUseCase(repo, decryptPrivateKey, encryptPrivateKey, auditLog);
   return { useCase, store, audits, updates };

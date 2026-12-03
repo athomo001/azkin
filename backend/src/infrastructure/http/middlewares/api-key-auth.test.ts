@@ -9,6 +9,7 @@ import { IApiKey } from "../../../domain/entities/api-key";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { IUser } from "../../../domain/entities/user";
 import { UnauthorizedError, ForbiddenError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 const PLAIN_KEY = "azk_test-key-value";
 const KEY_HASH = crypto.createHash("sha256").update(PLAIN_KEY).digest("hex");
@@ -38,7 +39,7 @@ function fakeReq(headers: Record<string, string>, method = "GET"): Request {
 
 function makeRepo(apiKey: IApiKey | null): IApiKeyRepository & { touched: string[] } {
   const touched: string[] = [];
-  return {
+  return stub<IApiKeyRepository & { touched: string[] }>({
     touched,
     create: async () => apiKey!,
     findByHash: async (hash) => (apiKey && hash === apiKey.keyHash ? apiKey : null),
@@ -47,7 +48,7 @@ function makeRepo(apiKey: IApiKey | null): IApiKeyRepository & { touched: string
     touchLastUsed: async (id) => {
       touched.push(id);
     },
-  };
+  });
 }
 
 test("apiKeyAuth rechaza la petición si falta el header X-API-Key", async () => {

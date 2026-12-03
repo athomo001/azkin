@@ -6,6 +6,7 @@ import { IAuditLogRepository } from "../../ports/repositories/audit-log-reposito
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IAuditLog } from "../../../domain/entities/audit-log";
 import { IUser } from "../../../domain/entities/user";
+import { stub } from "../../../test-support/stub";
 
 function makeUser(id: string, overrides: Partial<IUser> = {}): IUser {
   return {
@@ -44,12 +45,12 @@ test("ListAuditLogUseCase resuelve el email del actor para cada entrada", async 
   const admin1 = makeUser("admin-1", { email: "admin1@azkin.test" });
   const entry = makeEntry({ actorId: "admin-1" });
 
-  const auditLogRepo: IAuditLogRepository = {
+  const auditLogRepo = stub<IAuditLogRepository>({
     record: async () => entry,
     listRecent: async () => [entry],
     listAll: async () => [entry],
     deleteAll: async () => 0,
-  };
+  });
   const users = makeUsersRepo(new Map([["admin-1", admin1]]));
 
   const useCase = new ListAuditLogUseCase(auditLogRepo, users);
@@ -63,12 +64,12 @@ test("ListAuditLogUseCase resuelve el email del actor para cada entrada", async 
 test("ListAuditLogUseCase marca 'Usuario eliminado' si el actor ya no existe", async () => {
   const entry = makeEntry({ actorId: "admin-borrado" });
 
-  const auditLogRepo: IAuditLogRepository = {
+  const auditLogRepo = stub<IAuditLogRepository>({
     record: async () => entry,
     listRecent: async () => [entry],
     listAll: async () => [entry],
     deleteAll: async () => 0,
-  };
+  });
   const users = makeUsersRepo(new Map());
 
   const useCase = new ListAuditLogUseCase(auditLogRepo, users);
@@ -81,12 +82,12 @@ test("ListAuditLogUseCase resuelve correctamente el email de un actor Viewer (no
   const viewer = makeUser("viewer-1", { role: "viewer", email: undefined, username: "viewer-tv" });
   const entry = makeEntry({ actorId: "viewer-1", action: "LOGIN_SUCCESS", targetType: "user" });
 
-  const auditLogRepo: IAuditLogRepository = {
+  const auditLogRepo = stub<IAuditLogRepository>({
     record: async () => entry,
     listRecent: async () => [entry],
     listAll: async () => [entry],
     deleteAll: async () => 0,
-  };
+  });
   const users = makeUsersRepo(new Map([["viewer-1", viewer]]));
 
   const useCase = new ListAuditLogUseCase(auditLogRepo, users);
@@ -104,12 +105,12 @@ test("ListAuditLogUseCase usa attemptedIdentifier cuando actorId es nulo (login 
     metadata: { attemptedIdentifier: "nadie@azkin.test", reason: "unknown_identifier" },
   });
 
-  const auditLogRepo: IAuditLogRepository = {
+  const auditLogRepo = stub<IAuditLogRepository>({
     record: async () => entry,
     listRecent: async () => [entry],
     listAll: async () => [entry],
     deleteAll: async () => 0,
-  };
+  });
   const users = makeUsersRepo(new Map());
 
   const useCase = new ListAuditLogUseCase(auditLogRepo, users);

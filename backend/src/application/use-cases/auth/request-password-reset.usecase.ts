@@ -4,6 +4,7 @@ import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IMailer } from "../../ports/services/mailer";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { AttemptThrottle, throttleKey } from "../../services/attempt-throttle";
+import { sha256Hex } from "../../services/hashing";
 
 const TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutos
 const LOGO_CID = "azkin-logo";
@@ -12,10 +13,6 @@ const HTML_ESCAPE_MAP: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">"
 export interface RequestPasswordResetInput {
   email: string;
   appUrl?: string;
-}
-
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 function escapeHtml(value: string): string {
@@ -133,7 +130,7 @@ export class RequestPasswordResetUseCase {
     }
 
     const token = crypto.randomBytes(32).toString("hex");
-    const tokenHash = hashToken(token);
+    const tokenHash = sha256Hex(token);
     const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
     await this.users.setPasswordResetToken(user.id, tokenHash, expiresAt);
 

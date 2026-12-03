@@ -5,6 +5,7 @@ import { IAuthSession } from "../../domain/entities/auth-session";
 import { IAuthSessionRepository } from "../ports/repositories/auth-session-repository";
 import { ITokenService } from "../ports/services/security";
 import { REFRESH_TOKEN_EXPIRES_IN_SECONDS, TV_SESSION_EXPIRES_IN_SECONDS } from "./session-tokens";
+import { sha256Hex } from "./hashing";
 
 /**
  * Margen en el que el `jti` anterior a una rotación sigue sirviendo. Dos pestañas que recargan a
@@ -35,10 +36,6 @@ function newJti(): string {
   return crypto.randomUUID();
 }
 
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
-
 /**
  * Ciclo de vida de las sesiones (QA-041): login, rotación del refresh token con detección de
  * reuso, canje único de refresh tokens anteriores a las sesiones, y cierre.
@@ -61,7 +58,7 @@ export class AuthSessionService {
    * una sola vez (se guarda su hash): devuelve null si ya se usó fuera del margen.
    */
   async startFromLegacy(user: IUser, legacyRefreshToken: string, meta: SessionMeta = {}): Promise<IssuedSession | null> {
-    const legacyHash = hashToken(legacyRefreshToken);
+    const legacyHash = sha256Hex(legacyRefreshToken);
     const created = await this.create(user, meta, legacyHash);
     if (created) return created;
     // Ya canjeado: dentro del margen es otra pestaña renovando a la vez, recibe la misma sesión.

@@ -7,10 +7,11 @@ import { IUserRepository } from "../../../application/ports/repositories/user-re
 import { IPasswordHasher } from "../../../application/ports/services/security";
 import { IAuditLogRepository, RecordAuditLogData } from "../../../application/ports/repositories/audit-log-repository";
 import { IUser } from "../../../domain/entities/user";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../../../domain/errors/domain-error";
+import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 import { errorHandler } from "../middlewares/error-handler";
 import { validateBody } from "../middlewares/validate";
 import { changeOwnPasswordSchema, changeViewerPasswordSchema } from "../schemas/user.schema";
+import { stub } from "../../../test-support/stub";
 
 function makeUser(overrides: Partial<IUser> = {}): IUser {
   return {
@@ -28,7 +29,7 @@ function makeUser(overrides: Partial<IUser> = {}): IUser {
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
   const calls: RecordAuditLogData[] = [];
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       calls.push(data);
       return { id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data } as never;
@@ -36,7 +37,7 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { auditLog, calls };
 }
 

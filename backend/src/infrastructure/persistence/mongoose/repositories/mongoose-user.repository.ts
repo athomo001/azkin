@@ -165,7 +165,7 @@ export class MongooseUserRepository implements IUserRepository {
     data: UpdateViewerPermissionsData,
   ): Promise<IUser | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (data.permissions !== undefined) {
       updateData.permissions = data.permissions.map((p) => ({
         type: p.type,

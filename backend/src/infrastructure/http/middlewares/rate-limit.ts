@@ -1,6 +1,6 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { sha256Hex } from "../../../application/services/hashing";
 
 /**
  * Limitador de fuerza bruta para los endpoints de autenticación.
@@ -32,7 +32,7 @@ export function makeCredentialRateLimiter(headerName: string, maxRequests: numbe
     keyGenerator: (req) => {
       const raw = req.headers[headerName.toLowerCase()];
       const credential = Array.isArray(raw) ? raw[0] : raw;
-      if (credential) return `cred:${crypto.createHash("sha256").update(credential).digest("hex")}`;
+      if (credential) return `cred:${sha256Hex(credential)}`;
       return `ip:${ipKeyGenerator(req.ip ?? "unknown")}`;
     },
     message: { error: { code: "RATE_LIMITED", message: "Demasiadas peticiones. Intenta de nuevo más tarde." } },
@@ -58,7 +58,7 @@ export function makePushRateLimiters() {
     limit: 30,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => `push:${crypto.createHash("sha256").update(String(req.params.pushToken ?? "")).digest("hex")}`,
+    keyGenerator: (req) => `push:${sha256Hex(String(req.params.pushToken ?? ""))}`,
     message,
   });
   return [perIp, perToken];

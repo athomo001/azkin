@@ -1,7 +1,7 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
 import { AttemptPolicy, IAttemptThrottleRepository } from "../ports/repositories/attempt-throttle-repository";
 import { TooManyAttemptsError } from "../../domain/errors/domain-error";
+import { sha256Hex } from "./hashing";
 
 const MINUTE = 60_000;
 
@@ -27,7 +27,7 @@ export const PASSWORD_RESET_EMAIL_POLICY: AttemptPolicy = {
 
 /** Clave estable y sin datos personales en claro (la colección no guarda emails). */
 export function throttleKey(scope: string, value: string): string {
-  return `${scope}:${crypto.createHash("sha256").update(value.trim().toLowerCase()).digest("hex")}`;
+  return `${scope}:${sha256Hex(value.trim().toLowerCase())}`;
 }
 
 export class AttemptThrottle {
