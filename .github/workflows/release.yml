@@ -3,7 +3,8 @@ name: Release
 # Lo llama ci.yml tras pasar todas las verificaciones en main o develop.
 #   main    → versión estable X.Y.Z: CHANGELOG y package.json actualizados, tag vX.Y.Z, imágenes
 #             X.Y.Z, X.Y, X y latest, GitHub Release con las notas del CHANGELOG.
-#   develop → versión de prueba X.Y.Z-dev.N: imágenes X.Y.Z-dev.N y develop. Sin tag ni release.
+#   develop → versión de prueba X.Y.Z-dev.N: imágenes X.Y.Z-dev.N y develop, y un pre-release
+#             vX.Y.Z-dev.N con lo pendiente del CHANGELOG (nunca queda como "Latest").
 on:
   workflow_call:
 
@@ -126,7 +127,6 @@ jobs:
   github-release:
     name: GitHub Release
     needs: [version, images]
-    if: needs.version.outputs.channel == 'stable'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -143,12 +143,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
           set -euo pipefail
           if gh release view "v$VERSION" > /dev/null 2>&1; then exit 0; fi
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # En develop las notas son lo pendiente de publicar ([Unreleased]).
+          section="$VERSION"
+          if [ "$CHANNEL" = dev ]; then section=Unreleased; fi
           {
-            node scripts/release/version.mjs notes "$VERSION"
+            node scripts/release/version.mjs notes "$section"
             echo
             echo "### Imágenes"
             echo
@@ -157,8 +162,14 @@ jobs:
             echo "ghcr.io/$owner/azkin-frontend:$VERSION"
             echo '```'
           } > notes.md
-          gh release create "v$VERSION" --verify-tag --title "Azkin v$VERSION" --notes-file notes.md
+          if [ "$CHANNEL" = stable ]; then
+            gh release create "v$VERSION" --verify-tag --title "Azkin v$VERSION" --notes-file notes.md
+          else
+            # El tag se crea sobre el commit que pasó la CI.
+            gh release create "v$VERSION" --target "$SHA" --prerelease --latest=false               --title "Azkin v$VERSION (prueba)" --notes-file notes.md
+          fi
       - name: Llevar la versión a develop
+        if: needs.version.outputs.channel == 'stable'
         # Sin esto, develop no tiene el commit de la versión y el siguiente merge a main choca en
         # el CHANGELOG. Si hay conflicto, queda el aviso y se resuelve a mano.
         run: |

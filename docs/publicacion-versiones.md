@@ -10,7 +10,7 @@ verificaciones.
 | Rama | Versión | Imágenes en GHCR | Además |
 |---|---|---|---|
 | `main` | `X.Y.Z` | `X.Y.Z`, `X.Y`, `X`, `latest`, `sha-<commit>` | Commit `chore(release): vX.Y.Z` con el CHANGELOG y los `package.json` actualizados, tag `vX.Y.Z`, GitHub Release con las notas, y merge de ese commit a `develop` |
-| `develop` | `X.Y.Z-dev.N` | `X.Y.Z-dev.N`, `develop`, `sha-<commit>` | Nada más: sin tag ni release |
+| `develop` | `X.Y.Z-dev.N` | `X.Y.Z-dev.N`, `develop`, `sha-<commit>` | Pre-release `vX.Y.Z-dev.N` en GitHub con lo pendiente del CHANGELOG (`[Unreleased]`); nunca queda como «Latest» ni cuenta para calcular la versión estable |
 
 `X.Y.Z` es la próxima versión estable y `N` el número de corrida de la CI, así que las versiones de
 prueba siempre crecen.

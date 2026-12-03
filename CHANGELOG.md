@@ -24,7 +24,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Retención de auditoría configurable con `AZKIN_AUDIT_RETENTION_DAYS` (180 días por defecto; 0 = sin límite) (QA-051).
 - Variables `AZKIN_SMTP_*` disponibles en Docker (QA-061). `AZKIN_SERVER_NAME`, `AZKIN_TRUSTED_PROXIES`, `AZKIN_DB_MEM_LIMIT`, `AZKIN_BACKEND_MEM_LIMIT`, `AZKIN_BACKEND_CPUS` y `AZKIN_VERSION` en compose (QA-052, QA-053).
 - `HEALTHCHECK` en las imágenes del backend y del frontend (QA-060).
-- Imágenes publicadas en GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`, amd64; en ARM se construyen localmente) con versionado automático: `main` publica `X.Y.Z` con tag, GitHub Release y notas del CHANGELOG; `develop` publica versiones de prueba `X.Y.Z-dev.N`. Guía en `docs/publicacion-versiones.md`; `docs/instalacion-docker.md` cubre la instalación con las imágenes y la construcción local (QA-062).
+- Imágenes publicadas en GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`, amd64; en ARM se construyen localmente) con versionado automático: `main` publica `X.Y.Z` con tag, GitHub Release y notas del CHANGELOG; `develop` publica versiones de prueba `X.Y.Z-dev.N` como pre-release. Guía en `docs/publicacion-versiones.md`; `docs/instalacion-docker.md` cubre la instalación con las imágenes y la construcción local (QA-062).
 - CI en GitHub Actions para cada push y pull request: lint, typecheck, tests con MongoDB, build, `pnpm audit` y Trivy sobre las imágenes. Dependabot para npm, Docker y Actions (QA-055).
 
 ### Changed
