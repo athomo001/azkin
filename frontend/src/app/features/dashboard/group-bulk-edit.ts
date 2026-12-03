@@ -18,7 +18,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="fixed inset-0 z-50 flex justify-end overflow-hidden">
-      <div (click)="cancel.emit()" class="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"></div>
+      <div (click)="cancelled.emit()" class="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"></div>
 
       <div class="relative w-full max-w-xl bg-zinc-900 border-l border-zinc-800 h-full shadow-2xl flex flex-col justify-between animate-slide-in">
         <div class="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/80">
@@ -26,7 +26,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
             <h3 class="text-lg font-black text-orange-500">Edición masiva de grupo</h3>
             <p class="text-xs text-zinc-500 mt-1">{{ groupName() }} — {{ monitors().length }} monitor(es)</p>
           </div>
-          <button (click)="cancel.emit()" aria-label="Cerrar" title="Cerrar" class="text-zinc-500 hover:text-zinc-200">
+          <button (click)="cancelled.emit()" aria-label="Cerrar" title="Cerrar" class="text-zinc-500 hover:text-zinc-200">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
@@ -147,7 +147,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
         </div>
 
         <div class="p-6 border-t border-zinc-800 bg-zinc-950/80 flex items-center justify-end space-x-3">
-          <button (click)="cancel.emit()"
+          <button (click)="cancelled.emit()"
             class="px-4 py-2.5 rounded-xl border border-zinc-850 hover:bg-zinc-900 font-semibold text-sm transition-all">
             Cancelar
           </button>
@@ -180,7 +180,7 @@ export class GroupBulkEditComponent implements OnInit {
   readonly groupName = input<string>('');
 
   readonly saved = output<void>();
-  readonly cancel = output<void>();
+  readonly cancelled = output<void>();
 
   readonly isSubmitting = signal(false);
   readonly formError = signal<string | null>(null);

@@ -256,7 +256,7 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
       [subtitle]="adminPasswordTarget?.email ?? ''"
       [password]="adminNewPassword"
       (passwordChange)="adminNewPassword = $event"
-      (cancel)="showAdminPasswordModal.set(false)"
+      (cancelled)="showAdminPasswordModal.set(false)"
       (save)="onConfirmResetAdminPassword()" />
 
     <app-change-password-modal
@@ -265,7 +265,7 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
       [subtitle]="viewerPasswordTarget?.email || viewerPasswordTarget?.username || ''"
       [password]="viewerNewPassword"
       (passwordChange)="viewerNewPassword = $event"
-      (cancel)="showViewerPasswordModal.set(false)"
+      (cancelled)="showViewerPasswordModal.set(false)"
       (save)="onConfirmViewerPassword()" />
   `,
   styles: [`
@@ -405,7 +405,7 @@ export class ViewersPanelComponent {
     this.isEditingViewer.set(true);
     this.editingViewerId = viewer.id;
     this.viewerForm = {
-      username: (viewer as any).username || '',
+      username: viewer.username || '',
       email: viewer.email || '',
       password: '',
       permissions: [...viewer.permissions],
@@ -482,7 +482,7 @@ export class ViewersPanelComponent {
         password: this.viewerForm.password,
         permissions: this.viewerForm.permissions,
         isTvSessionEnabled: this.viewerForm.isTvSessionEnabled
-      } as any).subscribe({
+      }).subscribe({
         next: () => {
           this.resetViewerForm();
           this.showToastFeedback('Usuario Viewer creado exitosamente.');

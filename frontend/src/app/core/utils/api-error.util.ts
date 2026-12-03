@@ -17,7 +17,7 @@ export function extractApiErrorMessage(err: unknown, fallback: string): string {
     const details = body?.error?.details;
     if (Array.isArray(details) && details.length > 0) {
       const issueMessages = details
-        .map((issue: any) => issue?.message)
+        .map((issue: { message?: unknown } | null) => issue?.message)
         .filter((msg: unknown): msg is string => typeof msg === 'string' && msg.length > 0);
       if (issueMessages.length > 0) return issueMessages.join(' | ');
     }

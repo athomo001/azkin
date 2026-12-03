@@ -36,7 +36,7 @@ function resolveBrowserTimezone(): string {
 }
 
 function listTimezones(browserTz: string): string[] {
-  let zones: string[] = [];
+  let zones: string[];
   try {
     zones = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
   } catch {

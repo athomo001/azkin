@@ -36,6 +36,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Contenedores con límites de memoria, CPU y procesos, rotación de logs, `no-new-privileges`; backend con sistema de archivos de solo lectura; imágenes base fijadas por digest; runtime sin pnpm (QA-053, QA-060).
 - Apagado ordenado: se detienen los chequeos, se cierran los sockets, el HTTP y MongoDB, con salida forzada a los 8 s. Una promesa rechazada sin manejar se registra en vez de pasar desapercibida (QA-048).
 - Backend: ESLint (`pnpm lint`) y typecheck de los tests (`pnpm typecheck:test`); los dobles de prueba quedaban desalineados con sus interfaces sin que nadie lo notara. Sin `any` en el código de producción; hash SHA-256 y comparación en tiempo constante en un solo módulo (antes, siete copias) (QA-058).
+- Frontend: ESLint con angular-eslint (`pnpm lint`, también sobre las plantillas), sin `any` (tipos para el historial, el resumen de grupo, los eventos en vivo, las trazas de debug y los gráficos), salidas `close`/`cancel` renombradas a `closed`/`cancelled` para no chocar con eventos nativos del DOM, y la plantilla del dashboard en su propio archivo (QA-058).
 - Frontend: `pnpm test` ahora corre (Vitest; antes `ng test` no arrancaba) con tests de sesión, interceptor, guards, política de contraseñas y formulario de monitores (QA-056).
 - Tiempo real: cada heartbeat se emite una sola vez a rooms por monitor, grupo o «todos», en vez de recorrer cada socket conectado para decidir a quién enviarlo. Mismo resultado de permisos, verificado contra Socket.IO real (QA-057).
 
@@ -45,6 +46,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Dos registros simultáneos en una instalación nueva podían crear dos primeros administradores (QA-042).
 - Un token de recuperación podía usarse dos veces en peticiones concurrentes (QA-043).
 - `AZKIN_SMTP_SECURE=false` se interpretaba como `true` (QA-040).
+- El gráfico de `/group/:nombre` salía siempre vacío: leía campos que el backend no envía. Ahora dibuja el historial de cada monitor del grupo (QA-058).
+- Los eventos que llegan en vivo a la tabla bajo el gráfico traen el tipo de fallo (`errorCode`) y la marca de debug, igual que al recargar (QA-058).
 
 ### Security
 

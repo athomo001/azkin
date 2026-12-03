@@ -472,16 +472,17 @@ export class BackupsPanelComponent {
     if (file) this.processCsvFile(file);
   }
 
-  onCsvFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onCsvFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) this.processCsvFile(file);
-    event.target.value = '';
+    input.value = '';
   }
 
   private processCsvFile(file: File): void {
     const reader = new FileReader();
-    reader.onload = (e: any) => {
-      const csv = String(e.target.result);
+    reader.onload = () => {
+      const csv = String(reader.result);
       this.isImportingCsv.set(true);
       this.csvImportResult.set(null);
       this.http.post<CsvImportResult>('/api/v1/monitors/bulk-import', { csv }).subscribe({
@@ -500,25 +501,26 @@ export class BackupsPanelComponent {
     reader.readAsText(file);
   }
 
-  importBackup(event: any): void {
-    const file = event.target.files[0];
+  importBackup(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e: any) => {
+    reader.onload = () => {
       let data: unknown;
       try {
-        data = JSON.parse(e.target.result);
+        data = JSON.parse(String(reader.result));
       } catch {
         this.toast.show('El archivo seleccionado no es un JSON válido.');
-        event.target.value = '';
+        input.value = '';
         return;
       }
 
       const encrypted = isEncryptedBackup(data);
       if (encrypted && !this.backupPassphrase()) {
         this.toast.show(this.lang.t('settings.backups.passphraseNeededToImport'));
-        event.target.value = '';
+        input.value = '';
         return;
       }
 
@@ -536,12 +538,12 @@ export class BackupsPanelComponent {
               : 'Importación completada correctamente.'
           );
           this.monitorService.loadMonitors().subscribe();
-          event.target.value = '';
+          input.value = '';
         },
         error: (err) => {
           this.isImportingBackup.set(false);
           this.toast.show(extractApiErrorMessage(err, 'Error al importar los datos en el servidor.'));
-          event.target.value = '';
+          input.value = '';
         }
       });
     };
@@ -564,18 +566,19 @@ export class BackupsPanelComponent {
     if (file) this.processAssetsFile(file);
   }
 
-  onAssetsFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onAssetsFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) this.processAssetsFile(file);
-    event.target.value = '';
+    input.value = '';
   }
 
   private processAssetsFile(file: File): void {
     const reader = new FileReader();
-    reader.onload = (e: any) => {
+    reader.onload = () => {
       let monitors: unknown;
       try {
-        const parsed = JSON.parse(e.target.result);
+        const parsed = JSON.parse(String(reader.result));
         // Acepta tanto el envelope completo que produce "Exportar Activos"
         // ({ version, exportedAt, monitors }) como un arreglo de monitores suelto.
         monitors = Array.isArray(parsed) ? parsed : parsed?.monitors;

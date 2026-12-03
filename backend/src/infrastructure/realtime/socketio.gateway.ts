@@ -71,6 +71,8 @@ export class SocketIoGateway implements IRealtimePublisher {
       certExpiryAt: beat.certExpiryAt ? beat.certExpiryAt.toISOString() : null,
       domainExpiry: beat.domainExpiry ?? null,
       isLocalNetworkDown: beat.isLocalNetworkDown ?? false,
+      errorCode: beat.errorCode ?? null,
+      debug: beat.debug ?? false,
     };
     // Un socket que está en varias de estas rooms recibe el evento una sola vez.
     this.io.to(roomsForHeartbeat(monitor)).emit("heartbeat", payload);

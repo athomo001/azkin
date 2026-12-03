@@ -1,5 +1,5 @@
 // Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { DebugTrace } from '../services/debug.service';
+import { DebugTrace, TraceDetail } from '../services/debug.service';
 
 export const TRACE_STATUS_COLORS: Record<string, string> = {
   UP: '#10b981',
@@ -14,7 +14,7 @@ export const TRACE_STATUS_COLORS: Record<string, string> = {
  * "etapa → valor" legibles. Compartido por el panel de debug y el modal de "Probar ahora".
  */
 export function describeTraceStages(d: DebugTrace): { label: string; value: string }[] {
-  const det: Record<string, any> = d.result.detail ?? {};
+  const det: TraceDetail = d.result.detail ?? {};
   const out: { label: string; value: string }[] = [];
   const push = (label: string, value: unknown) => {
     if (value !== undefined && value !== null && value !== '') out.push({ label, value: typeof value === 'object' ? JSON.stringify(value) : String(value) });
@@ -26,7 +26,7 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (Array.isArray(det['redirects']) && det['redirects'].length > 0) {
     push(
       'Redirecciones',
-      det['redirects'].map((r: any) => `#${r.hop} ${r.status} → ${r.to} (${r.ms} ms)`).join(' | '),
+      det['redirects'].map((r) => `#${r.hop} ${r.status} → ${r.to} (${r.ms} ms)`).join(' | '),
     );
   }
   if (resp) {
@@ -49,7 +49,7 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (det['dns']) push('Consulta DNS', `${det['dns'].query} (${det['dns'].recordType}) vía ${det['dns'].resolver}${det['dns'].error ? ' — ' + det['dns'].error : ''}`);
   if (det['snmp']) push('SNMP', `${det['snmp'].target}:${det['snmp'].port} ${det['snmp'].version} OID ${det['snmp'].oid}`);
   if (det['hostGatewayFallback']) push('Reintento vía host.docker.internal', det['hostGatewayFallback']);
-  if (det['error']?.chain) push('Cadena de error', det['error'].chain.map((c: any) => `${c.code ?? ''} ${c.message}`.trim()).join(' ← '));
+  if (det['error']?.chain) push('Cadena de error', det['error'].chain.map((c) => `${c.code ?? ''} ${c.message}`.trim()).join(' ← '));
   if (det['systemCode']) push('Código de sistema', det['systemCode']);
   return out;
 }

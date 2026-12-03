@@ -124,7 +124,7 @@ import { DnsToolsModalComponent } from './dns-tools-modal';
     </nav>
 
     @if (isDnsToolOpen()) {
-      <app-dns-tools-modal (close)="isDnsToolOpen.set(false)" />
+      <app-dns-tools-modal (closed)="isDnsToolOpen.set(false)" />
     }
   `,
   styles: [`

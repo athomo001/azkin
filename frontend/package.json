@@ -6,6 +6,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "lint": "eslint src",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "test:watch": "ng test"
@@ -28,12 +29,16 @@
     "@angular/build": "^21.2.31",
     "@angular/cli": "^21.2.31",
     "@angular/compiler-cli": "^21.2.26",
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/postcss": "^4.3.5",
+    "angular-eslint": "^21.4.0",
+    "eslint": "^10.16.0",
     "jsdom": "^31.0.1",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
-    "vitest": "^5.1.2"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12"
   }
 }

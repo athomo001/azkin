@@ -12,11 +12,25 @@ export interface INotificationTemplate {
   body: string;
 }
 
+/** Configuración según el tipo de canal; los secretos llegan enmascarados desde la API. */
+export interface NotificationChannelConfig {
+  webhookUrl?: string;
+  botToken?: string;
+  chatId?: string;
+  email?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpSecure?: boolean;
+  smtpUsername?: string;
+  smtpPassword?: string;
+  smtpFrom?: string;
+}
+
 export interface INotificationChannel {
   id: string;
   name: string;
   type: 'email' | 'slack' | 'telegram' | 'discord' | 'webhook';
-  config: Record<string, any>;
+  config: NotificationChannelConfig;
   isActive: boolean;
   events: AlertEventType[] | 'all';
   templates: Partial<Record<AlertEventType, INotificationTemplate>>;

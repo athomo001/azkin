@@ -2,7 +2,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { NotificationService, INotificationChannel, AlertEventType, ALERT_EVENT_TYPES, INotificationTemplate, defaultTemplateFor } from '../../core/services/notification.service';
+import { NotificationService, INotificationChannel, NotificationChannelConfig, AlertEventType, ALERT_EVENT_TYPES, INotificationTemplate, defaultTemplateFor } from '../../core/services/notification.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -280,7 +280,7 @@ import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
       </div>
     </div>
 
-    <app-emoji-picker [open]="showEmojiPicker()" [options]="emojiOptions" (pick)="onEmojiPick($event)" (cancel)="showEmojiPicker.set(false)" />
+    <app-emoji-picker [open]="showEmojiPicker()" [options]="emojiOptions" (pick)="onEmojiPick($event)" (cancelled)="showEmojiPicker.set(false)" />
   `
 })
 export class AlertsPanelComponent {
@@ -502,7 +502,7 @@ export class AlertsPanelComponent {
     if (!this.channelForm.name.trim()) return;
 
     // Estructurar el config específico por tipo
-    const config: Record<string, any> = {};
+    const config: NotificationChannelConfig = {};
     if (this.channelForm.type === 'slack' || this.channelForm.type === 'discord' || this.channelForm.type === 'webhook') {
       config['webhookUrl'] = this.channelForm.webhookUrl;
     } else if (this.channelForm.type === 'telegram') {

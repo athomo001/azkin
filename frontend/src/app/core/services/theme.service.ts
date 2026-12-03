@@ -25,7 +25,9 @@ export class ThemeService {
    * soporta View Transitions API, anima un círculo que crece desde el cursor.
    */
   toggle(event?: MouseEvent): void {
-    const doc = document as any;
+    const doc = document as Document & {
+      startViewTransition?: (update: () => void) => { ready: Promise<void> };
+    };
     const isLight = !this.isLightTheme();
     localStorage.setItem('azkin-theme', isLight ? 'light' : 'dark');
 

@@ -20,7 +20,7 @@ type DnsToolTab = 'lookup' | 'reverse';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div (click)="close.emit()" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+      <div (click)="closed.emit()" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
 
       <div class="relative w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl animate-fade-in">
         <div class="p-5 border-b border-zinc-800 flex items-center justify-between">
@@ -28,7 +28,7 @@ type DnsToolTab = 'lookup' | 'reverse';
             <h3 class="text-base font-black text-orange-500">{{ lang.t('dnsTool.title') }}</h3>
             <p class="text-xs text-zinc-500 mt-0.5">{{ lang.t('dnsTool.subtitle') }}</p>
           </div>
-          <button (click)="close.emit()" aria-label="Cerrar" title="Cerrar" class="text-zinc-500 hover:text-zinc-200">
+          <button (click)="closed.emit()" aria-label="Cerrar" title="Cerrar" class="text-zinc-500 hover:text-zinc-200">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
@@ -160,7 +160,7 @@ export class DnsToolsModalComponent {
   readonly isAdmin = this.authService.isAdmin;
   readonly lang = inject(LanguageService);
 
-  readonly close = output<void>();
+  readonly closed = output<void>();
 
   readonly tab = signal<DnsToolTab>('lookup');
   readonly loading = signal(false);

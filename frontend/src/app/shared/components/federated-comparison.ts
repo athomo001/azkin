@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import * as echarts from 'echarts';
 import { FederationService, IFederatedComparisonResult } from '../../core/services/federation.service';
 import { BadgeStatusComponent } from './badge-status';
+import { TooltipParam, tooltipParams } from '../charts/tooltip-params';
 
 type MonitorStatusLabel = 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
 
@@ -220,7 +221,7 @@ export class FederatedComparisonComponent implements OnDestroy {
       if (this.historyTimestamps.length > 20) {
         this.historyTimestamps.shift();
         this.localHistory.shift();
-        for (const [k, v] of this.regionHistories.entries()) {
+        for (const v of this.regionHistories.values()) {
           v.shift();
         }
       }
@@ -270,7 +271,7 @@ export class FederatedComparisonComponent implements OnDestroy {
     if (!data) return;
 
     const colors = ['#f97316', '#06b6d4', '#a855f7', '#10b981', '#ec4899'];
-    const seriesList: any[] = [];
+    const seriesList: echarts.LineSeriesOption[] = [];
 
     // Serie Nodo Local
     seriesList.push({
@@ -311,9 +312,10 @@ export class FederatedComparisonComponent implements OnDestroy {
         backgroundColor: '#09090b',
         borderColor: '#27272a',
         textStyle: { color: '#ffffff', fontSize: 11 },
-        formatter: (params: any) => {
+        formatter: (raw: TooltipParam | TooltipParam[]) => {
+          const params = tooltipParams(raw);
           let res = `<div class="font-bold border-b border-zinc-800 pb-1 mb-1 text-zinc-400">${params[0]?.axisValue || ''}</div>`;
-          params.forEach((item: any) => {
+          params.forEach((item) => {
             const val = item.value !== null && item.value !== undefined ? `${item.value} ms` : 'Sin respuesta';
             res += `<div class="flex items-center justify-between gap-4 py-0.5 text-xs">
               <span style="color: ${item.color}">${item.seriesName}:</span>

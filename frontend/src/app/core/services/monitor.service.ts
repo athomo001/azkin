@@ -18,7 +18,7 @@ export interface IMonitor {
   timeout: number;
   status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
   lastCheckedAt?: string;
-  group?: string;
+  group?: string | null;
   tags?: string[];
   isActive: boolean;
   pushToken?: string;
@@ -34,6 +34,15 @@ export interface IMonitor {
   /** El target vive en el mismo servidor físico que Azkin (ver checkers/same-host-fallback.ts). */
   sameHostAsAzkin?: boolean;
   ignoreTls?: boolean;
+  userAgent?: string;
+
+  // HTTP: palabra clave a buscar (o a no encontrar) en la respuesta
+  keyword?: string;
+  keywordMethod?: 'presence' | 'absence';
+
+  // DNS
+  dnsResolver?: string;
+  dnsRecordType?: 'A' | 'AAAA' | 'CNAME' | 'MX' | 'TXT';
 
   // SNMP Fields
   snmpVersion?: 'v1' | 'v2c' | 'v3';
@@ -96,6 +105,27 @@ export interface MonitorFlappingSummary {
   errors: { errorCode: string; count: number }[];
 }
 
+/** Punto de `GET /stats/monitor/:id/history` y del historial de un grupo. */
+export interface MonitorHistoryPoint {
+  timestamp: string;
+  status: number | string;
+  ping: number | null;
+  isLocalNetworkDown?: boolean;
+}
+
+export interface MonitorHistoryResponse {
+  monitorId: string;
+  points: MonitorHistoryPoint[];
+}
+
+/** `GET /stats/groups/:name/overview`: monitores del grupo y el historial de cada uno. */
+export interface GroupOverviewResponse {
+  group: string;
+  overallStatus: string;
+  avgPing: number | null;
+  history: { monitorId: string; monitorName: string; points: MonitorHistoryPoint[] }[];
+}
+
 export interface IMonitorGroup {
   name: string;
   worstStatus: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
@@ -117,6 +147,8 @@ export interface IHeartbeatEvent {
   certExpiryAt?: string | null;
   domainExpiry?: number | null;
   isLocalNetworkDown?: boolean;
+  errorCode?: string | null;
+  debug?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -151,8 +183,8 @@ export class MonitorService {
   /**
    * Retorna el historial de heartbeats de un monitor según una ventana de tiempo en ms
    */
-  getHistory(monitorId: string, durationMs: number = 12 * 60 * 60 * 1000): Observable<any> {
-    return this.http.get<any>(`/api/v1/stats/monitor/${monitorId}/history`, {
+  getHistory(monitorId: string, durationMs: number = 12 * 60 * 60 * 1000): Observable<MonitorHistoryResponse> {
+    return this.http.get<MonitorHistoryResponse>(`/api/v1/stats/monitor/${monitorId}/history`, {
       params: { durationMs: String(durationMs) }
     });
   }
@@ -160,8 +192,8 @@ export class MonitorService {
   /**
    * Obtiene el resumen detallado de un Monitor Group (gráfico multilínea + caídas)
    */
-  getGroupOverview(groupName: string): Observable<any> {
-    return this.http.get(`/api/v1/stats/groups/${encodeURIComponent(groupName)}/overview`);
+  getGroupOverview(groupName: string): Observable<GroupOverviewResponse> {
+    return this.http.get<GroupOverviewResponse>(`/api/v1/stats/groups/${encodeURIComponent(groupName)}/overview`);
   }
 
   /**
