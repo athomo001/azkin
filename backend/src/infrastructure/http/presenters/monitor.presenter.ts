@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitor } from "../../../domain/entities/monitor";
 import { HeartbeatSummary } from "../../../application/ports/repositories/heartbeat-repository";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
@@ -10,12 +11,12 @@ import { isDebugActive } from "../../../application/services/debug-mode";
 /**
  * Mapea una entidad Monitor y su resumen de estado a un DTO de respuesta HTTP limpio y serializable.
  *
- * `role` (AZ-062): un Admin sigue viendo las credenciales SNMP (`SENSITIVE_MONITOR_FIELDS` en
+ * `role`: un Admin sigue viendo las credenciales SNMP (`SENSITIVE_MONITOR_FIELDS` en
  * monitor-secrets.ts) en texto plano — las necesita para editar el monitor, mismo criterio que ya
  * aplica notification-secrets.ts al propio formulario de edición; cualquier otro rol (Viewer,
  * incluso con permiso sobre ese monitor puntual) las recibe enmascaradas.
  *
- * QA-019: lo mismo aplica a los `headers` HTTP personalizados (suelen llevar `Authorization: Bearer`
+ * Lo mismo aplica a los `headers` HTTP personalizados (suelen llevar `Authorization: Bearer`
  * o una API key del servicio monitoreado: se enmascara cada valor), al `pushToken` (se omite: es la
  * credencial del endpoint push) y a las credenciales embebidas en el `target` (`user:pass@`).
  */
@@ -62,7 +63,7 @@ export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>,
     lastCheckedAt: monitor.lastCheckedAt ? monitor.lastCheckedAt.toISOString() : null,
     lastOutageStartedAt: monitor.lastOutageStartedAt ? monitor.lastOutageStartedAt.toISOString() : null,
 
-    // SNMP fields — snmpCommunity/snmpV3AuthKey/snmpV3PrivKey son credenciales (AZ-062): se
+    // SNMP fields — snmpCommunity/snmpV3AuthKey/snmpV3PrivKey son credenciales: se
     // enmascaran salvo para un Admin (ver maskIfNeeded arriba).
     snmpVersion: monitor.snmpVersion ?? null,
     snmpCommunity: maskIfNeeded(monitor.snmpCommunity),
@@ -80,7 +81,7 @@ export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>,
     domainExpiry: monitor.domainExpiry ?? null,
     isLocalNetworkDown: monitor.isLocalNetworkDown ?? false,
 
-    // QA-036: todos los roles ven la etiqueta DEBUG; el detalle (trazas) es solo para Admin.
+    // Todos los roles ven la etiqueta DEBUG; el detalle (trazas) es solo para Admin.
     debugMode: isDebugActive(monitor),
     debugUntil: monitor.debugUntil ? new Date(monitor.debugUntil).toISOString() : null,
   };
@@ -118,7 +119,7 @@ export function toGroupOverviewResponse(overview: GroupOverview, role: string) {
         timestamp: p.timestamp,
         status: p.status,
         ping: p.ping,
-        isLocalNetworkDown: (p as any).isLocalNetworkDown ?? false,
+        isLocalNetworkDown: p.isLocalNetworkDown ?? false,
       })),
     })),
   };

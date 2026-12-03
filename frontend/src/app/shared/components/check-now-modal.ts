@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DebugService, DebugTrace } from '../../core/services/debug.service';
@@ -6,7 +7,7 @@ import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '..
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
- * QA-035: "Probar ahora". Ejecuta el chequeo del monitor una vez y muestra el detalle por etapa,
+ * "Probar ahora". Ejecuta el chequeo del monitor una vez y muestra el detalle por etapa,
  * el código de error y la sugerencia. No guarda heartbeat ni envía alertas.
  */
 @Component({
@@ -14,7 +15,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" (click)="close.emit()">
+    <div class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" (click)="closed.emit()">
       <div class="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4" (click)="$event.stopPropagation()">
         <div class="flex items-start justify-between gap-3">
           <div>
@@ -23,7 +24,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           </div>
           <div class="flex gap-2">
             <button (click)="run()" [disabled]="loading()" class="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-500 disabled:bg-zinc-800 text-xs font-bold">{{ loading() ? 'Probando…' : 'Repetir' }}</button>
-            <button (click)="close.emit()" class="px-3 py-1.5 rounded bg-zinc-800 text-xs">Cerrar</button>
+            <button (click)="closed.emit()" class="px-3 py-1.5 rounded bg-zinc-800 text-xs">Cerrar</button>
           </div>
         </div>
 
@@ -74,7 +75,7 @@ export class CheckNowModalComponent implements OnInit {
   private readonly debug = inject(DebugService);
   readonly monitorId = input.required<string>();
   readonly monitorName = input<string>('');
-  readonly close = output<void>();
+  readonly closed = output<void>();
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);

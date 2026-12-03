@@ -1,6 +1,9 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { HOST_TARGET_TYPES, isHostOrIp } from "../../../application/services/target-validation";
+import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";
+import { objectIdListSchema, objectIdSchema } from "./common.schema";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -23,10 +26,10 @@ export const createMonitorSchema = z
     retryInterval: z.number().int().min(20).default(60),
     group: z.string().max(100).nullable().optional(),
     tags: z.array(z.string().max(50)).max(10).default([]),
-    notificationIds: z.array(z.string()).optional(),
+    notificationIds: z.array(z.string().max(64)).max(100).optional(),
     
     // Configuración avanzada / HTTP / Cloudflare
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
@@ -51,7 +54,7 @@ export const createMonitorSchema = z
     // Detección de Defacement / Integridad
     integrityEnabled: z.boolean().optional(),
     integrityProfile: z.enum(["static", "dynamic"]).optional(),
-    integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+    integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
     integrityVisualMasks: z
       .array(
         z.object({
@@ -62,7 +65,7 @@ export const createMonitorSchema = z
         })
       )
       .optional(),
-    integrityAllowedScripts: z.array(z.string()).optional(),
+    integrityAllowedScripts: z.array(z.string().max(2048)).max(200).optional(),
     integrityThreshold: z.number().min(0).max(1).optional(),
   })
   .superRefine((data, ctx) => {
@@ -100,7 +103,7 @@ export const createMonitorSchema = z
   });
 
 /**
- * QA-029: para ping/puerto/DNS/SNMP, `target` (y el `dnsResolver` del monitor DNS) deben ser una IP
+ * Para ping/puerto/DNS/SNMP, `target` (y el `dnsResolver` del monitor DNS) deben ser una IP
  * o un hostname válido. En una actualización sin `type`, al menos se rechaza un valor que empiece
  * con "-" (nunca es válido para ningún tipo, ni siquiera una URL).
  */
@@ -114,6 +117,10 @@ function addHostTargetIssues(
       message: "target must be a valid hostname or IP address for this monitor type",
       path: ["target"],
     });
+  }
+  const blocked = data.target ? alwaysBlockedTargetReason(data.target) : null;
+  if (blocked) {
+    ctx.addIssue({ code: "custom", message: describeBlockedEgress(data.target!, blocked), path: ["target"] });
   }
   if (data.dnsResolver && !isHostOrIp(data.dnsResolver)) {
     ctx.addIssue({
@@ -137,9 +144,9 @@ export const updateMonitorSchema = z
     group: z.string().max(100).nullable().optional(),
     tags: z.array(z.string().max(50)).max(10).optional(),
     isActive: z.boolean().optional(),
-    notificationIds: z.array(z.string()).optional(),
+    notificationIds: z.array(z.string().max(64)).max(100).optional(),
 
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
@@ -162,7 +169,7 @@ export const updateMonitorSchema = z
 
     integrityEnabled: z.boolean().optional(),
     integrityProfile: z.enum(["static", "dynamic"]).optional(),
-    integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+    integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
     integrityVisualMasks: z
       .array(
         z.object({
@@ -173,7 +180,7 @@ export const updateMonitorSchema = z
         })
       )
       .optional(),
-    integrityAllowedScripts: z.array(z.string()).optional(),
+    integrityAllowedScripts: z.array(z.string().max(2048)).max(200).optional(),
     integrityThreshold: z.number().min(0).max(1).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -182,15 +189,15 @@ export const updateMonitorSchema = z
   .superRefine((data, ctx) => addHostTargetIssues(data, ctx));
 
 export const bulkUpdateMonitorsSchema = z.object({
-  monitorIds: z.array(z.string()).min(1),
+  monitorIds: objectIdListSchema,
   patch: z
     .object({
       ignoreTls: z.boolean().optional(),
       tags: z.array(z.string().max(50)).max(10).optional(),
-      notificationIds: z.array(z.string()).optional(),
+      notificationIds: z.array(objectIdSchema).max(100).optional(),
       integrityEnabled: z.boolean().optional(),
       integrityProfile: z.enum(["static", "dynamic"]).optional(),
-      integrityIgnoredCssSelectors: z.array(z.string()).optional(),
+      integrityIgnoredCssSelectors: z.array(z.string().max(500)).max(200).optional(),
       integrityThreshold: z.number().min(0).max(1).optional(),
     })
     .refine((data) => Object.keys(data).length > 0, {

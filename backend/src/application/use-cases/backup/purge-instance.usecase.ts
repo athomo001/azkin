@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { INotificationRepository } from "../../ports/repositories/notification-repository";
@@ -12,7 +13,7 @@ import { NotFoundError, UnauthorizedError, ValidationError } from "../../../doma
 export interface PurgeInstanceInput {
   firstAdminEmail?: string;
   firstAdminName?: string;
-  /** QA-021: Admin que ejecuta la purga y su contraseña actual (reautenticación obligatoria). */
+  /** Admin que ejecuta la purga y su contraseña actual (reautenticación obligatoria). */
   actorId: string;
   currentPassword: string;
   /** IP de origen, para el registro de auditoría posterior a la purga. */
@@ -37,7 +38,7 @@ export interface PurgeInstanceOutput {
  * únicamente al admin sembrado por AZKIN_FIRST_ADMIN_EMAIL/AZKIN_FIRST_ADMIN_NAME del
  * .env actual — la instancia queda como recién instalada salvo por esa cuenta.
  *
- * QA-021: exige la contraseña actual de quien la ejecuta (una sesión robada o un equipo desatendido
+ * Exige la contraseña actual de quien la ejecuta (una sesión robada o un equipo desatendido
  * no alcanza para vaciar la instancia) y, DESPUÉS de vaciar el historial, deja un único registro
  * `INSTANCE_PURGED` con el actor, la IP y lo borrado — antes no quedaba ningún rastro de quién lo hizo.
  *

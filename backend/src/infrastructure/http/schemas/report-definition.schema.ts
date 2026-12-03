@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { isValidTimeZone } from "../../../application/services/report-schedule";
 
@@ -17,7 +18,7 @@ const scopeItemSchema = z
     }
   });
 
-const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance");
+const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance").max(1_000);
 
 const baseFields = {
   name: z.string().min(1).max(255),
@@ -33,14 +34,14 @@ const baseFields = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de inicio debe tener formato YYYY-MM-DD")
     .optional(),
-  // Opcional por compatibilidad con clientes de la API anteriores a QA-002: si se omite, el
+  // Opcional por compatibilidad con clientes de la API que no envían la zona horaria: si se omite, el
   // controller usa la zona por defecto de la instancia (AZKIN_TIMEZONE).
   timezone: z
     .string()
     .refine(isValidTimeZone, "Zona horaria inválida: usa un identificador IANA, ej. America/Lima")
     .optional(),
   recipientMode: z.enum(["default_alert_email", "custom_list"]),
-  recipientEmails: z.array(z.string().email()).default([]),
+  recipientEmails: z.array(z.string().email()).max(100),
 };
 
 type Frequency = "daily" | "weekly" | "monthly" | "interval";
@@ -85,7 +86,7 @@ function validateCustomListRecipients<T extends { recipientMode?: "default_alert
 }
 
 export const createReportDefinitionSchema = z
-  .object({ ...baseFields, minute: baseFields.minute.default(0) })
+  .object({ ...baseFields, minute: baseFields.minute.default(0), recipientEmails: baseFields.recipientEmails.default([]) })
   .superRefine((data, ctx) => {
     validateFrequencyFields(data, ctx);
     validateCustomListRecipients(data, ctx);

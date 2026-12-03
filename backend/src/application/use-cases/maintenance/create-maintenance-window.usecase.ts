@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { CreateMaintenanceWindowData, IMaintenanceRepository } from "../../ports/repositories/maintenance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMaintenanceWindow } from "../../../domain/entities/maintenance-window";

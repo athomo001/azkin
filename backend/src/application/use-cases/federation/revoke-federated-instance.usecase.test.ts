@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RevokeFederatedInstanceUseCase } from "./revoke-federated-instance.usecase";
@@ -6,6 +7,7 @@ import { IFederatedInstanceRepository } from "../../ports/repositories/federated
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -24,7 +26,7 @@ function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedIn
 }
 
 test("RevokeFederatedInstanceUseCase lanza NotFoundError si la instancia no existe", async () => {
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => null,
@@ -33,13 +35,13 @@ test("RevokeFederatedInstanceUseCase lanza NotFoundError si la instancia no exis
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   const useCase = new RevokeFederatedInstanceUseCase(federatedInstances, auditLog);
 
   await assert.rejects(() => useCase.execute("admin-1", "no-existe"), NotFoundError);
@@ -47,7 +49,7 @@ test("RevokeFederatedInstanceUseCase lanza NotFoundError si la instancia no exis
 
 test("RevokeFederatedInstanceUseCase revoca y registra auditoría", async () => {
   const auditCalls: unknown[] = [];
-  const federatedInstances: IFederatedInstanceRepository = {
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async (id) => makeInstance({ id }),
@@ -56,8 +58,8 @@ test("RevokeFederatedInstanceUseCase revoca y registra auditoría", async () => 
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditCalls.push(data);
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -65,7 +67,7 @@ test("RevokeFederatedInstanceUseCase revoca y registra auditoría", async () => 
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   const useCase = new RevokeFederatedInstanceUseCase(federatedInstances, auditLog);
 
   const result = await useCase.execute("admin-1", "instance-1");

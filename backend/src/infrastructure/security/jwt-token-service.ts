@@ -1,6 +1,7 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import jwt from "jsonwebtoken";
-import { ITokenService, TokenType, VerifiedToken } from "../../application/ports/services/security";
+import { ITokenService, TokenClaims, TokenType, VerifiedToken } from "../../application/ports/services/security";
 import { UnauthorizedError } from "../../domain/errors/domain-error";
 import { IUserPermission } from "../../domain/entities/user";
 
@@ -9,6 +10,7 @@ interface AzkinJwtPayload extends jwt.JwtPayload {
   permissions?: IUserPermission[];
   typ?: TokenType;
   tv?: number;
+  sid?: string;
 }
 
 const JWT_ALGORITHM = "HS256" as const;
@@ -19,19 +21,20 @@ export class JwtTokenService implements ITokenService {
     private readonly expiresInSeconds: number,
   ) {}
 
-  sign(
-    userId: string,
-    role: string,
-    type: TokenType,
-    adminId?: string,
-    permissions?: IUserPermission[],
-    expiresInSecondsOverride?: number,
-    tokenVersion = 0,
-  ): string {
-    const expiresIn = expiresInSecondsOverride ?? this.expiresInSeconds;
-    return jwt.sign({ sub: userId, role, adminId, permissions, typ: type, tv: tokenVersion }, this.secret, {
-      expiresIn,
+  sign(claims: TokenClaims): string {
+    const payload = {
+      sub: claims.userId,
+      role: claims.role,
+      adminId: claims.adminId,
+      permissions: claims.permissions,
+      typ: claims.type,
+      tv: claims.tokenVersion ?? 0,
+      ...(claims.sessionId ? { sid: claims.sessionId } : {}),
+    };
+    return jwt.sign(payload, this.secret, {
+      expiresIn: claims.expiresInSeconds ?? this.expiresInSeconds,
       algorithm: JWT_ALGORITHM,
+      ...(claims.jti ? { jwtid: claims.jti } : {}),
     });
   }
 
@@ -53,6 +56,8 @@ export class JwtTokenService implements ITokenService {
         adminId: payload.adminId,
         permissions: payload.permissions,
         tokenVersion: typeof payload.tv === "number" ? payload.tv : 0,
+        sessionId: typeof payload.sid === "string" ? payload.sid : undefined,
+        jti: typeof payload.jti === "string" ? payload.jti : undefined,
       };
     } catch (error) {
       if (error instanceof UnauthorizedError) throw error;

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-debug-trace-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
@@ -13,14 +14,14 @@ export interface SetMonitorDebugInput {
   monitorIds?: string[];
   group?: string;
   enabled: boolean;
-  /** Al activar o extender. Por defecto 36 h (decidido en spec/08 QA-036). */
+  /** Al activar o extender. Por defecto 36 h . */
   duration?: DebugDuration;
   /** Al desactivar: borrar también las trazas guardadas. */
   deleteTraces?: boolean;
 }
 
 /**
- * QA-036: activa, extiende o desactiva el modo debug de uno o varios monitores. Activar con un
+ * Activa, extiende o desactiva el modo debug de uno o varios monitores. Activar con un
  * monitor ya en debug equivale a extender: el vencimiento se recalcula desde ahora.
  * Cada cambio queda en la auditoría (MONITOR_DEBUG_ON / MONITOR_DEBUG_OFF).
  */

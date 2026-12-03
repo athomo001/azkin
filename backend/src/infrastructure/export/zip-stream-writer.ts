@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import zlib from "zlib";
 import { Writable } from "stream";
 
@@ -24,7 +25,7 @@ const FLAGS = 0x0808;
 const METHOD_DEFLATE = 8;
 
 /**
- * QA-036: generador ZIP en streaming (deflate + data descriptors), sin dependencias externas.
+ * Generador ZIP en streaming (deflate + data descriptors), sin dependencias externas.
  * Escribe cada archivo a medida que llegan los datos: nunca arma el ZIP completo en memoria.
  * Sin ZIP64: cada archivo y el total deben quedar por debajo de 4 GB (de sobra para las trazas:
  * el tope es 100.000 por monitor).

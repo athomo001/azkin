@@ -1,13 +1,15 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUserRepository } from "../../ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../ports/services/security";
+import { IPasswordHasher } from "../../ports/services/security";
 import { EmailTakenError, ForbiddenError } from "../../../domain/errors/domain-error";
-import { AuthOutput } from "../../dtos/auth-output";
-import { issueSessionTokens } from "../../services/session-tokens";
+import { AuthOutput, toUserOutput } from "../../dtos/auth-output";
+import { AuthSessionService, SessionMeta } from "../../services/auth-sessions";
 
 export interface RegisterInput {
   email: string;
   password: string;
+  meta?: SessionMeta;
 }
 
 /**
@@ -20,7 +22,7 @@ export class RegisterUseCase {
   constructor(
     private readonly users: IUserRepository,
     private readonly hasher: IPasswordHasher,
-    private readonly tokens: ITokenService,
+    private readonly sessions: AuthSessionService,
   ) {}
 
   async execute(input: RegisterInput): Promise<AuthOutput> {
@@ -36,22 +38,18 @@ export class RegisterUseCase {
 
     const passwordHash = await this.hasher.hash(input.password);
     const user = await this.users.create({ email: input.email, passwordHash });
-    const { token, refreshToken } = issueSessionTokens(this.tokens, user);
 
-    return {
-      token,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        adminId: user.adminId,
-        permissions: user.permissions,
-        isTvSessionEnabled: user.isTvSessionEnabled ?? false,
-        preferences: {
-          themeMode: user.preferences?.themeMode ?? null,
-        },
-      },
-    };
+    // Dos registros simultáneos pasan ambos el conteo de arriba. Se resuelve después de
+    // crear: queda el admin más antiguo (menor id) y el resto se borra antes de emitir sesión.
+    const admins = await this.users.findAllAdmins();
+    const first = admins.reduce<string | null>((min, admin) => (min === null || admin.id < min ? admin.id : min), null);
+    if (first !== user.id) {
+      await this.users.deleteAdmin(user.id);
+      throw new ForbiddenError("El registro público está deshabilitado: ya existe un administrador configurado");
+    }
+
+    const { token, refreshToken } = await this.sessions.start(user, input.meta);
+
+    return { token, refreshToken, user: toUserOutput(user) };
   }
 }

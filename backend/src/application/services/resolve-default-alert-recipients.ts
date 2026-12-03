@@ -1,10 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IAppSmtpSettingsRepository } from "../ports/repositories/app-smtp-settings-repository";
 import { INotificationRepository } from "../ports/repositories/notification-repository";
 import { EmailConfig } from "../../domain/entities/notification";
 
 /**
- * Resuelve el "correo global de alertas" para `recipientMode: "default_alert_email"` (AZ-045).
+ * Resuelve el "correo global de alertas" para `recipientMode: "default_alert_email"`.
  * No existe un concepto de destinatario global único en el sistema — los destinatarios viven por
  * canal de notificación. Se reutiliza el mismo canal ya referenciado por `IAppSmtpSettings`
  * (Settings → Sistema → "SMTP de Aplicación"), tomando el/los destinatario(s) configurados en

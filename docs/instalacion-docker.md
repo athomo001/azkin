@@ -15,8 +15,7 @@ producción como para desarrollo con hot-reload, además de las tareas operativa
   docker --version
   docker compose version
   ```
-- Puerto libre en el host: `80` (frontend) — es el único punto de entrada público por defecto
-  (AZ-055). El backend no publica ningún puerto salvo que lo habilites explícitamente para
+- Puerto libre en el host: `80` (frontend) — es el único punto de entrada público por defecto. El backend no publica ningún puerto salvo que lo habilites explícitamente para
   depuración (ver [§12](#12-requisitos-de-red-puertos-y-protocolos)); MongoDB publica un puerto
   (`27017` por defecto) solo en la interfaz `127.0.0.1` — no compite con otros servicios
   accesibles desde la red, solo con otro Mongo local en el mismo puerto (ver §4). Todos son
@@ -26,11 +25,34 @@ producción como para desarrollo con hot-reload, además de las tareas operativa
 
 ---
 
-## 2. Clonar el repositorio
+## 2. Obtener los archivos
+
+Hay dos formas de instalar Azkin. Las dos usan el mismo `compose.yaml` y el mismo `.env`:
+
+| | Imágenes publicadas (recomendada) | Construcción local |
+|---|---|---|
+| Qué descarga el servidor | Imágenes listas de GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`) | El código fuente; las imágenes se compilan en el servidor |
+| Tiempo de instalación | Segundos | Varios minutos, y más RAM durante el build |
+| Cuándo conviene | Producción | Si modificas el código, o el servidor no puede llegar a `ghcr.io` |
+
+**Con imágenes publicadas** basta con tres archivos de la versión que vas a instalar (reemplaza
+`v1.6.0` por la versión elegida en [Releases](https://github.com/athomo001/azkin/releases)):
 
 ```bash
-git clone <url-del-repositorio> azkin
+mkdir azkin && cd azkin
+VERSION=v1.6.0
+BASE=https://raw.githubusercontent.com/athomo001/azkin/$VERSION
+curl -fsSLO $BASE/compose.yaml
+curl -fsSLO $BASE/.env.example
+mkdir -p scripts/mongo && curl -fsSL -o scripts/mongo/ensure-app-user.js $BASE/scripts/mongo/ensure-app-user.js
+```
+
+**Para construir localmente** (o si prefieres tener el repositorio completo):
+
+```bash
+git clone https://github.com/athomo001/azkin.git
 cd azkin
+git checkout v1.6.0   # opcional: una versión publicada en vez de lo último de main
 ```
 
 ---
@@ -49,15 +71,16 @@ para el listado completo y comentado):
 
 | Variable | Qué controla | Valor por defecto |
 |---|---|---|
-| `AZKIN_MONGO_USER` / `AZKIN_MONGO_PASSWORD` | Credenciales root de MongoDB. El compose construye `AZKIN_MONGO_URI` automáticamente a partir de estas dos — no se define a mano en `.env`. La URI se arma por interpolación directa de texto (sin URL-encoding), así que una contraseña con caracteres especiales (`@ : / % ? #`) rompe el parseo de forma silenciosa; genera una solo alfanumérica con `openssl rand -hex 24`. | credenciales de ejemplo — **cámbialas** |
+| `AZKIN_MONGO_USER` / `AZKIN_MONGO_PASSWORD` | Credenciales root de MongoDB. Solo las usan el propio Mongo y el servicio `azkin-db-init`; el backend nunca las recibe. | credenciales de ejemplo — **cámbialas** |
+| `AZKIN_MONGO_APP_USER` / `AZKIN_MONGO_APP_PASSWORD` | Usuario con el que se conecta el backend: permiso `readWrite` solo sobre la base `azkin`. `azkin-db-init` lo crea o le actualiza la contraseña en cada `docker compose up` (también en instalaciones existentes), así que cambiar la contraseña aquí basta. El compose arma `AZKIN_MONGO_URI` con estas dos. Si un atacante llega a ejecutar código en el backend, no obtiene el root de Mongo. Como la URI se arma por interpolación de texto (sin URL-encoding), usa contraseñas solo alfanuméricas: `openssl rand -hex 24`. | `azkin_app` / **obligatoria** |
 | `AZKIN_JWT_SECRET` | Firma los tokens de sesión. | placeholder — **obligatorio cambiar** |
 | `AZKIN_FIRST_ADMIN_NAME` / `_EMAIL` / `_PASSWORD` | Cuenta Admin creada automáticamente al primer arranque (seeder), si no existe ningún Admin aún. | credenciales de ejemplo — **cámbialas** |
-| `AZKIN_TLS_ENCRYPTION_KEY` | Cifra en reposo el secreto compartido de federación de instancias (AZ-049). Vacío = se deriva de `AZKIN_JWT_SECRET` (funciona sin configurar nada, con un warning en el arranque). **En producción, fíjala**: con la clave derivada, rotar `AZKIN_JWT_SECRET` requiere re-cifrar los secretos de federación guardados (ver [§8b](#8b-rotar-azkin_jwt_secret-o-fijar-azkin_tls_encryption_key-qa-027)) y un único secreto filtrado compromete a la vez sesiones y datos cifrados. Generar con `openssl rand -hex 32`. | vacío (se deriva sola) |
+| `AZKIN_TLS_ENCRYPTION_KEY` | Cifra en reposo los secretos guardados en MongoDB: federación, canales de notificación, credenciales SNMP, cabeceras de monitores y respaldos guardados. Vacío = se deriva de `AZKIN_JWT_SECRET` (funciona sin configurar nada, con un warning en el arranque). **En producción, fíjala**: con la clave derivada, rotar `AZKIN_JWT_SECRET` requiere re-cifrar los secretos guardados (ver [§8b](#8b-rotar-azkin_jwt_secret-o-fijar-azkin_tls_encryption_key)) y un único secreto filtrado compromete a la vez sesiones y datos cifrados. Generar con `openssl rand -hex 32`. | vacío (se deriva sola) |
 | `AZKIN_CORS_ORIGIN` | Orígenes permitidos para HTTP/Socket.io. `*` es válido en desarrollo, pero como decisión consciente. | `*` |
-| `AZKIN_APP_URL` | URL pública del frontend, usada para armar el link/botón del correo de "recuperar contraseña". Opcional: si `AZKIN_CORS_ORIGIN` ya es un dominio real (no `*`), se deriva sola de ahí — solo hace falta fijarla si querés una URL distinta. Si ninguna de las dos está configurada como dominio real, ese correo cae a un modo degradado: solo el token en texto plano, sin link clicable (con warning visible en el log de arranque). | vacío — se deriva de `AZKIN_CORS_ORIGIN` |
+| `AZKIN_APP_URL` | URL pública del frontend, usada para armar el link/botón del correo de "recuperar contraseña". Opcional: si `AZKIN_CORS_ORIGIN` ya es un dominio real (no `*`), se deriva sola de ahí — solo hace falta fijarla si quieres una URL distinta. Si ninguna de las dos está configurada como dominio real, ese correo cae a un modo degradado: solo el token en texto plano, sin link clicable (con warning visible en el log de arranque). | vacío — se deriva de `AZKIN_CORS_ORIGIN` |
 | `AZKIN_TIMEZONE` | Zona horaria IANA por defecto de los **informes programados** (ej. `America/Santiago`). Cada informe guarda su propia zona —elegida en Settings → Informes, por defecto la del navegador de quien lo crea— y se envía a la hora exacta configurada en esa zona. Esta variable solo aplica a informes creados antes de esa opción o vía API sin `timezone`. Si queda vacía o no es válida: zona del proceso (en Docker, UTC), con warning en el log de arranque. | vacío |
-| `AZKIN_FRONTEND_PORT` | Puerto público publicado en el host — el único por defecto (ver [§12](#12-requisitos-de-red-puertos-y-protocolos)). Cambialo si ya usas `80`. | `80` |
-| `AZKIN_BACK_PORT` | Solo tiene efecto si descomentás el bloque `ports:` del backend en `compose.yaml` (depuración directa, sin pasar por nginx). | `3000` |
+| `AZKIN_FRONTEND_PORT` | Puerto público publicado en el host — el único por defecto (ver [§12](#12-requisitos-de-red-puertos-y-protocolos)). Cámbialo si ya usas `80`. | `80` |
+| `AZKIN_BACK_PORT` | Solo tiene efecto si descomentas el bloque `ports:` del backend en `compose.yaml` (depuración directa, sin pasar por nginx). | `3000` |
 | `AZKIN_MONGO_PORT` | Puerto de MongoDB en el host, solo para depuración/administración directa (Compass, mongosh, migraciones). Enlazado únicamente a `127.0.0.1` — no queda alcanzable desde la red externa (ver §4). El backend nunca usa esta variable, siempre se conecta internamente vía `azkin-db:27017`. | `27017` |
 | `AZKIN_PROMETHEUS_USER` / `_PASS` / `_API_KEY` | Credenciales para `/metrics`. Sin ninguna configurada, el endpoint queda **inaccesible** (fail-closed) — no hay credenciales por defecto. | vacío |
 
@@ -77,14 +100,31 @@ directa, pero **enlazado exclusivamente a `127.0.0.1`** — no es alcanzable des
 desde el propio servidor, y su número es configurable para no chocar con otro Mongo local en el
 mismo puerto:
 
+**Con imágenes publicadas:**
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+`AZKIN_VERSION` en el `.env` elige qué imágenes se usan:
+
+| Valor | Imágenes | Uso |
+|---|---|---|
+| `1.6.0` | Esa versión exacta, no cambia nunca | **Producción**: actualizas cuando tú decides |
+| `1.6` | La última `1.6.x` (solo correcciones) | Producción que acepta parches automáticamente al hacer `pull` |
+| `latest` | La última versión estable | Pruebas rápidas; un `pull` puede traer una versión mayor |
+| `develop` | La versión de prueba (`X.Y.Z-dev.N`) de la rama `develop` | Probar cambios antes de que salgan; **no para producción** |
+
+**Construyendo las imágenes en el servidor** (requiere el repositorio completo, §2):
+
 ```bash
 docker compose build --no-cache && docker compose up -d
 ```
 
-> Las imágenes se construyen localmente desde los `Dockerfile` del repo — no se descargan de
-> Docker Hub. `docker compose up -d` por sí solo **no reconstruye** si ya existe una imagen con
-> ese nombre en el host, y `--build` puede reutilizar capas cacheadas de un build anterior.
-> `build --no-cache` fuerza una reconstrucción completa a partir del código fuente actual.
+> `build` compila desde los `Dockerfile` del repositorio y deja las imágenes con el mismo nombre que
+> las publicadas, así que `up` las usa sin descargar nada. `build --no-cache` evita reutilizar
+> capas de un build anterior. Una imagen construida localmente informa la versión de
+> `backend/package.json`; para volver a las publicadas, `docker compose pull`.
 
 Contenedores resultantes: `azkin-front`, `azkin-back`, `azkin-db` (nombres estáticos, no
 generados por Compose).
@@ -94,7 +134,7 @@ generados por Compose).
 ```bash
 # Backend responde y expone la versión desplegada
 curl http://localhost:3000/health
-# -> {"status":"ok","version":"1.2.6"}
+# -> {"status":"ok","version":"1.6.0"}
 
 # Frontend (Nginx) sirve la SPA
 curl -sI http://localhost/ | head -1
@@ -174,15 +214,15 @@ puerto sin publicarlo explícitamente a todas las interfaces. La forma soportada
 terminarlo en `nginx` (el contenedor `frontend`), delante de todo — igual que ya hace con el
 puerto 80.
 
-Esto es opcional: si no lo necesitás, no hace falta tocar nada (el stack funciona igual de bien
+Esto es opcional: si no lo necesitas, no hace falta tocar nada (el stack funciona igual de bien
 por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura de red).
 
 **Para activarlo:**
 
-1. Conseguí tu certificado (`fullchain.pem` o `.crt`) y tu clave privada (`privkey.pem` o `.key`)
-   — de una CA real (Let's Encrypt, tu CA interna) o autofirmado para pruebas. Guardalos en una
+1. Consigue tu certificado (`fullchain.pem` o `.crt`) y tu clave privada (`privkey.pem` o `.key`)
+   — de una CA real (Let's Encrypt, tu CA interna) o autofirmado para pruebas. Guárdalos en una
    carpeta del servidor que **no** sea la del repo, ej. `/etc/azkin/certs/`.
-2. Montá esa carpeta como volumen de solo lectura en el servicio `frontend` de tu copia local de
+2. Monta esa carpeta como volumen de solo lectura en el servicio `frontend` de tu copia local de
    `compose.yaml`:
    ```yaml
      frontend:
@@ -193,12 +233,13 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
          - "${AZKIN_FRONTEND_PORT:-80}:80"
          - "443:443"
    ```
-3. Agregá un `server {}` para 443 en `frontend/nginx.conf` (podés duplicar el bloque existente y
-   ajustarlo), por ejemplo:
+3. Agrega un `server {}` para 443 en `frontend/nginx/default.conf.template` (puedes duplicar el
+   bloque existente y ajustarlo; conserva los `include` de cabeceras), por ejemplo:
    ```nginx
    server {
        listen 443 ssl;
-       server_name _;
+       server_name ${AZKIN_SERVER_NAME};
+       include /etc/nginx/azkin/security-headers.conf;
        ssl_certificate     /etc/nginx/certs/fullchain.pem;
        ssl_certificate_key /etc/nginx/certs/privkey.pem;
 
@@ -213,7 +254,7 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
            proxy_http_version 1.1;
            proxy_set_header   Host              $host;
            proxy_set_header   X-Real-IP         $remote_addr;
-           proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+           proxy_set_header   X-Forwarded-For   $remote_addr;
            proxy_set_header   X-Forwarded-Proto $scheme;
        }
        location /socket.io/ {
@@ -226,26 +267,57 @@ por HTTP plano en el puerto `80`, protegido por el resto de tu infraestructura d
        }
    }
    ```
-   (opcional: agregá un `server { listen 80; return 301 https://$host$request_uri; }` para forzar
+   (opcional: agrega un `server { listen 80; return 301 https://$host$request_uri; }` para forzar
    HTTPS, en vez del bloque HTTP existente).
-4. Reconstruí y recreá solo el frontend: `docker compose build frontend && docker compose up -d frontend`.
+4. Reconstruye y recrea solo el frontend: `docker compose build frontend && docker compose up -d frontend`.
 
 El backend no necesita ningún cambio — sigue sin publicar ningún puerto propio (§1/§12), nginx es
 quien termina TLS y le habla por HTTP interno dentro de `azkin-network`, como ya hace hoy.
 
+### Detrás de otro proxy o CDN (Traefik, Caddy, Cloudflare, un balanceador)
+
+Si el TLS lo termina otro equipo delante de nginx, decláralo en `AZKIN_TRUSTED_PROXIES` (IPs o
+rangos CIDR separados por comas, ej. `172.16.0.0/12` para otro contenedor de Docker, o los rangos
+publicados de Cloudflare). Solo de esas direcciones nginx acepta `X-Forwarded-For` (la IP real del
+cliente, que usan el límite de intentos y la auditoría) y `X-Forwarded-Proto` (de él depende que la
+cookie de sesión salga con `Secure` y que se envíe HSTS). Sin la variable, nginx se considera el
+borde y esas cabeceras se ignoran: un cliente no puede hacerse pasar por otra IP ni simular HTTPS.
+
+`AZKIN_SERVER_NAME` fija el dominio que atiende nginx (por defecto `_`, cualquiera).
+
 ---
 
 ## 7. Actualizar a una nueva versión
+
+Lee primero las notas de la versión en [Releases](https://github.com/athomo001/azkin/releases) o
+en [`CHANGELOG.md`](../CHANGELOG.md): la sección «Actualizar desde…» indica las acciones manuales
+(por ejemplo, variables nuevas en el `.env`).
+
+**Con imágenes publicadas:** cambia `AZKIN_VERSION` en el `.env` a la versión nueva (o déjala en
+`1.6`/`latest`) y:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Para volver a la versión anterior, restaura su valor de `AZKIN_VERSION` y repite el comando.
+Antes de un salto de versión mayor, respalda `./data/mongodb` (§8): una versión nueva puede migrar
+datos que la anterior ya no lea. Si la versión nueva trae cambios en `compose.yaml`, descárgalo de
+nuevo (§2).
+
+**Construyendo en el servidor:**
 
 ```bash
 git pull
 docker compose build --no-cache && docker compose up -d   # o -f compose.dev.yaml en desarrollo
 ```
 
-La versión desplegada se toma de `backend/package.json` en tiempo de ejecución (expuesta en
-`/health` y en el login) — no hay ninguna variable de entorno que fijar al actualizar. Revisa
-[`CHANGELOG.md`](../CHANGELOG.md) antes de saltar de versión: ahí se anotan cambios que requieran
-una acción manual (por ejemplo, variables de `.env` renombradas o eliminadas).
+La versión desplegada se ve en `/health` y en la pantalla de login.
+
+**Al actualizar a una versión con usuario de aplicación para MongoDB:** agrega
+`AZKIN_MONGO_APP_PASSWORD` (y opcionalmente `AZKIN_MONGO_APP_USER`) a tu `.env` antes del
+`docker compose up`. Si falta, compose se detiene con un mensaje que la nombra. No hace falta tocar
+los datos: `azkin-db-init` crea el usuario sobre la base existente.
 
 ---
 
@@ -258,25 +330,25 @@ Dos mecanismos, no confundir:
   archivos en escritura).
 - **Respaldo funcional (monitores/config, vía la app):** `/settings` → pestaña **Respaldos**
   genera/restaura backups JSON de monitores y configuración, e importa monitores masivamente vía
-  CSV — ver [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) y el `CHANGELOG.md` (AZ-005, AZ-028). Este
+  CSV — ver [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) y el `CHANGELOG.md`. Este
   mecanismo no incluye heartbeats históricos (viven en una colección Time-Series con TTL de 30
   días por diseño).
 
-> **⚠️ Un backup completo es una bóveda de credenciales (AZ-060).** El JSON generado por
+> **⚠️ Un backup completo es una bóveda de credenciales.** El JSON generado por
 > "Respaldo completo" incluye el `passwordHash` de **todos** los Admins y Viewers de la instancia,
 > la clave privada TLS (cifrada en reposo, pero exportada igual) y los secretos de canales de
 > notificación (`webhookUrl`/`botToken`/`smtpPassword`) **en texto plano** — a diferencia de la API
 > normal, que siempre los enmascara. Cualquier cuenta Admin puede generar y descargar cualquier
 > backup, sin aislamiento entre Admins (mismo modelo que ya aplica al pool de monitores, ver
-> `spec/03-modelo-datos.md` §8). Tratá el archivo descargado con el mismo cuidado que el acceso
+> `spec/03-modelo-datos.md` §8). Trata el archivo descargado con el mismo cuidado que el acceso
 > directo a Mongo o al `.env`: no lo subas a un repositorio, un chat, o un storage compartido sin
 > cifrar.
 
 ---
 
-## 8b. Rotar `AZKIN_JWT_SECRET` o fijar `AZKIN_TLS_ENCRYPTION_KEY` (QA-027)
+## 8b. Rotar `AZKIN_JWT_SECRET` o fijar `AZKIN_TLS_ENCRYPTION_KEY`
 
-Si ya tienes instancias federadas enroladas y vas a **fijar `AZKIN_TLS_ENCRYPTION_KEY` por primera vez** (cuando antes estaba vacía y se derivaba de `AZKIN_JWT_SECRET`), **rotar `AZKIN_TLS_ENCRYPTION_KEY`** o **rotar `AZKIN_JWT_SECRET`** sin clave independiente, usa el comando de re-cifrado para migrar los secretos guardados en MongoDB sin perder los vínculos ni volver a enrolar:
+Si ya tienes datos guardados (canales de notificación, monitores con credenciales, instancias federadas, respaldos) y vas a **fijar `AZKIN_TLS_ENCRYPTION_KEY` por primera vez** (cuando antes estaba vacía y se derivaba de `AZKIN_JWT_SECRET`), **rotar `AZKIN_TLS_ENCRYPTION_KEY`** o **rotar `AZKIN_JWT_SECRET`** sin clave independiente, usa el comando de re-cifrado para migrar los secretos guardados en MongoDB sin perder los vínculos, ni volver a configurar los canales ni a enrolar:
 
 1. Respalda `./data/mongodb` (ver §8) y anota el secreto anterior (`AZKIN_JWT_SECRET` o `AZKIN_TLS_ENCRYPTION_KEY` anterior).
 2. Actualiza `.env` con el valor nuevo (`AZKIN_TLS_ENCRYPTION_KEY` y/o `AZKIN_JWT_SECRET`) y recrea el backend:
@@ -305,12 +377,12 @@ El comando es **idempotente** (si un registro ya usa la clave nueva, lo omite si
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `port is already allocated` al hacer `up` | Otro proceso usa `80`/`27017` en el host, o descomentaste el puerto opcional del backend (`3000`) y choca con otra cosa | Cambia `AZKIN_FRONTEND_PORT`/`AZKIN_MONGO_PORT` en `.env` (el `ports:` del backend en `compose.yaml` está comentado por defecto desde AZ-055 — ver fila de abajo, así que por defecto no reserva ningún puerto del host) |
+| `port is already allocated` al hacer `up` | Otro proceso usa `80`/`27017` en el host, o descomentaste el puerto opcional del backend (`3000`) y choca con otra cosa | Cambia `AZKIN_FRONTEND_PORT`/`AZKIN_MONGO_PORT` en `.env` (el `ports:` del backend en `compose.yaml` está comentado por defecto — ver fila de abajo, así que por defecto no reserva ningún puerto del host) |
 | No puedo conectar MongoDB Compass / otro cliente externo desde **otra máquina** de la red | Es el comportamiento esperado: el puerto de Mongo está enlazado a `127.0.0.1`, solo accesible desde el propio servidor, por diseño de seguridad | Conéctate por SSH tunnel (`ssh -L 27017:127.0.0.1:27017 usuario@servidor`) o ejecuta el cliente directamente en el servidor. Si de verdad necesitas exponerlo a la red, cambia `127.0.0.1:${AZKIN_MONGO_PORT:-27017}:27017` a `${AZKIN_MONGO_PORT:-27017}:27017` en tu copia local del compose, asumiendo el riesgo |
-| No puedo llegar al backend en `AZKIN_BACK_PORT` (3000 plano) ni desde el propio servidor ni desde otra máquina | Es el comportamiento esperado desde AZ-055: en producción (`compose.yaml`) ese puerto específico **no se publica por defecto** — `azkin-db`, `azkin-back` y `azkin-front` se hablan entre sí por nombre de servicio dentro de `azkin-network` (nginx → `http://backend:3000`), y eso nunca requiere publicar nada al host. Si tu único punto de entrada real es el frontend, no hay nada que arreglar. | Si de verdad necesitás llegar al backend plano sin pasar por nginx (depuración directa, un scraper de Prometheus externo), descomentá esa línea de `ports:` del servicio `backend` en tu copia local de `compose.yaml` — queda enlazada a `127.0.0.1` (no a todas las interfaces), para no abrir una vía de evadir el rate limiter con `X-Forwarded-For` falsificado |
+| No puedo llegar al backend en `AZKIN_BACK_PORT` (3000 plano) ni desde el propio servidor ni desde otra máquina | Es el comportamiento esperado: en producción (`compose.yaml`) ese puerto específico **no se publica por defecto** — `azkin-db`, `azkin-back` y `azkin-front` se hablan entre sí por nombre de servicio dentro de `azkin-network` (nginx → `http://backend:3000`), y eso nunca requiere publicar nada al host. Si tu único punto de entrada real es el frontend, no hay nada que arreglar. | Si de verdad necesitas llegar al backend plano sin pasar por nginx (depuración directa, un scraper de Prometheus externo), descomenta esa línea de `ports:` del servicio `backend` en tu copia local de `compose.yaml` — queda enlazada a `127.0.0.1` (no a todas las interfaces), para no abrir una vía de evadir el rate limiter con `X-Forwarded-For` falsificado |
 | El backend no conecta a Mongo (`MongoServerError: Authentication failed`) | Cambiaste `AZKIN_MONGO_USER`/`AZKIN_MONGO_PASSWORD` en `.env` después de que el volumen/bind mount de Mongo ya se había inicializado con las credenciales anteriores | MongoDB solo aplica `MONGO_INITDB_ROOT_*` la **primera vez** que se crea el volumen de datos; si cambias credenciales después, borra `./data/mongodb` (prod) o el volumen `mongo-dev-data` (dev) y vuelve a levantar — perderás los datos existentes |
 | No aparece ningún Admin para iniciar sesión | `AZKIN_FIRST_ADMIN_*` se definió después de que la colección de usuarios ya tenía datos (el seeder no se re-ejecuta) | Crea el primer Admin manualmente o restaura desde un respaldo; el auto-bootstrap solo corre una vez, con la base vacía |
-| `/metrics` responde 401/403 siempre | No configuraste ni Basic Auth (`AZKIN_PROMETHEUS_USER`+`_PASS`) ni `AZKIN_PROMETHEUS_API_KEY` | Es el comportamiento esperado (fail-closed, sin credenciales por defecto desde AZ-010) — define al menos uno de los dos esquemas |
+| `/metrics` responde 401/403 siempre | No configuraste ni Basic Auth (`AZKIN_PROMETHEUS_USER`+`_PASS`) ni `AZKIN_PROMETHEUS_API_KEY` | Es el comportamiento esperado (fail-closed, sin credenciales por defecto) — define al menos uno de los dos esquemas |
 | CORS bloqueado en el navegador | `AZKIN_CORS_ORIGIN` no incluye el origen real del frontend | Debe ser un valor explícito (o `*` en desarrollo); reinicia el backend tras cambiarlo |
 | El frontend en dev (`compose.dev.yaml`) no llega a la API | El dev-server de Angular no incluye el proxy de Nginx que sí existe en el build de producción | Ver [`frontend/README.md`](../frontend/README.md#desarrollo) |
 | Un monitor marca **caído** un servicio que corre en el mismo servidor que Azkin, aunque respondes bien con `curl` desde el host | El contenedor `azkin-back` no siempre puede alcanzar la IP LAN del servidor (depende del firewall/red del host) | Nada que hacer manualmente en el monitor — Azkin lo detecta y reintenta solo, ver [§10](#10-monitorear-servicios-en-el-mismo-servidor). Si sigue marcando caído, es el firewall del host, no Azkin (mismo §10) |
@@ -456,8 +528,8 @@ debe llegar **hacia** el servidor donde corre Azkin (entrada) y lo que Azkin nec
 | Puerto | Protocolo | Variable | ¿Quién lo necesita? |
 |---|---|---|---|
 | 80 (o el que definas) | TCP (HTTP) | `AZKIN_FRONTEND_PORT` | **Obligatorio.** Es el único puerto que necesita cualquier usuario con navegador — Nginx sirve la SPA y hace de proxy interno hacia el backend para `/api/*` y `/socket.io/*` (WebSockets), así que todo el tráfico de usuario normal (UI, API, tiempo real) entra por acá. Si federas esta instancia con otras (ver `ISSUES.md`, AZ-049), el sondeo entre pares también entra por este mismo puerto — no hay un puerto dedicado a federación. |
-| 3000 (o el que definas) | TCP (HTTP) | `AZKIN_BACK_PORT` | **Ni siquiera publicado por defecto en producción (AZ-055).** El bloque `ports:` del servicio `backend` viene comentado en `compose.yaml` — `azkin-front`/`azkin-back`/`azkin-db` se hablan por nombre de servicio dentro de `azkin-network`, sin necesitar ningún puerto publicado al host. Solo descomentalo (queda enlazado a `127.0.0.1`, no a todas las interfaces) si necesitás llegar sin pasar por nginx — ej. un scraper de Prometheus externo. Exponerlo a todas las interfaces permite evadir el rate limiter anti fuerza-bruta falsificando `X-Forwarded-For`. |
-| 443 (opcional) | TCP (HTTPS) | — | Solo si terminás HTTPS en nginx (ver [§6](#6-https-terminado-en-nginx)) — no es un puerto que Azkin publique por defecto, lo agregás vos en tu copia local de `compose.yaml` junto con el certificado. |
+| 3000 (o el que definas) | TCP (HTTP) | `AZKIN_BACK_PORT` | **Ni siquiera publicado por defecto en producción.** El bloque `ports:` del servicio `backend` viene comentado en `compose.yaml` — `azkin-front`/`azkin-back`/`azkin-db` se hablan por nombre de servicio dentro de `azkin-network`, sin necesitar ningún puerto publicado al host. Solo descomentalo (queda enlazado a `127.0.0.1`, no a todas las interfaces) si necesitas llegar sin pasar por nginx — ej. un scraper de Prometheus externo. Exponerlo a todas las interfaces permite evadir el rate limiter anti fuerza-bruta falsificando `X-Forwarded-For`. |
+| 443 (opcional) | TCP (HTTPS) | — | Solo si terminas HTTPS en nginx (ver [§6](#6-https-terminado-en-nginx)) — no es un puerto que Azkin publique por defecto, lo agregas tú en tu copia local de `compose.yaml` junto con el certificado. |
 | 27017 (o el que definas) | TCP | `AZKIN_MONGO_PORT` | **No abrir hacia la red.** Está enlazado únicamente a `127.0.0.1` del propio servidor (ver §4) — solo para depurar con Compass/mongosh estando conectado directamente a esa máquina. El backend nunca lo usa: se conecta a Mongo por la red interna de Docker. |
 
 ### Salida (desde el servidor Azkin hacia internet/red interna)
@@ -498,5 +570,6 @@ red depende de comparar timestamps en UTC entre instancias.
 - [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) — arquitectura, autenticación, API pública, y §14
   (federación de instancias, ver `ISSUES.md` AZ-049).
 - [`docs/api-publica.md`](./api-publica.md) — integración externa por API Key.
+- [`docs/publicacion-versiones.md`](./publicacion-versiones.md) — cómo se versiona y publica cada imagen.
 - [`backend/README.md`](../backend/README.md) — desarrollo del backend fuera de Docker.
 - [`frontend/README.md`](../frontend/README.md) — desarrollo del frontend fuera de Docker.

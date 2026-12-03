@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,6 +11,12 @@ import { MonitorService } from '../../core/services/monitor.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+
+const BACKUP_PASSPHRASE_MIN_LENGTH = 12;
+
+function isEncryptedBackup(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { format?: unknown }).format === 'azkin-backup-encrypted';
+}
 
 interface BackupEntry {
   id: string;
@@ -32,7 +39,7 @@ interface AssetImportResult {
 interface ImportSectionResult {
   createdCount: number;
   updatedCount: number;
-  /** Cuentas ya existentes cuya contraseña NO se sobrescribió durante el import (AZ-053). */
+  /** Cuentas ya existentes cuya contraseña NO se sobrescribió durante el import. */
   passwordsSkipped?: number;
   errors: { index: number; message: string }[];
 }
@@ -96,6 +103,15 @@ interface PurgeResult {
               <input type="radio" name="backupStrategy" value="replace" [(ngModel)]="backupStrategy" class="text-orange-500 focus:ring-0">
               Reemplazar último respaldo
             </label>
+          </div>
+
+          <!-- Contraseña con la que se cifra el archivo descargado (y se abre al importarlo) -->
+          <div class="space-y-1.5">
+            <label for="backupPassphrase" class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{{ lang.t('settings.backups.passphraseLabel') }}</label>
+            <input id="backupPassphrase" type="password" autocomplete="new-password" [ngModel]="backupPassphrase()" (ngModelChange)="backupPassphrase.set($event)"
+              class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500/60"
+              [placeholder]="lang.t('settings.backups.passphrasePlaceholder')">
+            <p class="text-[10px] text-zinc-500">{{ lang.t('settings.backups.passphraseHint') }}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -305,7 +321,7 @@ interface PurgeResult {
               <div class="flex flex-col sm:flex-row gap-2">
                 <input type="text" [ngModel]="purgeConfirmText()" (ngModelChange)="purgeConfirmText.set($event)" placeholder="Escribe PURGAR para habilitar el botón"
                   class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
-                <!-- QA-021: reautenticación obligatoria antes de vaciar la instancia. -->
+                <!-- Reautenticación obligatoria antes de vaciar la instancia. -->
                 <input type="password" autocomplete="current-password" [ngModel]="purgePassword()" (ngModelChange)="purgePassword.set($event)" placeholder="Tu contraseña actual"
                   class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
                 <button (click)="purgeInstance()" [disabled]="purgeConfirmText() !== 'PURGAR' || !purgePassword() || isPurging()"
@@ -333,6 +349,7 @@ export class BackupsPanelComponent {
   public readonly lang = inject(LanguageService);
 
   backupStrategy: 'accumulate' | 'replace' = 'accumulate';
+  readonly backupPassphrase = signal('');
   readonly savedBackups = signal<BackupEntry[]>([]);
 
   readonly isImportingCsv = signal(false);
@@ -361,8 +378,20 @@ export class BackupsPanelComponent {
     });
   }
 
+  /** Contraseña válida para cifrar un respaldo, o null (y avisa) si falta o es corta. */
+  private passphraseForExport(): string | null {
+    const passphrase = this.backupPassphrase();
+    if (passphrase.length < BACKUP_PASSPHRASE_MIN_LENGTH) {
+      this.toast.show(this.lang.t('settings.backups.passphraseRequired'));
+      return null;
+    }
+    return passphrase;
+  }
+
   createBackup(): void {
-    this.http.post<{ payload: unknown; deletedCount: number }>('/api/v1/backup', { strategy: this.backupStrategy }).subscribe({
+    const passphrase = this.passphraseForExport();
+    if (!passphrase) return;
+    this.http.post<{ payload: unknown; deletedCount: number }>('/api/v1/backup', { strategy: this.backupStrategy, passphrase }).subscribe({
       next: (res) => {
         this.fileDownload.downloadJson(res.payload, 'azkin-backup');
         this.toast.show(
@@ -377,7 +406,9 @@ export class BackupsPanelComponent {
   }
 
   downloadBackup(id: string): void {
-    this.http.get(`/api/v1/backup/${id}`).subscribe({
+    const passphrase = this.passphraseForExport();
+    if (!passphrase) return;
+    this.http.post(`/api/v1/backup/${id}/download`, { passphrase }).subscribe({
       next: (payload) => this.fileDownload.downloadJson(payload, 'azkin-backup'),
       error: () => this.toast.show('Error al descargar el respaldo.')
     });
@@ -417,7 +448,7 @@ export class BackupsPanelComponent {
       '# http = HTTP / HTTPS | ping = Ping (ICMP) | port = Puerto TCP (generico) | dns = DNS Resolution',
       '# snmp = SNMP Agent | push = Push (Pasivo)',
       '# target es obligatorio salvo si type=push | port es obligatorio si type=port',
-      '# el CSV siempre crea monitores de puerto en TCP - para UDP, editalos despues en la UI',
+      '# el CSV siempre crea monitores de puerto en TCP - para UDP, edítalos después en la UI',
       '# dns y snmp solo traen los campos basicos por CSV: configura resolver/OID despues editando el monitor en la UI',
       '# ignoreTls es opcional y solo aplica a type=http: true/false/1/0 (vacio o ausente = false,',
       '# osea SI valida el certificado TLS, igual que crear un monitor a mano). Ponlo en true solo',
@@ -442,16 +473,17 @@ export class BackupsPanelComponent {
     if (file) this.processCsvFile(file);
   }
 
-  onCsvFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onCsvFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) this.processCsvFile(file);
-    event.target.value = '';
+    input.value = '';
   }
 
   private processCsvFile(file: File): void {
     const reader = new FileReader();
-    reader.onload = (e: any) => {
-      const csv = String(e.target.result);
+    reader.onload = () => {
+      const csv = String(reader.result);
       this.isImportingCsv.set(true);
       this.csvImportResult.set(null);
       this.http.post<CsvImportResult>('/api/v1/monitors/bulk-import', { csv }).subscribe({
@@ -470,24 +502,33 @@ export class BackupsPanelComponent {
     reader.readAsText(file);
   }
 
-  importBackup(event: any): void {
-    const file = event.target.files[0];
+  importBackup(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (e: any) => {
+    reader.onload = () => {
       let data: unknown;
       try {
-        data = JSON.parse(e.target.result);
+        data = JSON.parse(String(reader.result));
       } catch {
         this.toast.show('El archivo seleccionado no es un JSON válido.');
-        event.target.value = '';
+        input.value = '';
+        return;
+      }
+
+      const encrypted = isEncryptedBackup(data);
+      if (encrypted && !this.backupPassphrase()) {
+        this.toast.show(this.lang.t('settings.backups.passphraseNeededToImport'));
+        input.value = '';
         return;
       }
 
       this.isImportingBackup.set(true);
       this.backupImportResult.set(null);
-      this.http.post<BackupImportResult>('/api/v1/backup/import', data).subscribe({
+      const body = encrypted ? { file: data, passphrase: this.backupPassphrase() } : data;
+      this.http.post<BackupImportResult>('/api/v1/backup/import', body).subscribe({
         next: (res) => {
           this.isImportingBackup.set(false);
           this.backupImportResult.set(res);
@@ -498,12 +539,12 @@ export class BackupsPanelComponent {
               : 'Importación completada correctamente.'
           );
           this.monitorService.loadMonitors().subscribe();
-          event.target.value = '';
+          input.value = '';
         },
         error: (err) => {
           this.isImportingBackup.set(false);
           this.toast.show(extractApiErrorMessage(err, 'Error al importar los datos en el servidor.'));
-          event.target.value = '';
+          input.value = '';
         }
       });
     };
@@ -526,18 +567,19 @@ export class BackupsPanelComponent {
     if (file) this.processAssetsFile(file);
   }
 
-  onAssetsFileSelected(event: any): void {
-    const file = event.target.files[0];
+  onAssetsFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) this.processAssetsFile(file);
-    event.target.value = '';
+    input.value = '';
   }
 
   private processAssetsFile(file: File): void {
     const reader = new FileReader();
-    reader.onload = (e: any) => {
+    reader.onload = () => {
       let monitors: unknown;
       try {
-        const parsed = JSON.parse(e.target.result);
+        const parsed = JSON.parse(String(reader.result));
         // Acepta tanto el envelope completo que produce "Exportar Activos"
         // ({ version, exportedAt, monitors }) como un arreglo de monitores suelto.
         monitors = Array.isArray(parsed) ? parsed : parsed?.monitors;

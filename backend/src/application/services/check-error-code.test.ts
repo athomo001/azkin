@@ -1,9 +1,10 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyCheckError } from "./check-error-code";
 
-test("QA-035: classifyCheckError reconoce los fallos típicos por código de sistema o mensaje", () => {
+test("ClassifyCheckError reconoce los fallos típicos por código de sistema o mensaje", () => {
   const cases: [Parameters<typeof classifyCheckError>[0], string][] = [
     [{ msg: "getaddrinfo ENOTFOUND host.test" }, "DNS"],
     [{ msg: "fetch failed", systemCode: "ECONNREFUSED" }, "CONN_REFUSED"],

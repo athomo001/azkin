@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
@@ -31,7 +32,7 @@ export class DnsChecker implements ICheckStrategy {
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     const rawLog = options.debug ? new RawDebugLogger() : undefined;
     const result = await this.run(monitor, rawLog);
-    // El detalle (registros devueltos) solo viaja en debug (QA-036).
+    // El detalle (registros devueltos) solo viaja en debug.
     if (!options.debug) delete result.detail;
     return result;
   }
@@ -60,7 +61,7 @@ export class DnsChecker implements ICheckStrategy {
       const serialized = JSON.parse(JSON.stringify(records ?? []));
       rawLog?.log(`* DNS respuesta en ${ping} ms: ${JSON.stringify(serialized)}`);
 
-      // QA-036: registros devueltos y servidor consultado, para la traza de debug.
+      // Registros devueltos y servidor consultado, para la traza de debug.
       const detail = {
         dns: { resolver: monitor.dnsResolver ?? "sistema", query: monitor.target, recordType, ms: ping, records: serialized },
         ...(rawLog ? { rawLog: rawLog.entries() } : {}),

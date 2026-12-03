@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
@@ -124,7 +125,7 @@ import { DnsToolsModalComponent } from './dns-tools-modal';
     </nav>
 
     @if (isDnsToolOpen()) {
-      <app-dns-tools-modal (close)="isDnsToolOpen.set(false)" />
+      <app-dns-tools-modal (closed)="isDnsToolOpen.set(false)" />
     }
   `,
   styles: [`

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "crypto";
@@ -9,6 +10,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { ValidationError } from "../../../domain/errors/domain-error";
 import { decryptPrivateKey, encryptPrivateKey } from "../../../infrastructure/security/tls-key-cipher";
 import { resolveTlsEncryptionKey } from "../../../infrastructure/config/resolve-tls-encryption-key";
+import { stub } from "../../../test-support/stub";
 
 const KEY_A = crypto.randomBytes(32).toString("hex");
 const KEY_B = crypto.randomBytes(32).toString("hex");
@@ -42,7 +44,7 @@ function makeDeps(initial: IFederatedInstance[]) {
     },
   };
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       audits.push(data);
       return { id: `audit-${audits.length}`, createdAt: new Date(), ...data };
@@ -50,13 +52,13 @@ function makeDeps(initial: IFederatedInstance[]) {
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new ReencryptFederationSecretsUseCase(repo, decryptPrivateKey, encryptPrivateKey, auditLog);
   return { useCase, store, audits, updates };
 }
 
-test("QA-027: re-cifra instancias (activas y revocadas) desde clave derivada de JWT hacia AZKIN_TLS_ENCRYPTION_KEY explícita", async () => {
+test("Re-cifra instancias (activas y revocadas) desde clave derivada de JWT hacia AZKIN_TLS_ENCRYPTION_KEY explícita", async () => {
   const derivedOld = resolveTlsEncryptionKey(undefined, "jwt-secreto-anterior").value!;
   const explicitNew = KEY_B;
 
@@ -81,7 +83,7 @@ test("QA-027: re-cifra instancias (activas y revocadas) desde clave derivada de 
   assert.deepEqual(audits[0].targetIds, ["inst-1", "inst-2"]);
 });
 
-test("QA-027: el procedimiento es idempotente si una instancia ya estaba cifrada con la clave nueva", async () => {
+test("El procedimiento es idempotente si una instancia ya estaba cifrada con la clave nueva", async () => {
   const { useCase, store, updates } = makeDeps([
     makeInstance("inst-1", "Chile", encryptPrivateKey("secreto-1", KEY_A)),
     makeInstance("inst-2", "Brasil", encryptPrivateKey("secreto-2", KEY_B)),
@@ -98,7 +100,7 @@ test("QA-027: el procedimiento es idempotente si una instancia ya estaba cifrada
   assert.equal(decryptPrivateKey(store[1].remoteSecretEncrypted, KEY_B), "secreto-2");
 });
 
-test("QA-027: dry-run verifica el descifrado sin escribir ni auditar", async () => {
+test("Dry-run verifica el descifrado sin escribir ni auditar", async () => {
   const original = encryptPrivateKey("secreto-intacto", KEY_A);
   const { useCase, store, updates, audits } = makeDeps([makeInstance("inst-1", "Chile", original)]);
 
@@ -111,7 +113,7 @@ test("QA-027: dry-run verifica el descifrado sin escribir ni auditar", async () 
   assert.equal(store[0].remoteSecretEncrypted, original);
 });
 
-test("QA-027: registros no descifrables se reportan en failed sin sobrescribirse", async () => {
+test("Registros no descifrables se reportan en failed sin sobrescribirse", async () => {
   const unknownKey = crypto.randomBytes(32).toString("hex");
   const corruptCipher = encryptPrivateKey("secreto-perdido", unknownKey);
   const { useCase, store } = makeDeps([
@@ -127,7 +129,7 @@ test("QA-027: registros no descifrables se reportan en failed sin sobrescribirse
   assert.equal(store[1].remoteSecretEncrypted, corruptCipher);
 });
 
-test("QA-027: rechaza claves que no son de 64 caracteres hexadecimales", async () => {
+test("Rechaza claves que no son de 64 caracteres hexadecimales", async () => {
   const { useCase } = makeDeps([]);
   await assert.rejects(() => useCase.execute({ oldKeyHex: "corta", newKeyHex: KEY_B }), ValidationError);
   await assert.rejects(() => useCase.execute({ oldKeyHex: KEY_A, newKeyHex: "corta" }), ValidationError);

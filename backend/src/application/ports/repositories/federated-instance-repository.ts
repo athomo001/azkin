@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
 
 export interface CreateFederatedInstanceData {
@@ -30,7 +31,7 @@ export interface IFederatedInstanceRepository {
 }
 
 /**
- * Puerto acotado para la rotación/re-cifrado de secretos de federación (QA-027).
+ * Puerto acotado para la rotación/re-cifrado de secretos de federación.
  * Separado de `IFederatedInstanceRepository` para no acoplar los mocks de casos de uso regulares.
  */
 export interface IFederationSecretReencryptionRepository {

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederationSecretReencryptionRepository } from "../../ports/repositories/federated-instance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ValidationError } from "../../../domain/errors/domain-error";
@@ -27,7 +28,7 @@ export interface ReencryptFederationSecretsResult {
 }
 
 /**
- * QA-027: re-cifra en reposo los secretos compartidos de las instancias federadas al fijar una
+ * Re-cifra en reposo los secretos compartidos de las instancias federadas al fijar una
  * `AZKIN_TLS_ENCRYPTION_KEY` independiente, rotarla o rotar `AZKIN_JWT_SECRET` (cuando antes
  * se derivaba de él). Idempotente: si un registro ya se descifra con la clave nueva, no lo falla.
  */

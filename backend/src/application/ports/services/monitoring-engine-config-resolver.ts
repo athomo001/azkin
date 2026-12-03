@@ -1,8 +1,9 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 export interface MonitoringEngineConfig {
   degradedLatencyMs: number;
   acceleratedIntervalSeconds: number;
-  // Guarda anti-flapping (AZ-071): ver ExecuteCheckUseCase.
+  // Guarda anti-flapping: ver ExecuteCheckUseCase.
   flapThreshold: number;
   flapWindowSeconds: number;
 }

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
@@ -7,7 +8,7 @@ import { NotFoundError } from "../../../domain/errors/domain-error";
 
 /**
  * Revoca una instancia federada: cambia su estado a "revoked" de inmediato e intenta notificar
- * al par remoto vía P2P para que también actualice su estado (AZ-049 / AZ-050).
+ * al par remoto vía P2P para que también actualice su estado.
  */
 export class RevokeFederatedInstanceUseCase {
   constructor(

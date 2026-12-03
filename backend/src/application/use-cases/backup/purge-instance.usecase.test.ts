@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PurgeInstanceUseCase } from "./purge-instance.usecase";
@@ -13,8 +14,9 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 import { IPasswordHasher } from "../../ports/services/security";
+import { stub } from "../../../test-support/stub";
 
-// QA-021: la purga exige la contraseña actual de quien la ejecuta.
+// La purga exige la contraseña actual de quien la ejecuta.
 const ACTOR: IUser = {
   id: "actor-1",
   email: "actor@azkin.test",
@@ -63,7 +65,7 @@ function makeSeedAdmin(): IUser {
 }
 
 function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepository["deleteAllUsersExcept"]): IUserRepository {
-  return {
+  return stub<IUserRepository>({
     create: async () => { throw new Error("not implemented"); },
     findByEmail: async () => null,
     findByIdentifier: async (identifier) => (seedAdmin && (seedAdmin.email === identifier || seedAdmin.username === identifier) ? seedAdmin : null),
@@ -76,8 +78,7 @@ function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepo
     setAdminBlocked: async () => null,
     deleteAdmin: async () => true,
     setPasswordResetToken: async () => undefined,
-    findByValidResetTokenHash: async () => null,
-    clearPasswordResetToken: async () => undefined,
+    consumePasswordResetToken: async () => null,
     createViewer: async () => { throw new Error("not implemented"); },
     findAllViewers: async () => [],
     findViewerById: async () => null,
@@ -85,7 +86,7 @@ function makeUsersRepo(seedAdmin: IUser | null, deleteAllUsersExcept?: IUserRepo
     deleteViewer: async () => true,
     updatePreferences: async () => undefined,
     deleteAllUsersExcept: deleteAllUsersExcept ?? (async () => ({ deletedAdmins: 0, deletedViewers: 0 })),
-  };
+  });
 }
 
 function makeDeps(overrides: {
@@ -98,7 +99,7 @@ function makeDeps(overrides: {
   scheduler?: Partial<IScheduler>;
 }) {
   const unscheduled: string[] = [];
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
     findById: async () => null,
@@ -109,7 +110,7 @@ function makeDeps(overrides: {
     findAllActive: async () => [makeMonitor()],
     distinctTags: async () => [],
     ...overrides.monitors,
-  };
+  });
   const notifications: INotificationRepository = {
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
@@ -129,20 +130,20 @@ function makeDeps(overrides: {
     deleteAll: async () => 1,
     ...overrides.apiKeys,
   };
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 5,
     ...overrides.auditLog,
-  };
-  const backups: IBackupRepository = {
+  });
+  const backups = stub<IBackupRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => [],
     findById: async () => null,
     deleteAll: async () => 4,
     ...overrides.backups,
-  };
+  });
   const scheduler: IScheduler = {
     start: async () => undefined,
     schedule: () => undefined,
@@ -209,7 +210,7 @@ test("PurgeInstanceUseCase cancela la purga si el admin de AZKIN_FIRST_ADMIN_EMA
   assert.equal(monitorsDeleted, false);
 });
 
-test("QA-021: PurgeInstanceUseCase rechaza la purga con una contraseña incorrecta, sin borrar nada", async () => {
+test("PurgeInstanceUseCase rechaza la purga con una contraseña incorrecta, sin borrar nada", async () => {
   const users = makeUsersRepo(makeSeedAdmin());
   const { monitors, notifications, apiKeys, auditLog, backups, scheduler } = makeDeps({ users });
   let monitorsDeleted = false;
@@ -226,7 +227,7 @@ test("QA-021: PurgeInstanceUseCase rechaza la purga con una contraseña incorrec
   assert.equal(monitorsDeleted, false);
 });
 
-test("QA-021: PurgeInstanceUseCase deja un registro INSTANCE_PURGED con actor e IP DESPUÉS de vaciar la auditoría", async () => {
+test("PurgeInstanceUseCase deja un registro INSTANCE_PURGED con actor e IP DESPUÉS de vaciar la auditoría", async () => {
   const users = makeUsersRepo(makeSeedAdmin());
   const events: string[] = [];
   let purgedMetadata: Record<string, unknown> | undefined;

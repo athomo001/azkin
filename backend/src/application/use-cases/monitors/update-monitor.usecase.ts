@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import {
   IMonitorRepository,
   UpdateMonitorData,
@@ -11,7 +12,7 @@ import { maskSecret } from "../../services/notification-secrets";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { NotFoundError } from "../../../domain/errors/domain-error";
 
-/** AZ-062: enmascara los valores from/to de campos sensibles (credenciales SNMP) antes de que
+/** Enmascara los valores from/to de campos sensibles (credenciales SNMP) antes de que
  * queden persistidos en texto plano dentro de `metadata.changes` del audit log — mismo criterio
  * ya usado para los secretos de canales de notificación. */
 function redactSensitiveDiff(

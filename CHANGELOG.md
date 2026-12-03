@@ -4,6 +4,63 @@ Todos los cambios notables de **Azkin** se documentan aquí.
 
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y sigue [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Actualizar desde 1.5.1
+
+- **Obligatorio:** definir `AZKIN_MONGO_APP_PASSWORD` en el `.env` antes de `docker compose up`. Sin ella el compose se detiene con un mensaje que la nombra. El servicio `azkin-db-init` crea el usuario de la aplicación también en instalaciones que ya tienen datos.
+- **Detrás de otro proxy o CDN que termina TLS:** declarar sus IPs o rangos en `AZKIN_TRUSTED_PROXIES`. Sin esa variable, nginx ya no acepta `X-Forwarded-For`/`X-Forwarded-Proto`: las cookies de sesión pierden `Secure` y el límite por IP pasa a ver la IP del proxy.
+- Al primer arranque se cifran los secretos que estaban en claro en la base. Conviene fijar `AZKIN_TLS_ENCRYPTION_KEY` antes de actualizar (ver `docs/instalacion-docker.md` §8b).
+- Los respaldos descargados piden una frase de paso. Los archivos de versiones anteriores, sin cifrar, se siguen importando.
+- `compose.yaml` usa por defecto las imágenes publicadas en GHCR: `docker compose pull && docker compose up -d`. `AZKIN_VERSION` ahora elige qué versión se ejecuta (`latest` por defecto; en producción conviene fijar una, ej. `1.6.0`). Quien construye en el servidor sigue con `docker compose build`.
+
+### Added
+
+- Bloqueo por cuenta ante fuerza bruta: tras 4 intentos fallidos la cuenta espera 1 minuto, y la espera se duplica hasta 15 minutos. Responde 429 con `Retry-After`. Un correo de recuperación cada 2 minutos por dirección (QA-046).
+- Cifrado en reposo (AES-256-GCM) de webhooks y tokens de canales, contraseña SMTP, credenciales SNMP, cabeceras HTTP de monitores y respaldos guardados. `reencrypt-federation` los re-cifra al rotar la clave (QA-044).
+- Respaldos descargados cifrados con frase de paso (scrypt + AES-256-GCM, mínimo 12 caracteres) (QA-044).
+- Política de salida para monitores, webhooks y federación: siempre se bloquea la metadata de la nube, link-local y rangos reservados. Variables `AZKIN_EGRESS_BLOCK_INTERNAL`, `AZKIN_EGRESS_BLOCK_PRIVATE` y `AZKIN_EGRESS_BLOCKED_CIDRS` (QA-040).
+- Sesiones en base de datos con rotación del refresh token y detección de reuso; el logout las invalida en el acto. Nuevo botón «Cerrar sesión en los demás dispositivos» en el perfil (QA-041).
+- Retención de auditoría configurable con `AZKIN_AUDIT_RETENTION_DAYS` (180 días por defecto; 0 = sin límite) (QA-051).
+- Variables `AZKIN_SMTP_*` disponibles en Docker (QA-061). `AZKIN_SERVER_NAME`, `AZKIN_TRUSTED_PROXIES`, `AZKIN_DB_MEM_LIMIT`, `AZKIN_BACKEND_MEM_LIMIT`, `AZKIN_BACKEND_CPUS` y `AZKIN_VERSION` en compose (QA-052, QA-053).
+- `HEALTHCHECK` en las imágenes del backend y del frontend (QA-060).
+- Imágenes publicadas en GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`, amd64; en ARM se construyen localmente) con versionado automático: `main` publica `X.Y.Z` con tag, GitHub Release y notas del CHANGELOG; `develop` publica versiones de prueba `X.Y.Z-dev.N` como pre-release. Guía en `docs/publicacion-versiones.md`; `docs/instalacion-docker.md` cubre la instalación con las imágenes y la construcción local (QA-062).
+- CI en GitHub Actions para cada push y pull request: lint, typecheck, tests con MongoDB, build, `pnpm audit` y Trivy sobre las imágenes. Dependabot para npm, Docker y Actions (QA-055).
+
+### Changed
+
+- El backend se conecta a MongoDB con un usuario `readWrite` limitado a la base `azkin`, no con root (QA-047).
+- Política de contraseñas: mínimo 12 caracteres para administradores y 8 para viewers, máximo 72 bytes (QA-050).
+- Toda ruta de escritura se valida con un schema; los arreglos tienen un tope de 1.000 elementos y los `:id` se validan como ObjectId (QA-049).
+- nginx: `connect-src 'self'`, `Permissions-Policy`, gzip y cache inmutable de estáticos con hash (QA-052).
+- Contenedores con límites de memoria, CPU y procesos, rotación de logs, `no-new-privileges`; backend con sistema de archivos de solo lectura; imágenes base fijadas por digest; runtime sin pnpm (QA-053, QA-060).
+- Apagado ordenado: se detienen los chequeos, se cierran los sockets, el HTTP y MongoDB, con salida forzada a los 8 s. Una promesa rechazada sin manejar se registra en vez de pasar desapercibida (QA-048).
+- Backend: ESLint (`pnpm lint`) y typecheck de los tests (`pnpm typecheck:test`); los dobles de prueba quedaban desalineados con sus interfaces sin que nadie lo notara. Sin `any` en el código de producción; hash SHA-256 y comparación en tiempo constante en un solo módulo (antes, siete copias) (QA-058).
+- Frontend: ESLint con angular-eslint (`pnpm lint`, también sobre las plantillas), sin `any` (tipos para el historial, el resumen de grupo, los eventos en vivo, las trazas de debug y los gráficos), salidas `close`/`cancel` renombradas a `closed`/`cancelled` para no chocar con eventos nativos del DOM, y la plantilla del dashboard en su propio archivo (QA-058).
+- Frontend: `pnpm test` ahora corre (Vitest; antes `ng test` no arrancaba) con tests de sesión, interceptor, guards, política de contraseñas y formulario de monitores (QA-056).
+- Tiempo real: cada heartbeat se emite una sola vez a rooms por monitor, grupo o «todos», en vez de recorrer cada socket conectado para decidir a quién enviarlo. Mismo resultado de permisos, verificado contra Socket.IO real (QA-057).
+- Textos de la interfaz, correos, `compose.yaml`, `.env.example` y documentación unificados a «tú» (antes mezclaban voseo y tuteo) (QA-059).
+- Código: cabecera de licencia SPDX en cada archivo en lugar de la línea de autor; comentarios reducidos al porqué actual, sin IDs de tickets ni historia de cambios (QA-059).
+
+### Fixed
+
+- Webhooks, federación y monitores keyword sin timeout ni tope de tamaño; las respuestas de pares se validan, y la sincronización se pagina de a 5.000 latidos (QA-045).
+- Dos registros simultáneos en una instalación nueva podían crear dos primeros administradores (QA-042).
+- Un token de recuperación podía usarse dos veces en peticiones concurrentes (QA-043).
+- `AZKIN_SMTP_SECURE=false` se interpretaba como `true` (QA-040).
+- El gráfico de `/group/:nombre` salía siempre vacío: leía campos que el backend no envía. Ahora dibuja el historial de cada monitor del grupo (QA-058).
+- Los eventos que llegan en vivo a la tabla bajo el gráfico traen el tipo de fallo (`errorCode`) y la marca de debug, igual que al recargar (QA-058).
+- Modos temáticos: en una sesión TV/Kiosko los personajes quedaban quietos si el equipo de la pantalla tenía desactivadas las animaciones del sistema (Windows en «mejor rendimiento», escritorio remoto), porque el navegador lo informa como «menos movimiento». Las sesiones TV/Kiosko ya no aplican esa preferencia; las sesiones normales la siguen respetando.
+- Modo debug: las trazas guardaban el resultado pero no el detalle (DNS, conexiones, error de red, log tipo `curl -v`), porque el registro de checkers no pasaba la opción `debug`. Afectaba a los chequeos programados y a «Probar ahora».
+- Análisis de debug: si ningún chequeo del período llegó a conectar (timeout, rechazo o sin ruta), lo atribuye a la red (firewall del equipo, ruta o VLAN, subred de Docker) con el comando para probar desde el servidor, en vez de diagnosticar «saturación» y recomendar más reintentos o un intervalo mayor, que no lo arreglan.
+
+### Security
+
+- Dependencias de producción sin vulnerabilidades críticas ni altas: backend 60 → 0, frontend 11 → 0 (QA-039).
+- El intento de login con un identificador inexistente queda enmascarado en la auditoría (QA-051).
+- `frontend/.pnpm-store` deja de versionarse; `.env*` excluido de los contextos de build de Docker (QA-054).
+- Las imágenes aplican los parches de Alpine al construirse y el backend ya no incluye `npm` ni `corepack` en ejecución: 0 vulnerabilidades altas o críticas con corrección disponible (QA-055).
+
 ## [1.5.1] - 2026-12-01
 
 ### Added

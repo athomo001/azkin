@@ -139,7 +139,7 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 
 | Recurso           | Mínimo                                                                                                                      | Recomendado                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Sistema Operativo | Linux x86-64/ARM64 64 bits, o Windows/macOS con Docker Desktop                                                              | Linux 64 bits (Ubuntu 22.04+/Debian 12+), x86-64-v2 o ARM64                           |
+| Sistema Operativo | Linux x86-64/ARM64 64 bits, o Windows/macOS con Docker Desktop                                                              | Linux 64 bits (Ubuntu 22.04+/Debian 12+), x86-64-v2 (ARM64: construir la imagen local) |
 | CPU               | 2 vCPU                                                                                                                      | 4 vCPU                                                                                |
 | RAM               | 2 GB                                                                                                                        | 4-8 GB                                                                                |
 | Almacenamiento    | 5 GB libres                                                                                                                 | 20 GB+ en SSD                                                                         |
@@ -170,6 +170,7 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 | Documento                                                  | Contenido                                                                                                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | [docs/instalacion-docker.md](./docs/instalacion-docker.md) | Manual de instalación con Docker: variables de entorno, producción, desarrollo con hot-reload, HTTPS (terminado en nginx), respaldos, problemas frecuentes. |
+| [docs/publicacion-versiones.md](./docs/publicacion-versiones.md) | CI, versionado automático (`main` estable, `develop` de prueba) e imágenes publicadas en GHCR. |
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)             | Clean Architecture, bypass de Cloudflare WAF, Modos Temáticos, autenticación, API pública, auditoría.                                         |
 | [docs/api-publica.md](./docs/api-publica.md)               | Autenticación por `X-API-Key`, endpoints disponibles, gestión de keys, ejemplos `curl`.                                                       |
 | `spec/` (local, no versionado en git)                      | Especificaciones funcionales por fase (Spec-Driven Development): modelo de datos, contratos de API, arquitectura.                             |
@@ -186,10 +187,10 @@ La plataforma está completamente containerizada. Los nombres de los contenedore
 ```bash
 cp .env.example .env        # ajusta credenciales antes de levantar el entorno
 
-#Todo en un comando
-git pull origin main && docker compose build --no-cache && docker compose up -d
+# Producción con las imágenes publicadas en GHCR (versión según AZKIN_VERSION del .env)
+docker compose pull && docker compose up -d
 
-# Producción: Web en :80, API en :3000 (MongoDB solo interno + 127.0.0.1:27017 para debug)
+# Producción construyendo las imágenes en el servidor desde el código fuente
 docker compose build --no-cache && docker compose up -d
 
 # Desarrollo con hot-reload (Web en :4200)

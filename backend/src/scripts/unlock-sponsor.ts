@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import "dotenv/config";
 import mongoose from "mongoose";
 import { PropagateSponsorUnlockUseCase } from "../application/use-cases/system/propagate-sponsor-unlock.usecase";

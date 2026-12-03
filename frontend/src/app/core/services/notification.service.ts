@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
@@ -12,11 +13,25 @@ export interface INotificationTemplate {
   body: string;
 }
 
+/** Configuración según el tipo de canal; los secretos llegan enmascarados desde la API. */
+export interface NotificationChannelConfig {
+  webhookUrl?: string;
+  botToken?: string;
+  chatId?: string;
+  email?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpSecure?: boolean;
+  smtpUsername?: string;
+  smtpPassword?: string;
+  smtpFrom?: string;
+}
+
 export interface INotificationChannel {
   id: string;
   name: string;
   type: 'email' | 'slack' | 'telegram' | 'discord' | 'webhook';
-  config: Record<string, any>;
+  config: NotificationChannelConfig;
   isActive: boolean;
   events: AlertEventType[] | 'all';
   templates: Partial<Record<AlertEventType, INotificationTemplate>>;
@@ -43,8 +58,8 @@ const DEFAULT_WEBHOOK_BODY = JSON.stringify({
 /**
  * Espeja backend/src/infrastructure/notifier/default-templates.ts — misma plantilla que el
  * notifier usa como fallback en runtime si el canal no tiene una plantilla guardada para el
- * evento. Se usa acá para precargarla visiblemente en el formulario de edición (antes el campo
- * quedaba vacío y el admin no sabía que existía un mensaje por defecto que podía modificar).
+ * evento. Se usa aquí para precargarla en el formulario de edición, así el admin ve el mensaje
+ * por defecto y puede modificarlo.
  */
 export function defaultTemplateFor(eventType: AlertEventType, channelType: INotificationChannel['type']): INotificationTemplate {
   if (channelType === 'webhook') {

@@ -1,9 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { NextFunction, Request, Response } from "express";
 import { IApiKeyRepository } from "../../../application/ports/repositories/api-key-repository";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { UnauthorizedError, ForbiddenError } from "../../../domain/errors/domain-error";
+import { getErrorMessage } from "../../../application/services/get-error-message";
+import { logger } from "../../logger";
+import { sha256Hex } from "../../../application/services/hashing";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -13,7 +16,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * userRole, adminId, permissions) que authGuard, para que los controllers/use-cases
  * existentes no necesiten distinguir el origen de la petición.
  *
- * QA-023: la key hereda el estado de su Admin dueño — si la cuenta fue eliminada, bloqueada o ya no
+ * La key hereda el estado de su Admin dueño — si la cuenta fue eliminada, bloqueada o ya no
  * es Admin, la key deja de funcionar (antes bloquear a un Admin no cortaba sus integraciones).
  */
 export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepository) {
@@ -25,7 +28,7 @@ export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepositor
     }
 
     try {
-      const keyHash = crypto.createHash("sha256").update(key).digest("hex");
+      const keyHash = sha256Hex(key);
       const apiKey = await apiKeys.findByHash(keyHash);
       if (!apiKey) {
         return next(new UnauthorizedError("API Key inválida o revocada"));
@@ -46,7 +49,10 @@ export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepositor
       req.adminId = apiKey.adminId;
       req.permissions = [];
 
-      void apiKeys.touchLastUsed(apiKey.id);
+      // No bloquea la petición; un fallo al actualizar la fecha solo se registra.
+      apiKeys.touchLastUsed(apiKey.id).catch((err: unknown) => {
+        logger.warn(`[ApiKey] No se pudo actualizar lastUsedAt de ${apiKey.id}: ${getErrorMessage(err)}`);
+      });
 
       next();
     } catch (error) {

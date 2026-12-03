@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MultichannelNotifier } from "./multichannel-notifier";
@@ -10,6 +11,12 @@ import { IMonitor } from "../../domain/entities/monitor";
 import { IHeartbeat } from "../../domain/entities/heartbeat";
 import { IAuditLogRepository } from "../../application/ports/repositories/audit-log-repository";
 import { mock } from "node:test";
+import { stub } from "../../test-support/stub";
+
+const silentAuditLog = stub<IAuditLogRepository>({ record: async (data) => ({ id: "log", createdAt: new Date(), targetIds: [], metadata: {}, ...data }) });
+
+/** Los tests reemplazan `global.fetch`; el notifier usa `safeFetch` salvo que se le inyecte otro. */
+const viaGlobalFetch = { fetch: (input: string, init?: RequestInit) => global.fetch(input, init) };
 
 function makeChannel(overrides: Partial<INotification>): INotification {
   return {
@@ -64,7 +71,7 @@ function makeEvent(overrides: Partial<NotificationEvent>): NotificationEvent {
 
 function makeAuditLog() {
   const recorded: any[] = [];
-  const repo: IAuditLogRepository = {
+  const repo = stub<IAuditLogRepository>({
     record: async (data) => {
       recorded.push(data);
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -72,19 +79,19 @@ function makeAuditLog() {
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { repo, recorded };
 }
 
 test("MultichannelNotifier no envía si el canal no está suscrito al evento", async () => {
   const channel = makeChannel({ events: ["RECOVERED"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let fetchCalled = false;
   const originalFetch = global.fetch;
@@ -94,7 +101,7 @@ test("MultichannelNotifier no envía si el canal no está suscrito al evento", a
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     await notifier.notify(makeEvent({ eventType: "DOWN" }));
     assert.equal(fetchCalled, false, "no debería llamar al webhook para un evento no suscrito");
   } finally {
@@ -115,24 +122,21 @@ test("MultichannelNotifier registra auditoría cuando se envía un correo SMTP",
     },
     events: ["DOWN"],
   });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
   const { repo: auditLog, recorded } = makeAuditLog();
 
   const sendMail = mock.method({
     sendMail: async () => undefined,
   }, "sendMail", async () => undefined);
 
-  const originalCreateTransport = (await import("nodemailer")).default.createTransport;
-  (await import("nodemailer")).default.createTransport = (() => ({ sendMail })) as any;
-
   try {
-    const notifier = new MultichannelNotifier(repo, auditLog);
+    const notifier = new MultichannelNotifier(repo, auditLog, undefined, { createSmtpTransport: () => ({ sendMail }) as never });
     await notifier.notify(makeEvent({ eventType: "DOWN" }));
 
     assert.equal(recorded.length > 0, true, "debería registrar auditoría del correo");
@@ -141,20 +145,19 @@ test("MultichannelNotifier registra auditoría cuando se envía un correo SMTP",
     assert.ok(String(recorded[0].metadata?.subject).includes("DOWN"));
     assert.deepEqual(recorded[0].metadata?.recipients, ["ops@example.test"]);
   } finally {
-    (await import("nodemailer")).default.createTransport = originalCreateTransport;
     sendMail.mock.restore();
   }
 });
 
 test("MultichannelNotifier envía cuando el evento está en la lista suscrita", async () => {
   const channel = makeChannel({ events: ["DOWN"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let capturedBody: string | undefined;
   const originalFetch = global.fetch;
@@ -164,7 +167,7 @@ test("MultichannelNotifier envía cuando el evento está en la lista suscrita", 
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     await notifier.notify(makeEvent({ eventType: "DOWN" }));
     assert.ok(capturedBody, "debería haber enviado el webhook");
     const parsed = JSON.parse(capturedBody!);
@@ -176,13 +179,13 @@ test("MultichannelNotifier envía cuando el evento está en la lista suscrita", 
 
 test("MultichannelNotifier no envía un DEGRADED si el canal no está suscrito a ese evento", async () => {
   const channel = makeChannel({ events: ["DOWN"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let fetchCalled = false;
   const originalFetch = global.fetch;
@@ -192,7 +195,7 @@ test("MultichannelNotifier no envía un DEGRADED si el canal no está suscrito a
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     await notifier.notify(makeEvent({
       eventType: "DEGRADED",
       from: MonitorStatus.DOWN,
@@ -206,13 +209,13 @@ test("MultichannelNotifier no envía un DEGRADED si el canal no está suscrito a
 
 test("MultichannelNotifier envía y renderiza la plantilla cuando el canal está suscrito a DEGRADED", async () => {
   const channel = makeChannel({ events: ["DEGRADED"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let capturedBody: string | undefined;
   const originalFetch = global.fetch;
@@ -222,7 +225,7 @@ test("MultichannelNotifier envía y renderiza la plantilla cuando el canal está
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     await notifier.notify(makeEvent({
       eventType: "DEGRADED",
       from: MonitorStatus.DOWN,
@@ -246,13 +249,13 @@ test("MultichannelNotifier envía y renderiza la plantilla cuando el canal está
 
 test("MultichannelNotifier solo envía RECOVERED si el canal recibió antes un aviso de caída", async () => {
   const channel = makeChannel({ events: ["DOWN", "RECOVERED"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   const calls: string[] = [];
   const originalFetch = global.fetch;
@@ -262,7 +265,7 @@ test("MultichannelNotifier solo envía RECOVERED si el canal recibió antes un a
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     // UP → DEGRADED → UP: el DEGRADED se filtra (no suscrito), así que el RECOVERED tampoco sale.
     await notifier.notify(makeEvent({ eventType: "DEGRADED", from: MonitorStatus.UP, to: MonitorStatus.DEGRADED }));
     await notifier.notify(makeEvent({ eventType: "RECOVERED", from: MonitorStatus.DEGRADED, to: MonitorStatus.UP }));
@@ -284,13 +287,13 @@ test("MultichannelNotifier solo envía RECOVERED si el canal recibió antes un a
 
 test("MultichannelNotifier tras un reinicio usa la auditoría para decidir si envía RECOVERED", async () => {
   const channel = makeChannel({ events: ["DOWN", "RECOVERED"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
   const { repo: auditLog } = makeAuditLog();
 
   let calls = 0;
@@ -304,14 +307,14 @@ test("MultichannelNotifier tras un reinicio usa la auditoría para decidir si en
     const recovered = makeEvent({ eventType: "RECOVERED", from: MonitorStatus.DOWN, to: MonitorStatus.UP });
 
     // El último aviso registrado fue un DOWN: el incidente sigue abierto y el RECOVERED debe salir.
-    const afterDown = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => "DOWN" });
+    const afterDown = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => "DOWN" }, viaGlobalFetch);
     await afterDown.notify(recovered);
     assert.equal(calls, 1);
 
     // El último aviso registrado ya fue un RECOVERED (o no hay ninguno): no se envía.
-    const afterRecovered = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => "RECOVERED" });
+    const afterRecovered = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => "RECOVERED" }, viaGlobalFetch);
     await afterRecovered.notify(recovered);
-    const withoutHistory = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => null });
+    const withoutHistory = new MultichannelNotifier(repo, auditLog, { findLastIncidentAlert: async () => null }, viaGlobalFetch);
     await withoutHistory.notify(recovered);
     assert.equal(calls, 1);
   } finally {
@@ -321,20 +324,20 @@ test("MultichannelNotifier tras un reinicio usa la auditoría para decidir si en
 
 test("MultichannelNotifier registra en auditoría el monitor y el evento de cada aviso", async () => {
   const channel = makeChannel({ events: ["DOWN"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
   const { repo: auditLog, recorded } = makeAuditLog();
 
   const originalFetch = global.fetch;
   global.fetch = (async () => new Response(null, { status: 200 })) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo, auditLog);
+    const notifier = new MultichannelNotifier(repo, auditLog, undefined, viaGlobalFetch);
     await notifier.notify(makeEvent({ eventType: "DOWN" }));
 
     assert.equal(recorded.length, 1);
@@ -347,15 +350,15 @@ test("MultichannelNotifier registra en auditoría el monitor y el evento de cada
   }
 });
 
-test("MultichannelNotifier (AZ-058): un nombre de monitor con comillas no rompe el JSON del webhook", async () => {
+test("MultichannelNotifier: un nombre de monitor con comillas no rompe el JSON del webhook", async () => {
   const channel = makeChannel({ events: ["DOWN"] });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let capturedBody: string | undefined;
   const originalFetch = global.fetch;
@@ -365,7 +368,7 @@ test("MultichannelNotifier (AZ-058): un nombre de monitor con comillas no rompe 
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     const event = makeEvent({ eventType: "DOWN" });
     event.monitor = { ...event.monitor, name: 'test","admin":true,"x":"y' };
 
@@ -380,19 +383,19 @@ test("MultichannelNotifier (AZ-058): un nombre de monitor con comillas no rompe 
   }
 });
 
-test("MultichannelNotifier (AZ-066): escapa caracteres especiales de Markdown en Telegram", async () => {
+test("MultichannelNotifier: escapa caracteres especiales de Markdown en Telegram", async () => {
   const channel = makeChannel({
     type: "telegram",
     config: { botToken: "123:ABC", chatId: "chat-1" },
     events: ["DOWN"],
   });
-  const repo: INotificationRepository = {
+  const repo = stub<INotificationRepository>({
     create: async () => channel,
     findAll: async () => [channel],
     findById: async () => channel,
     update: async () => channel,
     delete: async () => true,
-  };
+  });
 
   let capturedBody: string | undefined;
   const originalFetch = global.fetch;
@@ -402,7 +405,7 @@ test("MultichannelNotifier (AZ-066): escapa caracteres especiales de Markdown en
   }) as typeof fetch;
 
   try {
-    const notifier = new MultichannelNotifier(repo);
+    const notifier = new MultichannelNotifier(repo, silentAuditLog, undefined, viaGlobalFetch);
     const event = makeEvent({ eventType: "DOWN" });
     event.monitor = { ...event.monitor, name: "[Click aquí](https://atacante.example)" };
 

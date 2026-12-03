@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -84,7 +85,7 @@ interface MonitoringEngineSettings {
           </div>
           <div class="bg-zinc-950/60 border border-zinc-900 rounded-lg p-3 flex items-center justify-between gap-3">
             <p class="text-[10px] text-zinc-500">
-              El cifrado en reposo se deriva automáticamente de <code class="font-mono text-zinc-400">AZKIN_JWT_SECRET</code> — no requiere ningún paso adicional. Opcional: si preferís una clave independiente, podés fijar <code class="font-mono text-zinc-400">AZKIN_TLS_ENCRYPTION_KEY</code> a mano en el <code class="font-mono text-zinc-400">.env</code> del servidor.
+              El cifrado en reposo se deriva automáticamente de <code class="font-mono text-zinc-400">AZKIN_JWT_SECRET</code> — no requiere ningún paso adicional. Opcional: si prefieres una clave independiente, puedes fijar <code class="font-mono text-zinc-400">AZKIN_TLS_ENCRYPTION_KEY</code> a mano en el <code class="font-mono text-zinc-400">.env</code> del servidor.
             </p>
             <button (click)="generateTlsEncryptionKey()"
               class="shrink-0 text-[10px] text-orange-500 hover:text-orange-400 font-bold px-2.5 py-1.5 rounded-lg border border-zinc-800 hover:border-orange-500/40 transition-colors uppercase tracking-wider">
@@ -255,7 +256,7 @@ interface MonitoringEngineSettings {
       </div>
     </div>
 
-    <!-- Clave generada para AZKIN_TLS_ENCRYPTION_KEY (AZ-041): se genera 100% en el navegador
+    <!-- Clave generada para AZKIN_TLS_ENCRYPTION_KEY: se genera 100% en el navegador
          (Web Crypto API) y nunca se envía al backend ni se guarda en ningún lado — el admin la
          copia a mano a su .env, para que la clave siga viviendo fuera de la base de datos que
          protege. -->
@@ -265,7 +266,7 @@ interface MonitoringEngineSettings {
         <div class="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl max-w-md w-full shadow-2xl relative z-10 animate-fade-in space-y-4">
           <h4 class="text-sm font-bold text-white font-black">Clave independiente para AZKIN_TLS_ENCRYPTION_KEY</h4>
           <p class="text-[11px] text-zinc-400">
-            Esto es opcional: sin hacer nada, el cifrado en reposo ya funciona derivado de <code class="font-mono text-zinc-300">AZKIN_JWT_SECRET</code>. Solo si querés una clave independiente, cópiala a <code class="font-mono text-zinc-300">AZKIN_TLS_ENCRYPTION_KEY</code> en el <code class="font-mono text-zinc-300">.env</code> del servidor y reinicia el backend (<code class="font-mono text-zinc-300">docker compose up -d backend</code>) para aplicarla. Si ya tenés instancias federadas enroladas, ejecutá después el re-cifrado (<code class="font-mono text-zinc-300">node dist/scripts/reencrypt-federation.js</code>).
+            Esto es opcional: sin hacer nada, el cifrado en reposo ya funciona derivado de <code class="font-mono text-zinc-300">AZKIN_JWT_SECRET</code>. Solo si quieres una clave independiente, cópiala a <code class="font-mono text-zinc-300">AZKIN_TLS_ENCRYPTION_KEY</code> en el <code class="font-mono text-zinc-300">.env</code> del servidor y reinicia el backend (<code class="font-mono text-zinc-300">docker compose up -d backend</code>) para aplicarla. Si ya tienes instancias federadas enroladas, ejecuta después el re-cifrado (<code class="font-mono text-zinc-300">node dist/scripts/reencrypt-federation.js</code>).
           </p>
           <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-[11px] text-orange-400 break-all select-all">{{ key }}</div>
           <p class="text-[10px] text-zinc-600">
@@ -420,7 +421,7 @@ export class SystemPanelComponent {
    * Genera un valor válido de 64 caracteres hex para AZKIN_TLS_ENCRYPTION_KEY enteramente en el
    * navegador (Web Crypto API) — nunca se envía al backend ni se persiste en ningún lado. El
    * admin lo copia a mano a su `.env`, así la clave sigue viviendo fuera de la base de datos que
-   * protege (ver AZ-041).
+   * protege.
    */
   generateTlsEncryptionKey(): void {
     const bytes = new Uint8Array(32);

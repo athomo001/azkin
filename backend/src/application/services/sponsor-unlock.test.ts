@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "crypto";
@@ -126,8 +127,16 @@ class InMemoryAuditRepo implements IAuditLogRepository {
     return { id: "1", createdAt: new Date(), ...entry };
   }
 
-  async list(): Promise<{ items: IAuditLog[]; total: number }> {
-    return { items: [], total: 0 };
+  async listRecent(): Promise<IAuditLog[]> {
+    return [];
+  }
+
+  async listAll(): Promise<IAuditLog[]> {
+    return [];
+  }
+
+  async deleteOlderThan(): Promise<number> {
+    return 0;
   }
 
   async deleteAll(): Promise<number> {
@@ -310,6 +319,7 @@ describe("sponsor-unlock", () => {
           remoteSecretEncrypted: "secret-b",
           status: "enrolled" as const,
           lastSuccessfulSyncAt: null,
+          revokedAt: null,
           notifiedDown: false,
           createdById: "admin-1",
           createdAt: new Date(),

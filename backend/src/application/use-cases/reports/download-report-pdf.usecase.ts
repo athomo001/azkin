@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { GenerateReportDataUseCase } from "./generate-report-data.usecase";
 import { IReportPdfRenderer } from "../../ports/services/report-pdf-renderer";
 import { IReportDefinitionRepository } from "../../ports/repositories/report-definition-repository";
@@ -10,7 +11,7 @@ export interface DownloadedReportPdf {
 }
 
 /**
- * "Descargar PDF de hoy/esta semana" (AZ-045): genera el PDF bajo demanda sin enviar correo.
+ * "Descargar PDF de hoy/esta semana": genera el PDF bajo demanda sin enviar correo.
  */
 export class DownloadReportPdfUseCase {
   constructor(

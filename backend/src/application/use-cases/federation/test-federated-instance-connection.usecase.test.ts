@@ -1,10 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "net";
 import { TestFederatedInstanceConnectionUseCase } from "./test-federated-instance-connection.usecase";
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
+import { stub } from "../../../test-support/stub";
 
 function listenOnEphemeralPort(): Promise<{ server: net.Server; port: number }> {
   return new Promise((resolve) => {
@@ -32,7 +34,7 @@ function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedIn
 }
 
 function makeRepo(instance: IFederatedInstance | null): IFederatedInstanceRepository {
-  return {
+  return stub<IFederatedInstanceRepository>({
     create: async () => instance!,
     findAll: async () => (instance ? [instance] : []),
     findById: async () => instance,
@@ -41,7 +43,7 @@ function makeRepo(instance: IFederatedInstance | null): IFederatedInstanceReposi
     findAllActive: async () => (instance ? [instance] : []),
     markSyncSuccess: async () => {},
     setNotifiedDown: async () => {},
-  };
+  });
 }
 
 test("TestFederatedInstanceConnectionUseCase lanza NotFoundError si la instancia no existe", async () => {

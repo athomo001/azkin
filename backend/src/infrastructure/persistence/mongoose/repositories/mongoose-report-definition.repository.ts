@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { HydratedDocument, Types } from "mongoose";
 import {
   CreateReportDefinitionData,
@@ -12,9 +13,9 @@ import { toDomainId } from "../to-domain-id";
 const MAX_ERROR_LENGTH = 500;
 
 /**
- * Implementación Mongoose del repositorio de definiciones de informes (AZ-045).
+ * Implementación Mongoose del repositorio de definiciones de informes.
  *
- * `defaultTimeZone` se aplica al LEER documentos creados antes de QA-002 (sin `timezone`): así
+ * `defaultTimeZone` se aplica al LEER documentos sin `timezone`: así
  * se siguen interpretando igual que antes (hora del proceso, o `AZKIN_TIMEZONE` si se configuró)
  * hasta que un Admin los vuelva a guardar desde la UI con su zona.
  */

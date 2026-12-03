@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { DebugTraceRange, IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-debug-trace-repository";
 import { analyzeTraces, DebugSummary } from "../../services/debug-analysis";
@@ -26,7 +27,7 @@ export interface DebugMonitorOverview {
 }
 
 /**
- * QA-036: lecturas del apartado "Monitores en debug": la lista con estadísticas, las trazas de un
+ * Lecturas del apartado "Monitores en debug": la lista con estadísticas, las trazas de un
  * monitor (paginadas) y el análisis completo (estadísticas, serie, resumen y recomendaciones).
  */
 export class GetDebugDataUseCase {

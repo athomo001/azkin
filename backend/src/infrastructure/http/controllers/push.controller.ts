@@ -1,8 +1,9 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { ReceivePushHeartbeatUseCase } from "../../../application/use-cases/push/receive-push-heartbeat.usecase";
 
-/** QA-020: endpoint público de monitoreo pasivo (spec/04-contratos-api.md §12). */
+/** Endpoint público de monitoreo pasivo (spec/04-contratos-api.md §12). */
 export class PushController {
   constructor(private readonly receivePushHeartbeat: ReceivePushHeartbeatUseCase) {}
 

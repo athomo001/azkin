@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 
 const scopeItemSchema = z
@@ -16,7 +17,7 @@ const scopeItemSchema = z
     }
   });
 
-const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance");
+const scopeSchema = z.array(scopeItemSchema).min(1, "Debe indicarse al menos un alcance").max(1_000);
 
 export const createMaintenanceWindowSchema = z
   .object({

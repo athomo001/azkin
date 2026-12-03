@@ -1,16 +1,20 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { HydratedDocument, Types } from "mongoose";
 import { CreateBackupData, IBackupRepository } from "../../../../application/ports/repositories/backup-repository";
 import { IBackup } from "../../../../domain/entities/backup";
 import { BackupDoc, BackupModel } from "../schemas/backup.schema";
 import { toDomainId } from "../to-domain-id";
+import { PLAINTEXT_SECRETS, StoredSecrets } from "../stored-secrets";
 
 export class MongooseBackupRepository implements IBackupRepository {
+  constructor(private readonly secrets: StoredSecrets = PLAINTEXT_SECRETS) {}
+
   async create(data: CreateBackupData): Promise<IBackup> {
     const doc = await BackupModel.create({
       userId: new Types.ObjectId(data.userId),
       strategy: data.strategy,
-      payload: data.payload,
+      payload: this.secrets.sealPayload(data.payload),
     });
     return this.toDomain(doc);
   }
@@ -42,7 +46,7 @@ export class MongooseBackupRepository implements IBackupRepository {
       id: toDomainId(doc._id),
       userId: String(doc.userId),
       strategy: doc.strategy,
-      payload: doc.payload,
+      payload: this.secrets.openPayload(doc.payload),
       createdAt: doc.createdAt,
     };
   }

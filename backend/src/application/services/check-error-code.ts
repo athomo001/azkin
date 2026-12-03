@@ -1,7 +1,8 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 
 /**
- * QA-035: tipo de fallo estructurado de un chequeo, además del mensaje libre. Permite agrupar,
+ * Tipo de fallo estructurado de un chequeo, además del mensaje libre. Permite agrupar,
  * filtrar y sugerir una acción concreta en la UI en vez de obligar a interpretar el texto.
  */
 export type CheckErrorCode =
@@ -20,6 +21,7 @@ export type CheckErrorCode =
   | "LATENCY"
   | "ISP_OUTAGE"
   | "INVALID_TARGET"
+  | "BLOCKED_TARGET"
   | "UNKNOWN";
 
 export const ERROR_CODE_HINTS: Record<CheckErrorCode, string> = {
@@ -39,6 +41,7 @@ export const ERROR_CODE_HINTS: Record<CheckErrorCode, string> = {
   LATENCY: "Respondió, pero más lento que el umbral de degradación.",
   ISP_OUTAGE: "Posible corte de Internet del propio servidor de Azkin al momento del chequeo.",
   INVALID_TARGET: "El objetivo configurado no es válido para este tipo de monitor.",
+  BLOCKED_TARGET: "El destino está bloqueado por la política de red de Azkin (metadata de la nube, red interna del contenedor o un rango bloqueado por el administrador). Ver AZKIN_EGRESS_* en el .env.",
   UNKNOWN: "Fallo no clasificado: revisa el mensaje completo y la traza.",
 };
 
@@ -50,6 +53,7 @@ export function classifyCheckError(input: { msg: string | null; systemCode?: str
   const code = (input.systemCode ?? "").toUpperCase();
   const msg = (input.msg ?? "").toLowerCase();
 
+  if (code === "EGRESS_BLOCKED" || msg.startsWith("destino bloqueado")) return "BLOCKED_TARGET";
   if (code === "ENOTFOUND" || code === "EAI_AGAIN" || msg.includes("enotfound") || msg.includes("getaddrinfo")) return "DNS";
   if (code === "ECONNREFUSED" || msg.includes("econnrefused") || msg.includes("connection refused")) return "CONN_REFUSED";
   if (

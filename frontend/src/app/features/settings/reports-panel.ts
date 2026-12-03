@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -36,7 +37,7 @@ function resolveBrowserTimezone(): string {
 }
 
 function listTimezones(browserTz: string): string[] {
-  let zones: string[] = [];
+  let zones: string[];
   try {
     zones = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
   } catch {
@@ -55,9 +56,9 @@ function pad2(n: number): string {
 }
 
 /**
- * Pestaña "Informes": crea/edita definiciones de informes periódicos de disponibilidad (AZ-045),
+ * Pestaña "Informes": crea/edita definiciones de informes periódicos de disponibilidad,
  * con alcance granular (mismo selector que Mantenimiento/permisos de Viewer), frecuencia
- * diaria/semanal/mensual/cada X días a una hora exacta en una zona horaria (QA-001/002), y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
+ * diaria/semanal/mensual/cada X días a una hora exacta en una zona horaria, y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
  * Admin — sin punto de entrada fuera de `/settings`.
  */
 @Component({

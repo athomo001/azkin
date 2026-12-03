@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UpdateMaintenanceWindowUseCase } from "./update-maintenance-window.usecase";
@@ -6,13 +7,14 @@ import { IMaintenanceRepository } from "../../ports/repositories/maintenance-rep
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMaintenanceWindow } from "../../../domain/entities/maintenance-window";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 function makeWindow(overrides: Partial<IMaintenanceWindow> = {}): IMaintenanceWindow {
   return {

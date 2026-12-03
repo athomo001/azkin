@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedMonitorLinkRepository } from "../../ports/repositories/federated-monitor-link-repository";
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
@@ -15,10 +16,10 @@ export interface CreateFederatedMonitorLinkInput {
 }
 
 /**
- * Crea el vínculo "este monitor local = ese monitor remoto" (AZ-049, slice 2). No requiere avisar
+ * Crea el vínculo "este monitor local = ese monitor remoto". No requiere avisar
  * al peer — el sondeo posterior simplemente pide heartbeats de `remoteMonitorId` por id, y el
  * peer responde a cualquier instancia federada que se lo pida (ver modelo de confianza en
- * ISSUES.md AZ-049).
+ * docs/ARCHITECTURE.md §14).
  */
 export class CreateFederatedMonitorLinkUseCase {
   constructor(

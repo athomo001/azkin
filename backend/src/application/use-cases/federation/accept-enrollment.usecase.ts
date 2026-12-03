@@ -1,5 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import crypto from "crypto";
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederationEnrollmentTokenRepository } from "../../ports/repositories/federation-enrollment-token-repository";
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
@@ -8,6 +8,7 @@ import { QuotaExceededError, ValidationError } from "../../../domain/errors/doma
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
 import { getErrorMessage } from "../../services/get-error-message";
 import { logger } from "../../../infrastructure/logger";
+import { sha256Hex } from "../../services/hashing";
 
 export interface AcceptEnrollmentInput {
   token: string;
@@ -16,12 +17,8 @@ export interface AcceptEnrollmentInput {
   callerSecret: string;
 }
 
-function hashToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
-
 /**
- * Lado que **recibe** una solicitud de enrollment (AZ-049): la llama el backend de la instancia
+ * Lado que **recibe** una solicitud de enrollment: la llama el backend de la instancia
  * remota que se está uniendo, nunca un usuario con sesión — su única prueba de autorización es
  * el token de un solo uso, igual nivel de protección que `/auth/reset-password`. Por eso NO
  * recibe `actorId` de una sesión: el "actor" de la auditoría es quien generó el token
@@ -40,7 +37,7 @@ export class AcceptEnrollmentUseCase {
   ) {}
 
   async execute(input: AcceptEnrollmentInput): Promise<void> {
-    const consumed = await this.tokens.consumeValid(hashToken(input.token));
+    const consumed = await this.tokens.consumeValid(sha256Hex(input.token));
     if (!consumed) {
       throw new ValidationError("El token de enrollment es inválido o ha expirado");
     }
@@ -74,7 +71,7 @@ export class AcceptEnrollmentUseCase {
 
     // Ejecutar el callback de auto-vinculación en segundo plano — no bloquea la respuesta HTTP al
     // que llama, pero un fallo inesperado (ej. el par no responde a /monitors) queda registrado en
-    // vez de desaparecer en silencio (ver AZ-050).
+    // vez de desaparecer en silencio.
     if (this.onEnrolledCallback) {
       this.onEnrolledCallback(instance.id, consumed.createdById).catch((err) => {
         logger.error(`[Federation] Fallo en auto-vinculación en segundo plano tras enrollment: ${getErrorMessage(err)}`);

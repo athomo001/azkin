@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { NgZone } from '@angular/core';
 import type * as echarts from 'echarts';
 
@@ -83,7 +84,7 @@ export function sampleCurveAt(points: readonly RunnerPoint[], ts: number): numbe
 }
 
 /**
- * QA-038: capa de corredores temáticos animada fuera de Angular (`NgZone.runOutsideAngular`).
+ * Capa de corredores temáticos animada fuera de Angular (`NgZone.runOutsideAngular`).
  * Desacopla los GIFs del último punto fijo de ECharts para que recorran sus curvas reales en
  * bucle suave y se adelanten entre sí sin re-renderizar ECharts ni disparar change detection.
  */
@@ -118,7 +119,15 @@ export class ChartRunnersOverlay {
     }
   };
 
-  constructor(private readonly ngZone: NgZone) {}
+  /**
+   * @param ignoreReducedMotion true en sesiones TV/Kiosko: una pantalla de sala no expresa la
+   *   preferencia de accesibilidad de una persona, y esos equipos suelen tener las animaciones del
+   *   sistema apagadas por rendimiento, lo que dejaría a los personajes quietos.
+   */
+  constructor(
+    private readonly ngZone: NgZone,
+    private readonly ignoreReducedMotion: () => boolean = () => false,
+  ) {}
 
   attach(chart: echarts.ECharts, container: HTMLDivElement): void {
     if (this.chart === chart && this.container === container) return;
@@ -365,6 +374,7 @@ export class ChartRunnersOverlay {
   }
 
   private prefersReducedMotion(): boolean {
+    if (this.ignoreReducedMotion()) return false;
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }

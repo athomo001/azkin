@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { MonitorType } from "../value-objects/monitor-type";
 
 export interface IVisualMask {
@@ -66,7 +67,7 @@ export interface IMonitor {
   integrityAllowedScripts?: string[]; // Lista blanca de urls de scripts autorizados
   integrityThreshold?: number; // Tolerancia de cambio visual de píxeles (ej: 0.10)
 
-  // Federación (AZ-049/AZ-050): id de la instancia federada de la que este monitor se auto-importó,
+  // Federación: id de la instancia federada de la que este monitor se auto-importó,
   // si corresponde — null/undefined si es un monitor propio. Permite borrarlo en cascada al
   // eliminar esa instancia sin tocar monitores que el Admin ya tenía manualmente.
   importedFromFederatedInstanceId?: string | null;
@@ -77,7 +78,7 @@ export interface IMonitor {
   ongoingOutageStartedAt?: Date | null;
   outageRecoveryUpSince?: Date | null;
 
-  // QA-036: modo debug — el monitor se sigue chequeando igual, pero no envía alertas, no cuenta en
+  // Modo debug — el monitor se sigue chequeando igual, pero no envía alertas, no cuenta en
   // el uptime ni en los informes, y cada chequeo guarda una traza detallada (monitor_debug_traces).
   debugMode?: boolean;
   debugUntil?: Date | null; // null = sin vencimiento

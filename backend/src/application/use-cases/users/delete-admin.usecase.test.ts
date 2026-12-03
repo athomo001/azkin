@@ -1,13 +1,15 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeleteAdminUseCase } from "./delete-admin.usecase";
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ForbiddenError, NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeUsersRepo(overrides: Partial<IUserRepository> = {}): IUserRepository {
-  return {
+  return stub<IUserRepository>({
     create: async () => { throw new Error("not implemented"); },
     findByEmail: async () => null,
     findByIdentifier: async () => null,
@@ -19,8 +21,7 @@ function makeUsersRepo(overrides: Partial<IUserRepository> = {}): IUserRepositor
     setAdminBlocked: async () => null,
     deleteAdmin: async () => true,
     setPasswordResetToken: async () => undefined,
-    findByValidResetTokenHash: async () => null,
-    clearPasswordResetToken: async () => undefined,
+    consumePasswordResetToken: async () => null,
     createViewer: async () => { throw new Error("not implemented"); },
     findAllViewers: async () => [],
     findViewerById: async () => null,
@@ -28,20 +29,20 @@ function makeUsersRepo(overrides: Partial<IUserRepository> = {}): IUserRepositor
     deleteViewer: async () => true,
     updatePreferences: async () => undefined,
     ...overrides,
-  };
+  });
 }
 
 test("DeleteAdminUseCase registra auditoría al eliminar otra cuenta admin", async () => {
   let auditRecorded: any = null;
   const users = makeUsersRepo({ deleteAdmin: async () => true });
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditRecorded = data;
       return { id: "audit-1", createdAt: new Date(), ...data };
     },
     listRecent: async () => [],
     listAll: async () => [],
-  };
+  });
 
   const useCase = new DeleteAdminUseCase(users, auditLog);
   await useCase.execute("admin-1", "admin-2");
@@ -55,14 +56,14 @@ test("DeleteAdminUseCase registra auditoría al eliminar otra cuenta admin", asy
 test("DeleteAdminUseCase no permite auto-eliminación y no registra auditoría", async () => {
   let auditCalled = false;
   const users = makeUsersRepo();
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditCalled = true;
       return { id: "audit-1", createdAt: new Date(), ...data };
     },
     listRecent: async () => [],
     listAll: async () => [],
-  };
+  });
 
   const useCase = new DeleteAdminUseCase(users, auditLog);
   await assert.rejects(() => useCase.execute("admin-1", "admin-1"), ForbiddenError);
@@ -72,14 +73,14 @@ test("DeleteAdminUseCase no permite auto-eliminación y no registra auditoría",
 test("DeleteAdminUseCase no registra auditoría si el admin objetivo no existe", async () => {
   let auditCalled = false;
   const users = makeUsersRepo({ deleteAdmin: async () => false });
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       auditCalled = true;
       return { id: "audit-1", createdAt: new Date(), ...data };
     },
     listRecent: async () => [],
     listAll: async () => [],
-  };
+  });
 
   const useCase = new DeleteAdminUseCase(users, auditLog);
   await assert.rejects(() => useCase.execute("admin-1", "no-existe"), NotFoundError);

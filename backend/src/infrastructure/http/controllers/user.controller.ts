@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { CreateViewerUseCase } from "../../../application/use-cases/users/create-viewer.usecase";
 import { ListViewersUseCase } from "../../../application/use-cases/users/list-viewers.usecase";
@@ -11,11 +12,12 @@ import { SetAdminBlockedUseCase } from "../../../application/use-cases/users/set
 import { DeleteAdminUseCase } from "../../../application/use-cases/users/delete-admin.usecase";
 import { ListThemeModesUseCase } from "../../../application/use-cases/theme-modes/list-theme-modes.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../../application/ports/services/security";
-import { issueSessionTokens } from "../../../application/services/session-tokens";
-import { respondWithSession } from "../session-cookie";
+import { IPasswordHasher } from "../../../application/ports/services/security";
+import { AuthSessionService } from "../../../application/services/auth-sessions";
+import { toUserOutput } from "../../../application/dtos/auth-output";
+import { respondWithSession, sessionMeta } from "../session-cookie";
 import { IAuditLogRepository } from "../../../application/ports/repositories/audit-log-repository";
-import { isPasswordStrong, PASSWORD_POLICY_MESSAGE } from "../../../application/services/password-policy";
+import { assertPasswordPolicy } from "../../../application/services/password-policy";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 export class UserController {
@@ -33,7 +35,7 @@ export class UserController {
     private readonly hasher: IPasswordHasher,
     private readonly auditLog: IAuditLogRepository,
     private readonly listThemeModes: ListThemeModesUseCase,
-    private readonly tokens: ITokenService,
+    private readonly sessions: AuthSessionService,
   ) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
@@ -141,10 +143,7 @@ export class UserController {
   resetAdminPassword = async (req: Request, res: Response): Promise<void> => {
     const id = req.params.id as string;
     const { newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
-    // AZ-053: sin este chequeo, este endpoint (pensado solo para resetear la contraseña de OTRO
+    // Sin este chequeo, este endpoint (pensado solo para resetear la contraseña de OTRO
     // ADMIN) aceptaba igual el id de un Viewer — incluso de un Admin distinto — porque
     // `changePassword` no filtra por rol. Se verifica explícitamente que el id objetivo sea un
     // Admin antes de tocar su contraseña.
@@ -188,21 +187,14 @@ export class UserController {
 
   changeOwnPassword = async (req: Request, res: Response): Promise<void> => {
     const userId = req.userId!;
+    // El schema exige la contraseña actual; sin ella, un token de acceso expuesto
+    // brevemente alcanzaba para tomar control permanente de la cuenta.
     const { currentPassword, newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
-    // AZ-057: exigir la contraseña actual antes de aplicar el cambio — sin esto, un token de
-    // acceso expuesto brevemente (XSS, log filtrado, sesión abierta en un equipo compartido)
-    // alcanzaba para tomar control permanente de la cuenta sin haber conocido nunca la
-    // contraseña original.
-    if (typeof currentPassword !== "string" || currentPassword.length === 0) {
-      throw new ValidationError("Debes indicar tu contraseña actual");
-    }
     const user = await this.usersRepo.findById(userId);
     if (!user) {
       throw new NotFoundError("Usuario no encontrado");
     }
+    assertPasswordPolicy(newPassword, user.role === "admin" ? "admin" : "viewer");
     const matches = await this.hasher.compare(currentPassword, user.passwordHash);
     if (!matches) {
       // 400 y no 401: el interceptor del frontend trata todo 401 como sesión vencida (renueva,
@@ -217,37 +209,46 @@ export class UserController {
       targetType: "user",
       targetIds: [userId],
     });
-    // QA-004: changePassword incrementó tokenVersion, así que TODAS las sesiones de la cuenta
+    // ChangePassword incrementó tokenVersion, así que TODAS las sesiones de la cuenta
     // (otros equipos, TVs, un atacante con un token robado) quedaron invalidadas — incluida esta.
     // Se reemite la sesión actual para que quien cambió la contraseña no sea expulsado.
     const updated = await this.usersRepo.findById(userId);
     if (!updated) {
       throw new NotFoundError("Usuario no encontrado");
     }
-    const { token, refreshToken } = issueSessionTokens(this.tokens, updated);
-    respondWithSession(req, res, 200, {
-      token,
-      refreshToken,
-      user: {
-        id: updated.id,
-        email: updated.email,
-        username: updated.username,
-        role: updated.role,
-        adminId: updated.adminId,
-        permissions: updated.permissions,
-        isTvSessionEnabled: updated.isTvSessionEnabled ?? false,
-        preferences: { themeMode: updated.preferences?.themeMode ?? null },
-      },
+    // Se cierran todas las sesiones de la cuenta y se abre una nueva para este dispositivo.
+    await this.sessions.endAll(userId);
+    const issued = await this.sessions.start(updated, sessionMeta(req));
+    respondWithSession(req, res, 200, { ...issued, user: toUserOutput(updated) });
+  };
+
+  /**
+   * Cierra la sesión en todos los dispositivos de la cuenta (incluidos tokens anteriores a
+   * las sesiones, vía tokenVersion) y abre una nueva solo para quien lo pidió.
+   */
+  logoutAll = async (req: Request, res: Response): Promise<void> => {
+    const userId = req.userId!;
+    await this.usersRepo.incrementTokenVersion(userId);
+    const closed = await this.sessions.endAll(userId);
+    const updated = await this.usersRepo.findById(userId);
+    if (!updated) {
+      throw new NotFoundError("Usuario no encontrado");
+    }
+    await this.auditLog.record({
+      actorId: userId,
+      action: "SESSIONS_REVOKED",
+      targetType: "user",
+      targetIds: [userId],
+      metadata: { closedSessions: closed },
     });
+    const issued = await this.sessions.start(updated, sessionMeta(req));
+    respondWithSession(req, res, 200, { ...issued, user: toUserOutput(updated) });
   };
 
   changeViewerPassword = async (req: Request, res: Response): Promise<void> => {
     const adminId = req.userId!;
     const viewerId = req.params.id as string;
     const { newPassword } = req.body;
-    if (!isPasswordStrong(newPassword)) {
-      throw new ValidationError(PASSWORD_POLICY_MESSAGE);
-    }
 
     // Verificar que el viewer pertenece a este admin
     const viewer = await this.usersRepo.findViewerById(adminId, viewerId);
@@ -273,10 +274,6 @@ export class UserController {
   updatePreferences = async (req: Request, res: Response): Promise<void> => {
     const userId = req.userId!;
     const { themeMode } = req.body;
-
-    if (themeMode !== null && typeof themeMode !== 'string') {
-      throw new ValidationError("themeMode debe ser un string o null");
-    }
 
     if (themeMode !== null) {
       const modes = await this.listThemeModes.execute();

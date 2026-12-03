@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RegisterPeerMonitorLinkUseCase } from "./register-peer-monitor-link.usecase";
@@ -9,6 +10,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { IFederatedMonitorLink } from "../../../domain/entities/federated-monitor-link";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeCaller(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -43,21 +45,20 @@ test("RegisterPeerMonitorLinkUseCase crea el vinculo reciproco con la etiqueta p
     deleteByFederatedInstanceId: async () => 0,
   };
 
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     findById: async (id) => (id === "google-on-node1" ? ({ id } as IMonitor) : null),
     create: async () => ({}) as IMonitor,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
+  });
 
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new RegisterPeerMonitorLinkUseCase(links, monitors, auditLog);
   const caller = makeCaller();
@@ -76,7 +77,7 @@ test("RegisterPeerMonitorLinkUseCase crea el vinculo reciproco con la etiqueta p
   assert.equal(createdLinks[0].createdById, caller.createdById);
 });
 
-test("RegisterPeerMonitorLinkUseCase avisa por Socket.IO al Admin de este lado (AZ-050: esta llamada la origina el par, no un request del propio Admin)", async () => {
+test("RegisterPeerMonitorLinkUseCase avisa por Socket.IO al Admin de este lado (Esta llamada la origina el par, no un request del propio Admin)", async () => {
   const links: IFederatedMonitorLinkRepository = {
     create: async (data) => ({ id: "link-1", ...data } as IFederatedMonitorLink),
     findAll: async () => [],
@@ -87,20 +88,19 @@ test("RegisterPeerMonitorLinkUseCase avisa por Socket.IO al Admin de este lado (
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
   };
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     findById: async (id) => (id === "google-on-node1" ? ({ id } as IMonitor) : null),
     create: async () => ({}) as IMonitor,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   const publishCalls: string[] = [];
   const realtimePublisher = {
     publishHeartbeat: () => {},
@@ -129,20 +129,19 @@ test("RegisterPeerMonitorLinkUseCase lanza NotFoundError si el monitor local no 
     delete: async () => true,
     deleteByFederatedInstanceId: async () => 0,
   };
-  const monitors: IMonitorRepository = {
+  const monitors = stub<IMonitorRepository>({
     findAll: async () => [],
     findById: async () => null,
     create: async () => ({}) as IMonitor,
     update: async () => null,
     delete: async () => true,
-    bulkDelete: async () => 0,
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
 
   const useCase = new RegisterPeerMonitorLinkUseCase(links, monitors, auditLog);
   await assert.rejects(

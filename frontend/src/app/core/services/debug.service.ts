@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -31,14 +32,42 @@ export interface DebugMonitorOverview {
   lastTraceAt: string | null;
 }
 
+/** Detalle por etapa de una traza; cada checker completa solo las suyas. */
+export interface TraceDetail {
+  stages?: { dns?: { skipped?: boolean; ok?: boolean; ms?: number; addresses?: string[]; error?: string } };
+  connectionsBefore?: { connected: number; running?: number };
+  redirects?: { hop: number; status: number; to: string; ms: number }[];
+  response?: { status: number; statusText: string; redirected?: boolean; finalUrl: string; ttfbMs: number; totalMs?: number };
+  tls?: {
+    protocol?: string;
+    cipher?: string;
+    subject?: string;
+    issuer?: string;
+    validTo?: string;
+    authorized?: boolean;
+    authorizationError?: string;
+    selfSigned?: boolean;
+  };
+  keyword?: { keyword: string; found: boolean; method: string };
+  body?: { snippet?: string; truncated?: boolean };
+  ping?: { alive: boolean; packetLoss: number; min: number; avg: number; max: number };
+  connection?: { host: string; port: number; protocol: string; ok: boolean; ms: number; code?: string };
+  dns?: { query: string; recordType: string; resolver: string; error?: string };
+  snmp?: { target: string; port: number; version: string; oid: string };
+  hostGatewayFallback?: string;
+  error?: { chain?: { code?: string; message: string }[] };
+  systemCode?: string;
+  [key: string]: unknown;
+}
+
 export interface DebugTrace {
   id?: string;
   monitorId: string;
   timestamp: string;
   trigger: 'scheduled' | 'check-now';
   durationMs: number;
-  context: Record<string, any>;
-  result: { ok: boolean; ping: number | null; msg: string | null; errorCode: string | null; detail: Record<string, any> | null };
+  context: Record<string, unknown>;
+  result: { ok: boolean; ping: number | null; msg: string | null; errorCode: string | null; detail: TraceDetail | null };
   network: { checked: boolean; localNetworkDown: boolean };
   decision: { status: string; rule: string; nextDelaySeconds: number | null };
   alert: { wouldNotify: boolean; eventType: string | null; channels: number; suppressedBy: string | null };
@@ -70,7 +99,7 @@ export interface DebugRange {
   to?: string;
 }
 
-/** QA-035/036: cliente de `/api/v1/debug` (solo Admin). */
+/** Cliente de `/api/v1/debug` (solo Admin). */
 @Injectable({ providedIn: 'root' })
 export class DebugService {
   private readonly http = inject(HttpClient);

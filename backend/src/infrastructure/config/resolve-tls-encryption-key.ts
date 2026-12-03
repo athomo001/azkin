@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import crypto from "crypto";
 
 const TLS_ENCRYPTION_KEY_REGEX = /^[0-9a-fA-F]{64}$/;
@@ -8,7 +9,7 @@ const TLS_ENCRYPTION_KEY_REGEX = /^[0-9a-fA-F]{64}$/;
 const DERIVED_KEY_INFO = "azkin-tls-encryption-key-v1";
 
 export const DERIVED_KEY_WARNING =
-  "[env] ⚠ AZKIN_TLS_ENCRYPTION_KEY está vacía: la clave de cifrado en reposo (secretos de federación) se deriva de AZKIN_JWT_SECRET. " +
+  "[env] ⚠ AZKIN_TLS_ENCRYPTION_KEY está vacía: la clave de cifrado en reposo (secretos de federación, de canales de notificación, SNMP, cabeceras y respaldos) se deriva de AZKIN_JWT_SECRET. " +
   "Si rotas AZKIN_JWT_SECRET o fijas AZKIN_TLS_ENCRYPTION_KEY luego, re-cifra los secretos guardados con: " +
   "node dist/scripts/reencrypt-federation.js --old-jwt-secret <jwt-anterior>. " +
   "En producción fija una clave independiente: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"";
@@ -32,7 +33,7 @@ function deriveFromJwtSecret(jwtSecret: string): string {
 }
 
 /**
- * Resuelve `AZKIN_TLS_ENCRYPTION_KEY` sin poder tumbar el arranque del backend (AZ-041): a
+ * Resuelve `AZKIN_TLS_ENCRYPTION_KEY` sin poder tumbar el arranque del backend: a
  * diferencia del resto del schema de `env.ts` (que sí falla rápido con `process.exit(1)`), un
  * valor explícito mal formado debe deshabilitar el cifrado en reposo con una advertencia, no
  * tumbar el resto de la aplicación (auth, monitoreo, todo). Si la variable no está configurada en
@@ -41,7 +42,7 @@ function deriveFromJwtSecret(jwtSecret: string): string {
  * (ni una derivación) esta función nunca estuvo disponible.
  */
 export function resolveTlsEncryptionKey(raw: string | undefined, jwtSecret: string): ResolvedTlsEncryptionKey {
-  // QA-027: la derivación sigue funcionando sola, pero ahora avisa en el arranque: un único secreto
+  // La derivación sigue funcionando sola, pero ahora avisa en el arranque: un único secreto
   // filtrado compromete a la vez las sesiones y los datos cifrados, y rotar AZKIN_JWT_SECRET (lo
   // normal tras un incidente) deja ilegibles los secretos de federación ya guardados.
   if (!raw) return { value: deriveFromJwtSecret(jwtSecret), warning: DERIVED_KEY_WARNING };

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ImportBackupUseCase } from "./import-backup.usecase";
@@ -9,8 +10,9 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
+import { stub } from "../../../test-support/stub";
 
-// AZ-053: los schemas de import ahora exigen que passwordHash tenga forma de hash bcrypt real.
+// Los schemas de import ahora exigen que passwordHash tenga forma de hash bcrypt real.
 const FAKE_BCRYPT_HASH_A = "$2b$10$" + "a".repeat(53);
 const FAKE_BCRYPT_HASH_B = "$2b$10$" + "b".repeat(53);
 
@@ -35,7 +37,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeMonitorsRepo(existing: IMonitor[] = []): IMonitorRepository {
-  return {
+  return stub<IMonitorRepository>({
     create: async (data) => makeMonitor({ id: `new-monitor-${Math.random()}`, name: data.name, target: data.target }),
     findAll: async () => existing,
     findById: async () => null,
@@ -45,7 +47,7 @@ function makeMonitorsRepo(existing: IMonitor[] = []): IMonitorRepository {
     deleteAll: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 }
 
 const scheduler: IScheduler = {
@@ -57,18 +59,18 @@ const scheduler: IScheduler = {
   receivePushHeartbeat: async () => undefined,
 };
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 function makeUsersRepo(seedAdmins: IUser[] = [], seedViewers: IUser[] = []) {
   const admins = [...seedAdmins];
   const viewers = [...seedViewers];
   let seq = 0;
-  const repo: IUserRepository = {
+  const repo = stub<IUserRepository>({
     create: async (data: CreateUserData) => {
       const user: IUser = {
         id: `admin-new-${++seq}`,
@@ -103,8 +105,7 @@ function makeUsersRepo(seedAdmins: IUser[] = [], seedViewers: IUser[] = []) {
     },
     deleteAdmin: async () => true,
     setPasswordResetToken: async () => undefined,
-    findByValidResetTokenHash: async () => null,
-    clearPasswordResetToken: async () => undefined,
+    consumePasswordResetToken: async () => null,
     createViewer: async (data: CreateViewerData) => {
       const user: IUser = {
         id: `viewer-new-${++seq}`,
@@ -137,7 +138,7 @@ function makeUsersRepo(seedAdmins: IUser[] = [], seedViewers: IUser[] = []) {
       if (u) u.preferences = prefs;
     },
     deleteAllUsersExcept: async () => ({ deletedAdmins: 0, deletedViewers: 0 }),
-  };
+  });
   return { repo, admins, viewers };
 }
 
@@ -245,7 +246,7 @@ test("ImportBackupUseCase acumula un error por viewer cuyo adminIdentifier no co
   assert.equal(result.viewers.errors[0].index, 0);
 });
 
-test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo email, pero NUNCA sobrescribe su passwordHash (AZ-053)", async () => {
+test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo email, pero NUNCA sobrescribe su passwordHash", async () => {
   const existingAdmin: IUser = {
     id: "admin-1",
     email: "admin@azkin.test",
@@ -275,7 +276,7 @@ test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo
   assert.equal(admins[0].passwordHash, "hash-viejo", "un import no debe poder pisar la contraseña de una cuenta ya existente");
 });
 
-test("ImportBackupUseCase rechaza un passwordHash que no tiene forma de hash bcrypt (AZ-053)", async () => {
+test("ImportBackupUseCase rechaza un passwordHash que no tiene forma de hash bcrypt", async () => {
   const { repo: users } = makeUsersRepo();
   const { repo: notifications } = makeNotificationsRepo();
   const monitors = makeMonitorsRepo([]);
@@ -371,7 +372,7 @@ function makeAdmin(id: string, email: string, isBlocked = false): IUser {
   };
 }
 
-test("QA-022: importar un backup nunca bloquea a quien importa, aunque el JSON lo marque bloqueado", async () => {
+test("Importar un backup nunca bloquea a quien importa, aunque el JSON lo marque bloqueado", async () => {
   const { repo: users, admins } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test")]);
   const { repo: notifications } = makeNotificationsRepo();
   const actions: string[] = [];
@@ -392,7 +393,7 @@ test("QA-022: importar un backup nunca bloquea a quien importa, aunque el JSON l
   assert.deepEqual(actions.filter((a) => a === "ADMIN_BLOCKED_SET").length, 1, "cada cambio de bloqueo queda auditado");
 });
 
-test("QA-022: importar no toca ni audita un bloqueo que no cambia", async () => {
+test("Importar no toca ni audita un bloqueo que no cambia", async () => {
   const { repo: users } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test", true)]);
   const { repo: notifications } = makeNotificationsRepo();
   const actions: string[] = [];

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { summarizeFlapping } from "./get-monitor-flapping.usecase";
@@ -14,7 +15,7 @@ const beat = (status: MonitorStatus, errorCode: string | null = null): IHeartbea
   errorCode,
 });
 
-test("QA-035: el resumen de flapping cuenta transiciones confirmadas, reintentos recuperados y el motivo más frecuente", () => {
+test("El resumen de flapping cuenta transiciones confirmadas, reintentos recuperados y el motivo más frecuente", () => {
   const s = summarizeFlapping(
     [
       beat(MonitorStatus.UP),

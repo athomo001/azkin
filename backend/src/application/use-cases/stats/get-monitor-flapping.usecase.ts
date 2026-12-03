@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 import { filterMonitorsByPermission } from "../../services/monitor-access-policy";
@@ -58,7 +59,7 @@ export function summarizeFlapping(beats: IHeartbeat[], windowHours: number): Mon
 }
 
 /**
- * QA-035 (punto 4): resumen de "caídas cortas" (flapping) de un monitor en las últimas 24 h —
+ * Resumen de "caídas cortas" (flapping) de un monitor en las últimas 24 h —
  * cuántos cambios de estado hubo y cuál fue el motivo de fallo más frecuente. Disponible para
  * cualquier monitor (no requiere modo debug); respeta los permisos del Viewer.
  */

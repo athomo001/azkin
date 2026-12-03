@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GetFederatedComparisonUseCase } from "./get-federated-comparison.usecase";
@@ -12,6 +13,7 @@ import { IFederatedMonitorLink } from "../../../domain/entities/federated-monito
 import { IMonitor } from "../../../domain/entities/monitor";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -64,7 +66,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeMonitorsRepo(monitor: IMonitor | null = makeMonitor()): IMonitorRepository {
-  return {
+  return stub<IMonitorRepository>({
     create: async () => makeMonitor(),
     findAll: async () => (monitor ? [monitor] : []),
     findById: async () => monitor,
@@ -74,7 +76,7 @@ function makeMonitorsRepo(monitor: IMonitor | null = makeMonitor()): IMonitorRep
     deleteAll: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 }
 
 function makeHeartbeatsRepo(summary: HeartbeatSummary): IHeartbeatRepository {
@@ -92,7 +94,7 @@ function makeHeartbeatsRepo(summary: HeartbeatSummary): IHeartbeatRepository {
 }
 
 test("GetFederatedComparisonUseCase combina el estado local (UP) con una region caida (DOWN) -> combinado DOWN", async () => {
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => makeLink(),
     findAll: async () => [],
     findByLocalMonitorId: async () => [makeLink()],
@@ -100,8 +102,8 @@ test("GetFederatedComparisonUseCase combina el estado local (UP) con una region 
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedInstances: IFederatedInstanceRepository = {
+  });
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => makeInstance(),
@@ -110,7 +112,7 @@ test("GetFederatedComparisonUseCase combina el estado local (UP) con una region 
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
+  });
   const federatedHeartbeats: IFederatedHeartbeatRepository = {
     insertMany: async () => undefined,
     findLatest: async () => ({ timestamp: new Date(), status: MonitorStatus.DOWN, ping: null }),
@@ -130,7 +132,7 @@ test("GetFederatedComparisonUseCase combina el estado local (UP) con una region 
 });
 
 test("GetFederatedComparisonUseCase sin vinculos: combinado igual al estado local", async () => {
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => makeLink(),
     findAll: async () => [],
     findByLocalMonitorId: async () => [],
@@ -138,8 +140,8 @@ test("GetFederatedComparisonUseCase sin vinculos: combinado igual al estado loca
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedInstances: IFederatedInstanceRepository = {
+  });
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => null,
@@ -148,7 +150,7 @@ test("GetFederatedComparisonUseCase sin vinculos: combinado igual al estado loca
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
+  });
   const federatedHeartbeats: IFederatedHeartbeatRepository = {
     insertMany: async () => undefined,
     findLatest: async () => null,
@@ -168,7 +170,7 @@ test("GetFederatedComparisonUseCase reenvia el rango seleccionado (5m/30m/1h/...
   const localCalls: number[] = [];
   const regionCalls: number[] = [];
 
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => makeLink(),
     findAll: async () => [],
     findByLocalMonitorId: async () => [makeLink()],
@@ -176,8 +178,8 @@ test("GetFederatedComparisonUseCase reenvia el rango seleccionado (5m/30m/1h/...
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedInstances: IFederatedInstanceRepository = {
+  });
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => makeInstance(),
@@ -186,7 +188,7 @@ test("GetFederatedComparisonUseCase reenvia el rango seleccionado (5m/30m/1h/...
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
+  });
   const federatedHeartbeats: IFederatedHeartbeatRepository = {
     insertMany: async () => undefined,
     findLatest: async () => ({ timestamp: new Date(), status: MonitorStatus.UP, ping: 10 }),
@@ -213,7 +215,7 @@ test("GetFederatedComparisonUseCase reenvia el rango seleccionado (5m/30m/1h/...
 });
 
 test("GetFederatedComparisonUseCase lanza NotFoundError si el monitor no existe o el viewer no tiene permiso", async () => {
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async () => makeLink(),
     findAll: async () => [],
     findByLocalMonitorId: async () => [],
@@ -221,8 +223,8 @@ test("GetFederatedComparisonUseCase lanza NotFoundError si el monitor no existe 
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedInstances: IFederatedInstanceRepository = {
+  });
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => null,
@@ -231,7 +233,7 @@ test("GetFederatedComparisonUseCase lanza NotFoundError si el monitor no existe 
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
+  });
   const federatedHeartbeats: IFederatedHeartbeatRepository = {
     insertMany: async () => undefined,
     findLatest: async () => null,

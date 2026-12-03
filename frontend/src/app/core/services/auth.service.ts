@@ -1,7 +1,8 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap, catchError, of, throwError } from 'rxjs';
+import { Observable, tap, catchError, finalize, of, shareReplay, throwError } from 'rxjs';
 
 // Interfaz para el usuario autenticado
 export interface UserPayload {
@@ -89,14 +90,21 @@ export class AuthService {
    * Usado al arrancar la app (rehidratación tras recargar la página) y ante un 401 en el interceptor.
    */
   refresh(): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.apiUrl}/refresh`, {}).pipe(
+    // Varias peticiones que reciben 401 a la vez comparten una sola renovación: el backend rota
+    // el refresh token en cada uso, así que renovar en paralelo con la misma cookie es innecesario.
+    this.refreshInFlight ??= this.http.post<AuthResponse>(`${this.apiUrl}/refresh`, {}).pipe(
       tap(res => this.adoptSession(res)),
       catchError(err => {
         this.clearLocalSession();
         return throwError(() => err);
-      })
+      }),
+      finalize(() => (this.refreshInFlight = null)),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    return this.refreshInFlight;
   }
+
+  private refreshInFlight: Observable<AuthResponse> | null = null;
 
   /**
    * Cierra la sesión: limpia el estado reactivo en memoria y pide al backend que borre la cookie de refresh.
@@ -113,7 +121,7 @@ export class AuthService {
 
   /**
    * Toma la sesión devuelta por el backend (login, refresh o cambio de la propia contraseña, que
-   * reemite la sesión después de cerrar todas las demás — QA-004).
+   * reemite la sesión después de cerrar todas las demás).
    */
   adoptSession(res: AuthResponse | null | undefined): void {
     if (res && res.user) {

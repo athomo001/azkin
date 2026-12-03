@@ -30,6 +30,31 @@ services:
       retries: 12
       start_period: 10s
 
+
+  # Crea o actualiza el usuario de la aplicación (solo readWrite sobre `azkin`) con las
+  # credenciales root, y termina. El backend nunca recibe las credenciales root.
+  azkin-db-init:
+    image: mongo:8
+    container_name: azkin-db-init
+    restart: "no"
+    depends_on:
+      azkin-db:
+        condition: service_healthy
+    networks:
+      - azkin-network
+    environment:
+      MONGO_ROOT_USER: ${AZKIN_MONGO_USER}
+      MONGO_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
+      AZKIN_MONGO_APP_USER: ${AZKIN_MONGO_APP_USER:-azkin_app}
+      AZKIN_MONGO_APP_PASSWORD: ${AZKIN_MONGO_APP_PASSWORD:?Define AZKIN_MONGO_APP_PASSWORD en .env (ver .env.example)}
+    volumes:
+      - ./scripts/mongo/ensure-app-user.js:/scripts/ensure-app-user.js:ro
+    entrypoint:
+      - sh
+      - -c
+      - mongosh --quiet --host azkin-db --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --file /scripts/ensure-app-user.js
+
+
   backend:
     build:
       context: ./backend
@@ -37,13 +62,13 @@ services:
     container_name: azkin-back
     restart: unless-stopped
     depends_on:
-      azkin-db:
-        condition: service_healthy
+      azkin-db-init:
+        condition: service_completed_successfully
     networks:
       - azkin-network
     ports:
       # En dev el dev-server de Angular necesita llegar directo al backend (ver §5), así que este
-      # sigue publicado (enlazado a 127.0.0.1, mismo criterio de AZ-055 que compose.yaml).
+      # sigue publicado (enlazado a 127.0.0.1, mismo criterio que compose.yaml).
       - "127.0.0.1:${AZKIN_BACK_PORT:-3000}:3000"
     cap_add:
       - NET_RAW
@@ -54,9 +79,8 @@ services:
     environment:
       # Puerto interno de escucha del proceso — constante, no derivado del host.
       AZKIN_PORT: 3000
-      # Construida a partir de AZKIN_MONGO_USER/AZKIN_MONGO_PASSWORD y del nombre
-      # del servicio de Mongo (azkin-db) — evita una URI duplicada en el .env.
-      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_USER}:${AZKIN_MONGO_PASSWORD}@azkin-db:27017/azkin?authSource=admin
+      # Usuario de la aplicación (solo readWrite sobre `azkin`, lo crea azkin-db-init), no el root.
+      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_APP_USER:-azkin_app}:${AZKIN_MONGO_APP_PASSWORD}@azkin-db:27017/azkin?authSource=azkin
       AZKIN_JWT_SECRET: ${AZKIN_JWT_SECRET}
       AZKIN_JWT_EXPIRES_IN: ${AZKIN_JWT_EXPIRES_IN:-7200}
       AZKIN_CHECK_CONCURRENCY: ${AZKIN_CHECK_CONCURRENCY:-50}
@@ -66,6 +90,20 @@ services:
       AZKIN_CORS_ORIGIN: ${AZKIN_CORS_ORIGIN:-*}
       AZKIN_APP_URL: ${AZKIN_APP_URL:-http://localhost:4200}
       AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
+      # Retención de la auditoría en días (0 = sin límite).
+      AZKIN_AUDIT_RETENTION_DAYS: ${AZKIN_AUDIT_RETENTION_DAYS:-180}
+      # SMTP de la aplicación (recuperación de contraseña). Vacío = se usa el canal elegido en
+      # Ajustes → Sistema, o ninguno.
+      AZKIN_SMTP_HOST: ${AZKIN_SMTP_HOST:-}
+      AZKIN_SMTP_PORT: ${AZKIN_SMTP_PORT:-587}
+      AZKIN_SMTP_SECURE: ${AZKIN_SMTP_SECURE:-false}
+      AZKIN_SMTP_USER: ${AZKIN_SMTP_USER:-}
+      AZKIN_SMTP_PASSWORD: ${AZKIN_SMTP_PASSWORD:-}
+      AZKIN_SMTP_FROM: ${AZKIN_SMTP_FROM:-}
+      # Protección SSRF de conexiones salientes (ver AZKIN_EGRESS_* en .env.example).
+      AZKIN_EGRESS_BLOCK_INTERNAL: ${AZKIN_EGRESS_BLOCK_INTERNAL:-auto}
+      AZKIN_EGRESS_BLOCK_PRIVATE: ${AZKIN_EGRESS_BLOCK_PRIVATE:-false}
+      AZKIN_EGRESS_BLOCKED_CIDRS: ${AZKIN_EGRESS_BLOCKED_CIDRS:-}
       AZKIN_TLS_ENCRYPTION_KEY: ${AZKIN_TLS_ENCRYPTION_KEY}
       # Seeder del primer administrador — leído del .env raíz
       AZKIN_FIRST_ADMIN_NAME: ${AZKIN_FIRST_ADMIN_NAME}

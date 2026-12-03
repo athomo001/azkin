@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { GetMonitorFlappingUseCase } from "../../../application/use-cases/stats/get-monitor-flapping.usecase";
 import { GetHistoryUseCase } from "../../../application/use-cases/stats/get-history.usecase";
@@ -34,7 +35,7 @@ export class StatsController {
     private readonly monitorFlappingUseCase: GetMonitorFlappingUseCase,
   ) {}
 
-  /** QA-035: resumen de caídas cortas (flapping) de las últimas 24 h. */
+  /** Resumen de caídas cortas (flapping) de las últimas 24 h. */
   monitorFlapping = async (req: Request, res: Response): Promise<void> => {
     const result = await this.monitorFlappingUseCase.execute(req.userRole!, req.permissions!, req.params.id as string);
     res.status(200).json(result);

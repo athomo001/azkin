@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { isSmtpConfigured } from "../../services/smtp-configured";
 
 export interface SmtpStatusInput {
@@ -23,7 +24,7 @@ export interface SmtpStatusOutput {
  */
 export class GetSmtpStatusUseCase {
   execute(smtp: SmtpStatusInput): SmtpStatusOutput {
-    const configured = isSmtpConfigured(smtp); // QA-013: mismo criterio que SmtpMailer
+    const configured = isSmtpConfigured(smtp); // Mismo criterio que SmtpMailer
     if (!configured) return { configured: false };
     return { configured: true, host: smtp.host, port: smtp.port, secure: smtp.secure };
   }

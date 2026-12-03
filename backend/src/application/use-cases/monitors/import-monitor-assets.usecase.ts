@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IScheduler } from "../../ports/services/scheduler";
@@ -65,7 +66,7 @@ const monitorAssetSchema = z
     snmpV3AuthKey: z.string().optional(),
     snmpV3PrivProtocol: z.enum(["des", "aes"]).optional(),
     snmpV3PrivKey: z.string().optional(),
-    headers: z.record(z.string()).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),

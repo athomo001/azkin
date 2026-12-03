@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Helpers de formato compartidos por el PDF (pdfmake-report-renderer.ts) y el cuerpo HTML del
  * correo (send-report-email.usecase.ts) — evita duplicar el mismo formateo en dos lugares.
@@ -35,9 +36,8 @@ export function formatSignedPercentPoints(deltaRatio: number): string {
 }
 
 /**
- * Formatea el rango en la zona horaria de la definición del informe (QA-001). Antes usaba la hora
- * local del proceso — en Docker, UTC — y el rango impreso no coincidía con el reloj del lector.
- * Sin `timeZone` mantiene el comportamiento anterior (hora local del proceso).
+ * Formatea el rango en la zona horaria de la definición del informe: la hora local del proceso
+ * (UTC en Docker) no coincide con el reloj del lector. Sin `timeZone` usa la hora local del proceso.
  */
 export function formatDateRange(from: Date, to: Date, timeZone?: string): string {
   const pad = (n: number): string => String(n).padStart(2, "0");

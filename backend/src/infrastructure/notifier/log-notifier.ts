@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { INotifier, NotificationEvent } from "../../application/ports/services/notifier";
 import { MonitorStatus } from "../../domain/value-objects/monitor-status";
 import { logger } from "../logger";

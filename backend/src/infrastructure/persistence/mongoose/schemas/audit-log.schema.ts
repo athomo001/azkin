@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Schema, Types, model } from "mongoose";
 
 export interface AuditLogDoc {
@@ -21,6 +22,9 @@ const auditLogSchema = new Schema<AuditLogDoc>(
   },
   { timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );
+
+// Purga por antigüedad.
+auditLogSchema.index({ createdAt: 1 });
 
 // Consulta del notificador: último aviso de incidente de un monitor en un canal (findLastIncidentAlert).
 auditLogSchema.index({ "metadata.monitorId": 1, targetIds: 1, createdAt: -1 });

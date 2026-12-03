@@ -1,11 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import net from "net";
 
 /** Etiqueta DNS: alfanumérica, puede tener guiones en el medio, 1–63 caracteres. */
 const HOST_LABEL = /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)$/;
 
 /**
- * QA-029: un objetivo de ping/puerto/DNS/SNMP debe ser una IP o un hostname válido. El `target` se
+ * Un objetivo de ping/puerto/DNS/SNMP debe ser una IP o un hostname válido. El `target` se
  * pasa como argumento a procesos del sistema (ej. el binario `ping`, vía spawn sin shell): un valor
  * que empiece con `-` se interpretaría como una opción del comando (inyección de argumentos).
  */

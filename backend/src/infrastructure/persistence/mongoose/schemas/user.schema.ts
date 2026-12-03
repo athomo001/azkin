@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Schema, Types, model } from "mongoose";
 
 export interface UserDoc {
@@ -40,7 +41,7 @@ const userSchema = new Schema<UserDoc>(
       ref: "User",
       default: null,
       index: true,
-      required: function (this: any): boolean {
+      required: function (this: { role?: string }): boolean {
         return this.role === "viewer";
       },
     },
@@ -54,7 +55,7 @@ const userSchema = new Schema<UserDoc>(
     resetPasswordTokenHash: { type: String, default: null, select: false, index: true },
     resetPasswordExpiresAt: { type: Date, default: null },
     isBlocked: { type: Boolean, default: false },
-    // QA-004: ver IUser.tokenVersion. Documentos viejos sin el campo se leen como 0.
+    // Ver IUser.tokenVersion. Documentos viejos sin el campo se leen como 0.
     tokenVersion: { type: Number, default: 0 },
     preferences: {
       // Sin `default`: solo debe existir en documentos viejos ya persistidos con este campo (ver

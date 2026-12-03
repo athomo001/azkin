@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UpdateMonitorUseCase } from "./update-monitor.usecase";
@@ -6,6 +7,7 @@ import { IMonitorRepository } from "../../ports/repositories/monitor-repository"
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository, RecordAuditLogData } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -39,7 +41,7 @@ const scheduler: IScheduler = {
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
   const calls: RecordAuditLogData[] = [];
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       calls.push(data);
       return { id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data } as never;
@@ -47,11 +49,11 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { auditLog, calls };
 }
 
-test("UpdateMonitorUseCase (AZ-062) enmascara snmpCommunity en el diff del audit log", async () => {
+test("UpdateMonitorUseCase enmascara snmpCommunity en el diff del audit log", async () => {
   const before = makeMonitor();
   const after = makeMonitor({ snmpCommunity: "new-community" });
   const monitors: IMonitorRepository = {

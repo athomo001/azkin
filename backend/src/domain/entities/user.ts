@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 export type UserRole = "admin" | "viewer";
 
 export interface IUserPermission {
@@ -23,7 +24,7 @@ export interface IUser {
   resetPasswordExpiresAt?: Date | null; // expiración corta del token de recuperación
   isBlocked?: boolean; // Cuenta bloqueada por otro admin; impide login/refresh
   /**
-   * QA-004: versión de las credenciales. Se incrementa en cada cambio/reseteo de contraseña y viaja
+   * Versión de las credenciales. Se incrementa en cada cambio/reseteo de contraseña y viaja
    * en el JWT (claim `tv`); un token emitido con una versión anterior se rechaza, así cambiar la
    * contraseña cierra todas las sesiones abiertas (incluidas las TV de larga duración).
    */

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import {
   CreateReportDefinitionData,
   IReportDefinitionRepository,
@@ -12,8 +13,8 @@ import { getErrorMessage } from "../../services/get-error-message";
 export type CreateReportDefinitionInput = Omit<CreateReportDefinitionData, "nextRunAt">;
 
 /**
- * Caso de uso para crear una definición de informe periódico de disponibilidad (AZ-045).
- * Calcula `nextRunAt` en la zona horaria de la definición (QA-001).
+ * Caso de uso para crear una definición de informe periódico de disponibilidad.
+ * Calcula `nextRunAt` en la zona horaria de la definición.
  */
 export class CreateReportDefinitionUseCase {
   constructor(

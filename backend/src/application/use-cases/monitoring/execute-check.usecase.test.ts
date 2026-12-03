@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorDebugTraceRepository } from "../../ports/repositories/monitor-debug-trace-repository";
 import { IMonitorDebugTrace } from "../../../domain/entities/monitor-debug-trace";
 import { test } from "node:test";
@@ -15,6 +16,7 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
 import { NetworkDiagnostics } from "../../../infrastructure/services/network-diagnostics";
+import { stub } from "../../../test-support/stub";
 
 // `NetworkDiagnostics.checkIsLocalNetworkDown()` hace una resolución DNS real (ver
 // infrastructure/services/network-diagnostics.ts) — en un entorno de test sin egress de DNS
@@ -101,7 +103,7 @@ function makeTypedRegistry(results: Partial<Record<"http" | "ping" | "port", Che
 
 function makeHeartbeats(): IHeartbeatRepository & { saved: IHeartbeat[] } {
   const saved: IHeartbeat[] = [];
-  return {
+  return stub<IHeartbeatRepository & { saved: IHeartbeat[] }>({
     saved,
     save: async (beat) => {
       saved.push(beat);
@@ -112,17 +114,17 @@ function makeHeartbeats(): IHeartbeatRepository & { saved: IHeartbeat[] } {
     deleteByMonitor: async () => undefined,
     getSummaries: async () => ({} as Record<string, HeartbeatSummary>),
     findLastEventsForMonitors: async () => [],
-  };
+  });
 }
 
 function makeRealtime(): IRealtimePublisher & { published: IHeartbeat[] } {
   const published: IHeartbeat[] = [];
-  return {
+  return stub<IRealtimePublisher & { published: IHeartbeat[] }>({
     published,
     publishHeartbeat: (_monitor, beat) => {
       published.push(beat);
     },
-  };
+  });
 }
 
 function makeNotifier(): INotifier & { events: NotificationEvent[] } {
@@ -563,7 +565,7 @@ async function withNetworkDiagnostics<T>(isDown: boolean, run: () => Promise<T>)
   }
 }
 
-test("QA-032: objetivo de LAN caído conserva el error real y alerta aunque el diagnóstico diga 'sin Internet'", async () => {
+test("Objetivo de LAN caído conserva el error real y alerta aunque el diagnóstico diga 'sin Internet'", async () => {
   await withNetworkDiagnostics(true, async () => {
     const heartbeats = makeHeartbeats();
     const notifier = makeNotifier();
@@ -585,7 +587,7 @@ test("QA-032: objetivo de LAN caído conserva el error real y alerta aunque el d
   });
 });
 
-test("QA-032: objetivo público con 'sin Internet' conserva el error original y agrega la sospecha", async () => {
+test("Objetivo público con 'sin Internet' conserva el error original y agrega la sospecha", async () => {
   await withNetworkDiagnostics(true, async () => {
     const heartbeats = makeHeartbeats();
     const notifier = makeNotifier();
@@ -620,7 +622,7 @@ function makeTraceRepo(): IMonitorDebugTraceRepository & { traces: IMonitorDebug
   };
 }
 
-test("QA-036: en modo debug una caída confirmada NO notifica, marca el heartbeat y guarda la traza con la alerta que se habría enviado", async () => {
+test("En modo debug una caída confirmada NO notifica, marca el heartbeat y guarda la traza con la alerta que se habría enviado", async () => {
   const heartbeats = makeHeartbeats();
   const notifier = makeNotifier();
   const traces = makeTraceRepo();
@@ -649,7 +651,7 @@ test("QA-036: en modo debug una caída confirmada NO notifica, marca el heartbea
   assert.equal(trace.result.errorCode, "CONN_REFUSED");
 });
 
-test("QA-036: un modo debug vencido vuelve a notificar aunque el cron todavía no lo haya apagado", async () => {
+test("Un modo debug vencido vuelve a notificar aunque el cron todavía no lo haya apagado", async () => {
   const notifier = makeNotifier();
   const traces = makeTraceRepo();
   const useCase = new ExecuteCheckUseCase(
@@ -668,7 +670,7 @@ test("QA-036: un modo debug vencido vuelve a notificar aunque el cron todavía n
   assert.equal(traces.traces.length, 0);
 });
 
-test("QA-035: sin debug, el heartbeat igual lleva el errorCode clasificado", async () => {
+test("Sin debug, el heartbeat igual lleva el errorCode clasificado", async () => {
   const heartbeats = makeHeartbeats();
   const useCase = new ExecuteCheckUseCase(
     makeRegistry({ ok: false, ping: null, msg: "self-signed certificate" }),

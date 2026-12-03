@@ -1,9 +1,10 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, signal, effect } from '@angular/core';
 
-// Diccionario a nivel de módulo (antes se reconstruía en cada llamada a t()).
+// Diccionario a nivel de módulo para no reconstruirlo en cada llamada a t().
 // `TranslationKey` deriva de sus propias claves: un typo en `lang.t('clave.inexistente')`
-// ahora es un error de compilación en vez de devolver silenciosamente la clave cruda en runtime.
+// es un error de compilación en vez de devolver silenciosamente la clave cruda en runtime.
 const TRANSLATIONS = {
       'app.title': { es: 'Azkin', en: 'Azkin' },
       'nav.dashboard': { es: 'Dashboard', en: 'Dashboard' },
@@ -114,7 +115,7 @@ const TRANSLATIONS = {
       'auth.forgotPassword.btnLoading': { es: 'Enviando...', en: 'Sending...' },
       'auth.forgotPassword.sent': { es: 'Si el correo existe en el sistema, recibirás instrucciones para recuperar tu contraseña en breve.', en: 'If the email exists in the system, you will receive recovery instructions shortly.' },
       'auth.forgotPassword.haveTokenBtn': { es: 'Ya tengo el código del correo →', en: 'I already have the code from the email →' },
-      'auth.forgotPassword.haveToken': { es: '¿Ya tenés un código?', en: 'Already have a code?' },
+      'auth.forgotPassword.haveToken': { es: '¿Ya tienes un código?', en: 'Already have a code?' },
       'auth.forgotPassword.unavailable': { es: 'La recuperación por correo no está habilitada en este servidor (no hay SMTP configurado). Pide a un administrador que restablezca tu contraseña.', en: 'Email recovery is not enabled on this server (no SMTP configured). Ask an administrator to reset your password.' },
       'auth.forgotPassword.noEmail': { es: '¿Tu cuenta no tiene correo (solo nombre de usuario)? Pide a tu administrador que restablezca tu contraseña desde Ajustes → Viewers.', en: 'Does your account have no email (username only)? Ask your administrator to reset your password from Settings → Viewers.' },
       'auth.forgotPassword.backToLogin': { es: 'Volver al inicio de sesión', en: 'Back to login' },
@@ -123,7 +124,7 @@ const TRANSLATIONS = {
       'auth.resetPassword.tokenPlaceholder': { es: 'Pega aquí el código que recibiste por correo', en: 'Paste the code you received by email here' },
       'auth.resetPassword.tokenHint': { es: 'Si hiciste clic en el enlace del correo, ya viene completado.', en: 'If you clicked the link in the email, this is already filled in.' },
       'auth.resetPassword.newPassword': { es: 'Nueva Contraseña', en: 'New Password' },
-      'auth.resetPassword.policy': { es: 'Mínimo 8 caracteres, con al menos una letra y un número.', en: 'At least 8 characters, with at least one letter and one number.' },
+      'auth.resetPassword.policy': { es: 'Mínimo 8 caracteres (12 para administradores), con al menos una letra y un número.', en: 'At least 8 characters (12 for administrators), with at least one letter and one number.' },
       'auth.resetPassword.confirmPassword': { es: 'Confirmar Contraseña', en: 'Confirm Password' },
       'auth.resetPassword.mismatch': { es: 'Las contraseñas no coinciden.', en: 'Passwords do not match.' },
       'auth.resetPassword.btn': { es: 'Restablecer contraseña', en: 'Reset password' },
@@ -145,6 +146,16 @@ const TRANSLATIONS = {
       'settings.profile.newPass': { es: 'Nueva Contraseña', en: 'New Password' },
       'settings.profile.confirmPass': { es: 'Confirmar Nueva Contraseña', en: 'Confirm New Password' },
       'settings.profile.saveBtn': { es: 'Actualizar Contraseña', en: 'Update Password' },
+      'settings.profile.sessionsTitle': { es: 'Sesiones', en: 'Sessions' },
+      'settings.profile.sessionsDesc': {
+        es: 'Cierra tu sesión en todos los demás equipos y pantallas (incluidas las TV/Kiosko). Este dispositivo sigue conectado.',
+        en: 'Signs you out on every other device and screen (including TV/Kiosk). This device stays signed in.',
+      },
+      'settings.profile.sessionsBtn': { es: 'Cerrar sesión en los demás dispositivos', en: 'Sign out other devices' },
+      'settings.profile.sessionsConfirm': { es: 'Sí, cerrar las demás', en: 'Yes, sign them out' },
+      'settings.profile.sessionsCancel': { es: 'Cancelar', en: 'Cancel' },
+      'settings.profile.sessionsDone': { es: 'Se cerró la sesión en los demás dispositivos.', en: 'Other devices were signed out.' },
+      'settings.profile.sessionsError': { es: 'No se pudieron cerrar las sesiones.', en: 'Could not sign out the other sessions.' },
       // Viewers - cambio de contraseña
       'settings.viewers.changePass': { es: 'Cambiar Contraseña', en: 'Change Password' },
       // Respaldos
@@ -154,6 +165,11 @@ const TRANSLATIONS = {
       'settings.backups.exportDesc': { es: 'Descarga la lista como .json', en: 'Download configuration as .json' },
       'settings.backups.importBtn': { es: 'Importar Respaldo', en: 'Import Backup' },
       'settings.backups.importDesc': { es: 'Carga un archivo .json existente', en: 'Load an existing .json file' },
+      'settings.backups.passphraseLabel': { es: 'Contraseña del archivo', en: 'File password' },
+      'settings.backups.passphrasePlaceholder': { es: 'Mínimo 12 caracteres', en: 'At least 12 characters' },
+      'settings.backups.passphraseHint': { es: 'El respaldo se descarga cifrado con esta contraseña y la vas a necesitar para importarlo. Azkin no la guarda: si la pierdes, el archivo no se puede abrir.', en: 'The backup is downloaded encrypted with this password and you will need it to import it. Azkin does not store it: if you lose it, the file cannot be opened.' },
+      'settings.backups.passphraseRequired': { es: 'Escribe una contraseña de al menos 12 caracteres para cifrar el respaldo.', en: 'Enter a password of at least 12 characters to encrypt the backup.' },
+      'settings.backups.passphraseNeededToImport': { es: 'Este respaldo está cifrado: escribe su contraseña en "Contraseña del archivo" y vuelve a elegirlo.', en: 'This backup is encrypted: enter its password in "File password" and select it again.' },
       // Comunes
       'common.cancel': { es: 'Cancelar', en: 'Cancel' },
       'common.confirm': { es: 'Confirmar', en: 'Confirm' },
@@ -318,7 +334,7 @@ const TRANSLATIONS = {
       'dnsTool.records': { es: 'Registros encontrados', en: 'Records found' },
       'dnsTool.hostnames': { es: 'Hosts encontrados', en: 'Hosts found' },
 
-      // Patrocinio e identidad de instancia (QA-039)
+      // Patrocinio e identidad de instancia
       'sponsor.cta': { es: 'Patrocinar proyecto', en: 'Sponsor project' },
       'sponsor.tooltip': { es: 'Patrocinar el proyecto en GitHub Sponsors', en: 'Sponsor the project on GitHub Sponsors' },
       'sponsor.loginBannerTitle': { es: '¿Te resulta útil Azkin?', en: 'Find Azkin useful?' },

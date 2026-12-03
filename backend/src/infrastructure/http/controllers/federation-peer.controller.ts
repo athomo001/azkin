@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { ListLocalMonitorsForPeerUseCase } from "../../../application/use-cases/federation/list-local-monitors-for-peer.usecase";
 import { RespondToSyncRequestUseCase } from "../../../application/use-cases/federation/respond-to-sync-request.usecase";
@@ -14,7 +15,7 @@ import { PropagateSponsorUnlockUseCase } from "../../../application/use-cases/sy
 import { generateBase62InstanceId } from "../../../application/services/sponsor-unlock";
 
 /**
- * Controller de endpoints peer-to-peer de federación (AZ-049 / AZ-050). Cada handler asume que
+ * Controller de endpoints peer-to-peer de federación. Cada handler asume que
  * `verifyPeerSecret` ya corrió antes (adjunta `req.federatedInstance`).
  */
 export class FederationPeerController {

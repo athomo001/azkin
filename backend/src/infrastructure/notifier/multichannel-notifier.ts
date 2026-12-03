@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { INotifier, NotificationEvent } from "../../application/ports/services/notifier";
 import { INotificationRepository } from "../../application/ports/repositories/notification-repository";
 import { IAuditLogRepository, IIncidentAlertLookup } from "../../application/ports/repositories/audit-log-repository";
@@ -9,7 +10,19 @@ import { renderTemplate, TemplateContext, escapeJsonStringValue, escapeTelegramM
 import { defaultTemplateFor } from "./default-templates";
 import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
+import { FetchLike, safeFetch } from "../security/safe-egress";
+import { OUTBOUND_REQUEST_TIMEOUT_MS, discardBody } from "../security/bounded-body";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
+
+/** Crea el transporte SMTP de un canal de correo; inyectable para tests. */
+export type SmtpTransportFactory = (options: SMTPTransport.Options) => Pick<Transporter, "sendMail">;
+
+export interface MultichannelNotifierDeps {
+  createSmtpTransport?: SmtpTransportFactory;
+  /** Por defecto `safeFetch`: los webhooks respetan la política de conexiones salientes. */
+  fetch?: FetchLike;
+}
 
 type NotificationAuditAction =
   | "NOTIFICATION_EMAIL_SENT"
@@ -34,7 +47,14 @@ export class MultichannelNotifier implements INotifier {
     // Respaldo persistente de `openIncidents`: tras un reinicio el Set arranca vacío, y sin esto
     // el RECOVERED de una caída ya avisada antes del reinicio se descartaría.
     private readonly incidentLookup?: IIncidentAlertLookup,
-  ) {}
+    deps: MultichannelNotifierDeps = {},
+  ) {
+    this.createSmtpTransport = deps.createSmtpTransport ?? ((options) => nodemailer.createTransport(options));
+    this.fetch = deps.fetch ?? safeFetch;
+  }
+
+  private readonly createSmtpTransport: SmtpTransportFactory;
+  private readonly fetch: FetchLike;
 
   async notify(event: NotificationEvent): Promise<void> {
     const config = await this.notificationRepo.findById(event.notificationId);
@@ -90,13 +110,13 @@ export class MultichannelNotifier implements INotifier {
           await this.sendDiscord(config, message);
           break;
         case "telegram":
-          // AZ-066: escapa caracteres especiales de Markdown en cada valor sustituido — un
+          // Escapa caracteres especiales de Markdown en cada valor sustituido — un
           // nombre de monitor con `_`/`*`/`[texto](url)` no debe poder romper el formato ni
           // simular un link falso dentro de la alerta.
           await this.sendTelegram(config, renderTemplate(template.body, context, escapeTelegramMarkdown));
           break;
         case "webhook":
-          // AZ-058: el body de un canal webhook es JSON ya serializado con `{{var}}` como
+          // El body de un canal webhook es JSON ya serializado con `{{var}}` como
           // placeholders dentro de valores string — sin este escape, un valor con comillas o
           // backslashes (ej. un nombre de monitor) rompe o adultera el JSON efectivamente enviado.
           await this.sendWebhook(config, renderTemplate(template.body, context, escapeJsonStringValue));
@@ -154,11 +174,13 @@ export class MultichannelNotifier implements INotifier {
     const url = conf?.webhookUrl;
     if (!url) throw new Error("Webhook URL de Slack faltante en la configuración");
 
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Slack API respondió con código ${res.status}: ${res.statusText}`);
@@ -170,11 +192,13 @@ export class MultichannelNotifier implements INotifier {
     const url = conf?.webhookUrl;
     if (!url) throw new Error("Webhook URL de Discord faltante en la configuración");
 
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Discord API respondió con código ${res.status}: ${res.statusText}`);
@@ -190,7 +214,8 @@ export class MultichannelNotifier implements INotifier {
     }
 
     const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -199,6 +224,7 @@ export class MultichannelNotifier implements INotifier {
         parse_mode: "Markdown",
       }),
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Telegram API respondió con código ${res.status}: ${res.statusText}`);
@@ -211,11 +237,13 @@ export class MultichannelNotifier implements INotifier {
     if (!url) throw new Error("Endpoint URL de Webhook faltante en la configuración");
 
     // renderedJsonBody ya fue validado como JSON válido al guardar la plantilla (ver notification.schema.ts).
-    const res = await fetch(url, {
+    const res = await this.fetch(url, {
+      signal: AbortSignal.timeout(OUTBOUND_REQUEST_TIMEOUT_MS),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: renderedJsonBody,
     });
+    await discardBody(res);
 
     if (!res.ok) {
       throw new Error(`Webhook externo respondió con código ${res.status}: ${res.statusText}`);
@@ -257,11 +285,10 @@ export class MultichannelNotifier implements INotifier {
 
     if (host && user && pass) {
       try {
-        // AZ-052: sin bypass de validación de certificado TLS — usa el default seguro de
-        // nodemailer (rejectUnauthorized: true), igual que smtp-mailer.ts. Antes este transporte
-        // desactivaba la validación de forma incondicional (ni siquiera atada a un toggle de
-        // Admin), permitiendo un MITM contra el relay SMTP configurado para las alertas.
-        const transporter = nodemailer.createTransport({
+        // Sin bypass de validación de certificado TLS — usa el default seguro de
+        // nodemailer (rejectUnauthorized: true), igual que smtp-mailer.ts, para evitar un MITM
+        // contra el relay SMTP de las alertas.
+        const transporter = this.createSmtpTransport({
           host,
           port,
           secure,

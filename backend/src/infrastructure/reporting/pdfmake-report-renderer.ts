@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import pdfMake from "pdfmake";
 import { IReportPdfRenderer } from "../../application/ports/services/report-pdf-renderer";
 import { IReportData, ReportMonitorRow } from "../../application/dto/report-data.dto";
@@ -184,7 +185,7 @@ function buildDetailTable(rows: ReportMonitorRow[]) {
 }
 
 /**
- * Genera el PDF ejecutivo de un informe de disponibilidad (AZ-045) con `pdfmake`, sin
+ * Genera el PDF ejecutivo de un informe de disponibilidad con `pdfmake`, sin
  * Puppeteer/Chromium ni el paquete nativo `canvas`: los gráficos se dibujan con las primitivas
  * vectoriales propias de pdfmake (rectángulos), y el texto usa las fuentes estándar de PDFKit
  * (Helvetica), sin archivos de fuente externos.

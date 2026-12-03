@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import http from "http";
 import cors from "cors";
 import express from "express";
@@ -19,6 +20,11 @@ import { MongooseMonitorRepository } from "./infrastructure/persistence/mongoose
 import { MongooseHeartbeatRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-heartbeat.repository";
 import { MongooseNotificationRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-notification.repository";
 import { MongooseBackupRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-backup.repository";
+import { StoredSecrets } from "./infrastructure/persistence/mongoose/stored-secrets";
+import { FieldCipher } from "./infrastructure/security/field-cipher";
+import { MongooseAttemptThrottleRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-attempt-throttle.repository";
+import { PurgeOldAuditLogsUseCase } from "./application/use-cases/audit-log/purge-old-audit-logs.usecase";
+import { AttemptThrottle, LOGIN_ATTEMPT_POLICY, PASSWORD_RESET_EMAIL_POLICY } from "./application/services/attempt-throttle";
 import { MongooseAuditLogRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
 import { MongooseApiKeyRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-api-key.repository";
 import { MongooseAppSmtpSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-app-smtp-settings.repository";
@@ -55,7 +61,7 @@ import { DnsChecker } from "./infrastructure/checkers/dns.checker";
 import { SnmpChecker } from "./infrastructure/checkers/snmp.checker";
 import { InMemoryScheduler } from "./infrastructure/scheduler/in-memory-scheduler";
 // encryptPrivateKey/decryptPrivateKey: cifrado AES-256-GCM compartido, usado por la federación de
-// instancias (AZ-049) para cifrar en reposo el secreto compartido entre pares — no queda nada más
+// instancias para cifrar en reposo el secreto compartido entre pares — no queda nada más
 // que lo use desde que se eliminó el listener HTTPS nativo del backend.
 import { encryptPrivateKey, decryptPrivateKey } from "./infrastructure/security/tls-key-cipher";
 import { SmtpMailer } from "./infrastructure/notifier/smtp-mailer";
@@ -71,6 +77,9 @@ import { FsThemeModesScanner } from "./infrastructure/theme-modes/fs-theme-modes
 import { RegisterUseCase } from "./application/use-cases/auth/register.usecase";
 import { LoginUseCase } from "./application/use-cases/auth/login.usecase";
 import { RefreshUseCase } from "./application/use-cases/auth/refresh.usecase";
+import { LogoutUseCase } from "./application/use-cases/auth/logout.usecase";
+import { AuthSessionService } from "./application/services/auth-sessions";
+import { MongooseAuthSessionRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-auth-session.repository";
 import { RequestPasswordResetUseCase } from "./application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "./application/use-cases/auth/reset-password.usecase";
 import { CreateMonitorUseCase } from "./application/use-cases/monitors/create-monitor.usecase";
@@ -156,7 +165,7 @@ import { ListAuditLogUseCase } from "./application/use-cases/audit-log/list-audi
 import { DnsLookupUseCase } from "./application/use-cases/tools/dns-lookup.usecase";
 import { DnsReverseLookupUseCase } from "./application/use-cases/tools/dns-reverse-lookup.usecase";
 
-// Use cases de Federación de instancias (AZ-049, slice 1: enrollment)
+// Use cases de Federación de instancias
 import { CreateEnrollmentTokenUseCase } from "./application/use-cases/federation/create-enrollment-token.usecase";
 import { JoinFederationUseCase } from "./application/use-cases/federation/join-federation.usecase";
 import { AcceptEnrollmentUseCase } from "./application/use-cases/federation/accept-enrollment.usecase";
@@ -217,6 +226,13 @@ import { makeVerifyPeerSecret } from "./infrastructure/http/middlewares/verify-p
 import { makeAuthGuard } from "./infrastructure/http/middlewares/auth-guard";
 import { makeApiKeyAuth } from "./infrastructure/http/middlewares/api-key-auth";
 import { makeCredentialRateLimiter } from "./infrastructure/http/middlewares/rate-limit";
+import {
+  assertLiteralAllowed,
+  configureEgressPolicy,
+  isRunningInContainer,
+  localInterfaceCidrs,
+  safeLookup,
+} from "./infrastructure/security/safe-egress";
 import { ReceivePushHeartbeatUseCase } from "./application/use-cases/push/receive-push-heartbeat.usecase";
 import { PushController } from "./infrastructure/http/controllers/push.controller";
 import { pushRoutes } from "./infrastructure/http/routes/push.routes";
@@ -226,15 +242,21 @@ import { licenseNotice } from "./infrastructure/http/middlewares/license-notice"
 import { asyncHandler } from "./infrastructure/http/middlewares/async-handler";
 import { GetMetricsUseCase } from "./application/use-cases/system/get-metrics.usecase";
 import { MetricsController } from "./infrastructure/http/controllers/metrics.controller";
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const appVersion: string = require("../package.json").version;
+// package.json queda fuera de rootDir: se lee en ejecución en vez de importarlo.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const packageVersion: string = require("../package.json").version;
+/** La imagen publicada trae su versión (incluidas las de prueba, `X.Y.Z-dev.N`); un build local, no. */
+const appVersion: string =
+  process.env.AZKIN_APP_VERSION && process.env.AZKIN_APP_VERSION !== "local" ? process.env.AZKIN_APP_VERSION : packageVersion;
 
-/** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */
+/** Tope de body para las rutas de importación (ver el express.json de esas rutas). */
 const IMPORT_BODY_LIMIT = "10mb";
 
 export interface AppContainer {
   server: http.Server;
   scheduler: IScheduler;
+  /** Detiene las tareas periódicas y cierra Socket.IO (apagado ordenado). */
+  stopBackgroundWork: () => Promise<void>;
 }
 
 /**
@@ -242,13 +264,32 @@ export interface AppContainer {
  * El orden respeta la regla: io necesita el server; el resto se construye después
  * y las rutas se montan sobre el app ya creado.
  */
+/** Fija la política de conexiones salientes antes de construir cualquier checker. */
+function applyEgressPolicy(env: Env): void {
+  const blockInternal = env.egress.blockInternal === "auto" ? isRunningInContainer() : env.egress.blockInternal;
+  const internalCidrs = blockInternal ? localInterfaceCidrs() : [];
+  configureEgressPolicy({
+    blockLoopback: blockInternal,
+    blockPrivate: env.egress.blockPrivate,
+    internalCidrs,
+    extraCidrs: env.egress.blockedCidrs,
+  });
+  logger.info(
+    `[Egress] Bloqueado: metadata de la nube y link-local` +
+      (blockInternal ? `, loopback y red interna (${internalCidrs.join(", ") || "sin interfaces"})` : "") +
+      (env.egress.blockPrivate ? ", redes privadas" : "") +
+      (env.egress.blockedCidrs.length ? `, ${env.egress.blockedCidrs.join(", ")}` : ""),
+  );
+}
+
 export function buildContainer(env: Env): AppContainer {
+  applyEgressPolicy(env);
   const app = express();
   // Confía en el primer hop (nginx del contenedor frontend) para resolver la IP real del
   // cliente desde X-Forwarded-For — requerido para que express-rate-limit limite
   // por IP de cliente real y no por la IP interna del proxy.
   app.set("trust proxy", 1);
-  // AZ-065: cabeceras de seguridad básicas. El backend solo sirve JSON (nunca HTML), así que una
+  // Cabeceras de seguridad básicas. El backend solo sirve JSON (nunca HTML), así que una
   // CSP `default-src 'none'` es segura de aplicar sin romper nada; `frameAncestors: 'none'` cubre
   // clickjacking. HSTS queda con el default de helmet (inofensivo sobre HTTP plano, solo tiene
   // efecto si el cliente llega por HTTPS).
@@ -260,7 +301,7 @@ export function buildContainer(env: Env): AppContainer {
     }),
   );
   app.use(cors({ origin: env.corsOrigin }));
-  // QA-025: las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
+  // Las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
   // facilidad los 100 KB por defecto y fallaban con 413. Solo esas rutas aceptan hasta 10 MB; el
   // resto de la API mantiene el límite chico. Al quedar el body ya parseado, el express.json()
   // global de abajo no lo vuelve a procesar.
@@ -290,12 +331,13 @@ export function buildContainer(env: Env): AppContainer {
   const tokens = new JwtTokenService(env.jwtSecret, env.jwtExpiresInSeconds);
   const hasher = new BcryptPasswordHasher(env.bcryptCost);
 
-  // Repositorios
+  // Repositorios. Los secretos de canales, monitores y respaldos se cifran en reposo.
+  const storedSecrets = new StoredSecrets(env.tlsEncryptionKey ? new FieldCipher(env.tlsEncryptionKey) : null);
   const users = new MongooseUserRepository();
-  const monitors = new MongooseMonitorRepository();
+  const monitors = new MongooseMonitorRepository(storedSecrets);
   const heartbeats = new MongooseHeartbeatRepository();
-  const notifications = new MongooseNotificationRepository();
-  const backupsRepo = new MongooseBackupRepository();
+  const notifications = new MongooseNotificationRepository(storedSecrets);
+  const backupsRepo = new MongooseBackupRepository(storedSecrets);
   const auditLog = new MongooseAuditLogRepository();
   const apiKeysRepo = new MongooseApiKeyRepository();
   const appSmtpSettingsRepo = new MongooseAppSmtpSettingsRepository();
@@ -313,7 +355,7 @@ export function buildContainer(env: Env): AppContainer {
   // reutiliza al invitar y al unirse, en vez de pedirla a mano en cada una. `null` si todavía no
   // se configuró (los use-cases que la necesitan lanzan un error claro pidiendo configurarla).
   const resolveOwnUrl = async (): Promise<string | null> => (await federationSettingsRepo.getActive())?.ownUrl ?? null;
-  // Federación de instancias (AZ-049): el secreto compartido de cada par se cifra en reposo con
+  // Federación de instancias: el secreto compartido de cada par se cifra en reposo con
   // AZKIN_TLS_ENCRYPTION_KEY (derivada sola de AZKIN_JWT_SECRET si no se configuró explícita) —
   // reutiliza tls-key-cipher.ts tal cual.
   const federationEncryptionKey = env.tlsEncryptionKey ?? "";
@@ -326,7 +368,7 @@ export function buildContainer(env: Env): AppContainer {
   // "email" reutilizado si el admin eligió uno (ver ResolveAppSmtpConfig).
   const smtpConfigResolver = new ResolveAppSmtpConfig(appSmtpSettingsRepo, notifications, env.smtp);
   const mailer = new SmtpMailer(smtpConfigResolver);
-  // "Correo de alertas global" para informes (AZ-045): reutiliza el mismo canal ya elegido como
+  // "Correo de alertas global" para informes: reutiliza el mismo canal ya elegido como
   // SMTP de Aplicación, tomando su destinatario configurado (ver ResolveDefaultAlertRecipients).
   const defaultAlertRecipients = new ResolveDefaultAlertRecipients(appSmtpSettingsRepo, notifications);
   const reportPdfRenderer = new PdfmakeReportRenderer();
@@ -342,7 +384,8 @@ export function buildContainer(env: Env): AppContainer {
   });
 
   // Tiempo real + alertas
-  const publisher = new SocketIoGateway(io, tokens, users);
+  const authSessions = new AuthSessionService(tokens, new MongooseAuthSessionRepository());
+  const publisher = new SocketIoGateway(io, tokens, users, authSessions);
   const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
 
   // Checkers + concurrencia
@@ -353,7 +396,7 @@ export function buildContainer(env: Env): AppContainer {
   );
 
   // Motor de monitoreo
-  // QA-036: trazas del modo debug (colección propia, TTL 15 días).
+  // Trazas del modo debug (colección propia, TTL 15 días).
   const debugTracesRepo = new MongooseMonitorDebugTraceRepository();
   const executeCheck = new ExecuteCheckUseCase(
     registry,
@@ -367,15 +410,22 @@ export function buildContainer(env: Env): AppContainer {
   const scheduler = new InMemoryScheduler(monitors, executeCheck, heartbeats, publisher, notifier, env.firstCheckDelayMs);
 
   // Casos de uso
-  const register = new RegisterUseCase(users, hasher, tokens);
-  const login = new LoginUseCase(users, hasher, tokens, auditLog);
-  const refresh = new RefreshUseCase(users, tokens);
-  const requestPasswordReset = new RequestPasswordResetUseCase(users, mailer, auditLog, loadAzkinLogo());
+  const register = new RegisterUseCase(users, hasher, authSessions);
+  const attemptThrottles = new MongooseAttemptThrottleRepository();
+  const login = new LoginUseCase(users, hasher, authSessions, auditLog, new AttemptThrottle(attemptThrottles, LOGIN_ATTEMPT_POLICY));
+  const refresh = new RefreshUseCase(users, tokens, authSessions, auditLog);
+  const requestPasswordReset = new RequestPasswordResetUseCase(
+    users,
+    mailer,
+    auditLog,
+    new AttemptThrottle(attemptThrottles, PASSWORD_RESET_EMAIL_POLICY),
+    loadAzkinLogo(),
+  );
   const resetPassword = new ResetPasswordUseCase(users, hasher, auditLog);
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
   const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog);
-  // QA-035/036: modo debug y "Probar ahora".
+  // Modo debug y "Probar ahora".
   const expireDebugModes = new ExpireDebugModesUseCase(monitors, scheduler, auditLog);
   const debugController = new DebugController(
     new SetMonitorDebugUseCase(monitors, scheduler, auditLog, debugTracesRepo),
@@ -407,7 +457,7 @@ export function buildContainer(env: Env): AppContainer {
   const endMaintenanceWindow = new EndMaintenanceWindowUseCase(maintenanceRepo, auditLog);
   const deleteMaintenanceWindow = new DeleteMaintenanceWindowUseCase(maintenanceRepo, auditLog);
 
-  // Informes periódicos de disponibilidad (AZ-045)
+  // Informes periódicos de disponibilidad
   const createReportDefinition = new CreateReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
   const listReportDefinitions = new ListReportDefinitionsUseCase(reportDefinitionsRepo);
   const updateReportDefinition = new UpdateReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
@@ -488,6 +538,7 @@ export function buildContainer(env: Env): AppContainer {
     refresh,
     requestPasswordReset,
     resetPassword,
+    new LogoutUseCase(tokens, authSessions),
     users,
     smtpConfigResolver,
     env.appUrl,
@@ -519,7 +570,7 @@ export function buildContainer(env: Env): AppContainer {
     hasher,
     auditLog,
     listThemeModes,
-    tokens,
+    authSessions,
   );
   const backupController = new BackupController(
     createBackup,
@@ -562,7 +613,7 @@ export function buildContainer(env: Env): AppContainer {
   const dnsReverseLookup = new DnsReverseLookupUseCase();
   const toolsController = new ToolsController(dnsLookup, dnsReverseLookup);
 
-  // Instanciación de Use cases de Federación de instancias (AZ-049, slice 1: enrollment)
+  // Instanciación de Use cases de Federación de instancias
   const createEnrollmentToken = new CreateEnrollmentTokenUseCase(federationTokensRepo, auditLog, resolveOwnUrl);
   const joinFederation = new JoinFederationUseCase(
     federatedInstancesRepo,
@@ -582,8 +633,9 @@ export function buildContainer(env: Env): AppContainer {
   );
   const getFederationOwnUrl = new GetFederationOwnUrlUseCase(federationSettingsRepo);
   const setFederationOwnUrl = new SetFederationOwnUrlUseCase(federationSettingsRepo, auditLog);
-  const testAddressConnection = new TestAddressConnectionUseCase();
-  const testFederatedInstanceConnection = new TestFederatedInstanceConnectionUseCase(federatedInstancesRepo);
+  const egressGuard = { assertLiteral: assertLiteralAllowed, lookup: safeLookup };
+  const testAddressConnection = new TestAddressConnectionUseCase(egressGuard);
+  const testFederatedInstanceConnection = new TestFederatedInstanceConnectionUseCase(federatedInstancesRepo, egressGuard);
   const listFederatedInstances = new ListFederatedInstancesUseCase(federatedInstancesRepo);
   const revokeFederatedInstance = new RevokeFederatedInstanceUseCase(
     federatedInstancesRepo,
@@ -606,7 +658,7 @@ export function buildContainer(env: Env): AppContainer {
   );
   // Misma cascada de borrado, pero SIN cliente/clave de federación: la usa el endpoint que recibe
   // el aviso de un par que se borró de su lado, así se limpia la copia local sin volver a notificar
-  // hacia afuera (evita un ping-pong infinito entre ambas instancias, ver AZ-050).
+  // hacia afuera (evita un ping-pong infinito entre ambas instancias).
   const handlePeerFederationDeleted = new DeleteFederatedInstanceUseCase(
     federatedInstancesRepo,
     federatedMonitorLinksRepo,
@@ -728,9 +780,9 @@ export function buildContainer(env: Env): AppContainer {
   const metricsController = new MetricsController(getMetrics);
 
   // Rutas
-  const authGuard = makeAuthGuard(tokens, users);
+  const authGuard = makeAuthGuard(tokens, users, authSessions);
   const apiKeyAuth = makeApiKeyAuth(apiKeysRepo, users);
-  // QA-023: límites por credencial (ver makeCredentialRateLimiter).
+  // Límites por credencial (ver makeCredentialRateLimiter).
   const publicApiRateLimit = makeCredentialRateLimiter("x-api-key", 300, 1);
   const federationPeerRateLimit = makeCredentialRateLimiter("x-federation-secret", 300, 1);
   const metricsAuth = makeMetricsAuth(env);
@@ -741,7 +793,7 @@ export function buildContainer(env: Env): AppContainer {
   app.get("/metrics", metricsAuth, asyncHandler(metricsController.handle));
 
   app.use("/api/v1/auth", authRoutes(authController));
-  // QA-020: monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
+  // Monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
   app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
@@ -756,13 +808,13 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/v1/theme-modes", authGuard, themeModeRoutes(themeModeController));
   // Sin requireRole: disponible para cualquier rol autenticado, igual que /monitors.
   app.use("/api/v1/tools", authGuard, toolsRoutes(toolsController));
-  // QA-035/036: modo debug y "Probar ahora" (solo Admin, ver debug.routes.ts).
+  // Modo debug y "Probar ahora" (solo Admin, ver debug.routes.ts).
   app.use("/api/v1/debug", authGuard, debugRoutes(debugController));
   // Sin authGuard a nivel de mount: /enrollments es pública (la llama el backend de la instancia
   // remota, no un usuario con sesión); /tokens e /instances aplican authGuard+requireRole("admin")
   // dentro del propio router (ver federation.routes.ts), igual que auth.routes.ts con /login.
   app.use("/api/v1/federation", federationRoutes(federationController, authGuard));
-  // Endpoints peer-to-peer (AZ-049): corren sobre el mismo app/puerto que el resto de la API, sin
+  // Endpoints peer-to-peer: corren sobre el mismo app/puerto que el resto de la API, sin
   // sesión JWT — la autorización es el secreto compartido en el header X-Federation-Secret (ver
   // verify-peer-secret.ts), no un certificado de cliente ni un listener dedicado.
   const verifyPeerSecret = makeVerifyPeerSecret(federatedInstancesRepo, decryptPrivateKey, federationEncryptionKey);
@@ -772,24 +824,37 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/public/v1/monitors", publicApiRateLimit, apiKeyAuth, monitorRoutes(monitorController));
   app.use(errorHandler);
 
-  // Tick del cron de informes periódicos (AZ-045 / QA-001): cada minuto envía las definiciones
+  // Tick del cron de informes periódicos: cada minuto envía las definiciones
   // cuyo `nextRunAt` ya venció — así se respeta la hora EXACTA (hh:mm) configurada, en la zona
   // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
   // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
   // seguridad ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
-  cron.schedule("* * * * *", () => {
+  const minuteTick = cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
     });
-    // QA-036: mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
+    // Mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
     expireDebugModes.execute().catch((err) => {
       logger.error(`[Debug] Fallo al vencer modos debug: ${getErrorMessage(err)}`);
     });
   });
 
-  // Tick de sondeo periódico de federación (AZ-049, slice 2): `RunFederationSyncUseCase` ya
+  // Tick de sondeo periódico de federación: `RunFederationSyncUseCase` ya
   // captura errores por instancia/vínculo individualmente; este catch es solo red de seguridad.
-  cron.schedule(`*/${FEDERATION_SYNC_INTERVAL_MINUTES} * * * *`, () => {
+  // Retención de la auditoría: una vez al arrancar y luego todos los días de madrugada.
+  const purgeOldAuditLogs = new PurgeOldAuditLogsUseCase(auditLog, env.auditRetentionDays);
+  const runAuditPurge = () => {
+    purgeOldAuditLogs
+      .execute()
+      .then((deleted) => {
+        if (deleted > 0) logger.info(`[Auditoría] ${deleted} entradas con más de ${env.auditRetentionDays} días eliminadas`);
+      })
+      .catch((err) => logger.error(`[Auditoría] Fallo al purgar entradas antiguas: ${getErrorMessage(err)}`));
+  };
+  runAuditPurge();
+  const auditPurgeTick = cron.schedule("17 3 * * *", runAuditPurge);
+
+  const federationTick = cron.schedule(`*/${FEDERATION_SYNC_INTERVAL_MINUTES} * * * *`, () => {
     runFederationSync.execute().catch((err) => {
       logger.error(`[Federation] Fallo inesperado en el tick de sondeo: ${getErrorMessage(err)}`);
     });
@@ -798,6 +863,10 @@ export function buildContainer(env: Env): AppContainer {
   return {
     server,
     scheduler,
+    stopBackgroundWork: async () => {
+      await Promise.all([minuteTick.stop(), federationTick.stop(), auditPurgeTick.stop()]);
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+    },
   };
 }
 

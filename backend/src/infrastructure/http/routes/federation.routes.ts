@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { RequestHandler, Router } from "express";
 import { FederationController } from "../controllers/federation.controller";
 import { asyncHandler } from "../middlewares/async-handler";
@@ -12,6 +13,7 @@ import {
   setFederationOwnUrlSchema,
   testAddressConnectionSchema,
 } from "../schemas/federation.schema";
+import { requireObjectIdParam } from "../middlewares/validate-params";
 
 /**
  * `/tokens` e `/instances` son administración (requieren sesión de Admin, como el resto de
@@ -22,6 +24,7 @@ import {
  */
 export function federationRoutes(controller: FederationController, authGuard: RequestHandler): Router {
   const router = Router();
+  requireObjectIdParam(router);
   const enrollmentLimiter = makeAuthRateLimiter(10, 15);
 
   router.post("/tokens", authGuard, requireRole("admin"), asyncHandler(controller.createToken));

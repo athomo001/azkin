@@ -1,10 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 export interface RequestEnrollmentInput {
   remoteUrl: string;
   token: string;
   callerLabel: string;
   callerUrl: string;
-  /** Secreto compartido que esta instancia genera durante el enrollment (AZ-049) — protegido solo
+  /** Secreto compartido que esta instancia genera durante el enrollment — protegido solo
    * por el token de un solo uso. A partir de ahí, ambos lados lo presentan en el header
    * `X-Federation-Secret` para autenticarse mutuamente (ver verify-peer-secret.ts). */
   callerSecret: string;
@@ -61,7 +62,7 @@ export interface PeerSponsorProofStatus {
  * Puerto (interfaz) para los llamados salientes que hace esta instancia hacia sus pares
  * federados. `requestEnrollment` es el bootstrap (protegido solo por el token de un solo uso).
  * `listRemoteMonitors`/`syncHeartbeats` presentan el secreto compartido en el header
- * `X-Federation-Secret` contra el mismo puerto principal del par (AZ-049).
+ * `X-Federation-Secret` contra el mismo puerto principal del par.
  */
 export interface IFederationClient {
   requestEnrollment(input: RequestEnrollmentInput): Promise<void>;
@@ -72,9 +73,9 @@ export interface IFederationClient {
   notifyRevocation(peer: RemotePeerAddress): Promise<void>;
   /** Notifica al par remoto que la federación fue eliminada permanentemente de este lado (no solo
    * revocada): el par debe borrar también su copia de la instancia, sus vínculos y los monitores
-   * que auto-importó por su causa — ver AZ-050, "si borro de un lado debe borrarse del otro". */
+   * que auto-importó por su causa. */
   notifyDeletion(peer: RemotePeerAddress): Promise<void>;
-  /** Registra en el par el vínculo recíproco tras auto-vincular un monitor suyo (ver AZ-050: sin
+  /** Registra en el par el vínculo recíproco tras auto-vincular un monitor suyo (sin
    * esto, el gráfico "Multi-Nodo" solo aparecía del lado que hizo la importación). */
   registerPeerLink(peer: RemotePeerAddress, input: RegisterPeerLinkInput): Promise<void>;
   /** Propaga una prueba Ed25519 verificable de desbloqueo de patrocinio hacia un par federado. */

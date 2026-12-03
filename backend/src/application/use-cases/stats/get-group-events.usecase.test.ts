@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GetGroupEventsUseCase } from "./get-group-events.usecase";
@@ -7,6 +8,7 @@ import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-reposit
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -29,7 +31,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeRepos(monitors: IMonitor[], beats: IHeartbeat[]) {
-  const monitorsRepo: IMonitorRepository = {
+  const monitorsRepo = stub<IMonitorRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => monitors,
     findById: async () => null,
@@ -39,9 +41,9 @@ function makeRepos(monitors: IMonitor[], beats: IHeartbeat[]) {
     deleteAll: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 
-  const heartbeats: IHeartbeatRepository = {
+  const heartbeats = stub<IHeartbeatRepository>({
     save: async () => undefined,
     findLast24h: async () => [],
     findHistory: async () => [],
@@ -49,7 +51,7 @@ function makeRepos(monitors: IMonitor[], beats: IHeartbeat[]) {
     deleteByMonitor: async () => undefined,
     getSummaries: async () => ({}),
     findLastEventsForMonitors: async () => [],
-  };
+  });
 
   return { monitorsRepo, heartbeats };
 }

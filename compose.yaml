@@ -2,31 +2,42 @@
 # Todas las variables se leen del archivo .env en la raíz del monorepo.
 # Docker Compose carga .env automáticamente al ejecutar `docker compose up`.
 #
-# Uso:
+# Uso (imágenes publicadas en GHCR, la versión se elige con AZKIN_VERSION):
+#   docker compose pull && docker compose up -d
+# Construyendo las imágenes en este servidor desde el código fuente:
 #   docker compose build --no-cache && docker compose up -d
 #
 # Para desarrollo con hot-reload usa:
 #   docker compose -f compose.dev.yaml build --no-cache && docker compose -f compose.dev.yaml up
+# Rotación de logs para todos los servicios: sin esto, json-file crece hasta llenar el disco.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   azkin-db:
-    image: mongo:8
+    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
     container_name: azkin-db
     restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    # MongoDB dimensiona su caché (WiredTiger) según este límite y no según la RAM del host.
+    mem_limit: ${AZKIN_DB_MEM_LIMIT:-2g}
+    pids_limit: 512
     networks:
       - azkin-network
     ports:
-      # Solo para depuración/administración directa (Compass, mongosh, migraciones).
-      # Enlazado a 127.0.0.1: NO queda alcanzable desde la red externa, solo desde
-      # el propio servidor — evita colisiones de puerto con otros proyectos en la
-      # misma máquina (AZKIN_MONGO_PORT) sin exponer la base de datos a internet.
-      # El backend nunca usa este mapeo: se conecta internamente vía
-      # AZKIN_MONGO_URI -> azkin-db:27017, dentro de azkin-network.
+      # Solo para administración local (mongosh, Compass); enlazado a 127.0.0.1.
+      # El backend se conecta por la red interna (azkin-db:27017), no por este puerto.
       - "127.0.0.1:${AZKIN_MONGO_PORT:-27017}:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${AZKIN_MONGO_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
     volumes:
-      # Bind mount directo al filesystem del host — sobrevive a 'docker compose down -v'
+      # Bind mount: los datos sobreviven a `docker compose down -v`.
       - ./data/mongodb:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
@@ -35,46 +46,73 @@ services:
       retries: 12
       start_period: 10s
 
-  backend:
-    build:
-      context: ./backend
-    container_name: azkin-back
-    restart: unless-stopped
+
+  # Crea o actualiza el usuario de la aplicación (solo readWrite sobre `azkin`) con las
+  # credenciales root, y termina. El backend nunca recibe las credenciales root.
+  azkin-db-init:
+    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
+    container_name: azkin-db-init
+    restart: "no"
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       azkin-db:
         condition: service_healthy
     networks:
       - azkin-network
-    # sin publicar ningún puerto por defecto — azkin-back, azkin-front y azkin-db se hablan
-    # entre sí por nombre de servicio dentro de `azkin-network` (nginx → `http://backend:3000` en
-    # nginx.conf), lo cual nunca requiere publicar nada al host. El backend ya no tiene ninguna
-    # función que necesite ser alcanzada directamente (el listener HTTPS nativo se eliminó — TLS se
-    # termina en nginx si hace falta, ver `docs/instalacion-docker.md` §6). Descomentá la línea de
-    # abajo SOLO si necesitás depuración directa o un scraper de Prometheus externo sin pasar por
-    # nginx — enlazada a 127.0.0.1 (no a todas las interfaces), para no abrir una vía de evadir el
-    # rate limiter falsificando X-Forwarded-For (`trust proxy` asume que nginx es el único hop).
+    environment:
+      MONGO_ROOT_USER: ${AZKIN_MONGO_USER}
+      MONGO_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
+      AZKIN_MONGO_APP_USER: ${AZKIN_MONGO_APP_USER:-azkin_app}
+      AZKIN_MONGO_APP_PASSWORD: ${AZKIN_MONGO_APP_PASSWORD:?Define AZKIN_MONGO_APP_PASSWORD en .env (ver .env.example)}
+    volumes:
+      - ./scripts/mongo/ensure-app-user.js:/scripts/ensure-app-user.js:ro
+    entrypoint:
+      - sh
+      - -c
+      - mongosh --quiet --host azkin-db --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --file /scripts/ensure-app-user.js
+
+
+  backend:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-backend:${AZKIN_VERSION:-latest}
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: local
+    container_name: azkin-back
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: ${AZKIN_BACKEND_MEM_LIMIT:-1g}
+    cpus: ${AZKIN_BACKEND_CPUS:-2}
+    pids_limit: 512
+    # El backend no escribe en disco: sistema de archivos de solo lectura, con /tmp en memoria.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      azkin-db-init:
+        condition: service_completed_successfully
+    networks:
+      - azkin-network
+    # Sin puertos publicados: nginx llega al backend por la red interna. Descomenta solo para
+    # depuración local; queda en 127.0.0.1 porque el backend confía en X-Forwarded-For de nginx.
     # ports:
     #   - "127.0.0.1:${AZKIN_BACK_PORT:-3000}:3000"
     cap_add:
-      # necesario para que el checker de Ping (socket ICMP raw vía `iputils`) siga
-      # funcionando ahora que el proceso corre como usuario no-root dentro del contenedor.
+      # El monitor de ping abre un socket ICMP y el proceso no corre como root.
       - NET_RAW
     extra_hosts:
-      # Los checkers HTTP/Puerto/Ping (infrastructure/checkers/same-host-fallback.ts) usan
-      # este hostname portable como fallback AUTOMÁTICO cuando un monitor apunta a una IP
-      # privada del MISMO servidor físico (otro contenedor suelto, otro docker compose, o
-      # un proceso nativo) que no es alcanzable vía su IP LAN desde dentro del contenedor,
-      # según el firewall/red del host. Quien configura el monitor no necesita saber nada
-      # de esto — sigue usando la IP/dominio real del servicio. Ver docs/instalacion-docker.md §10.
+      # Ruta de respaldo para monitores que apuntan a otro servicio de este mismo host
+      # (ver docs/instalacion-docker.md §10).
       - "host.docker.internal:host-gateway"
     environment:
-      # Puerto interno de escucha del proceso — constante arquitectónica, no un
-      # valor configurable por el operador (ver AZKIN_BACK_PORT arriba para exponerlo).
+      # Puerto interno fijo; para exponerlo, ver el bloque `ports:` comentado arriba.
       AZKIN_PORT: 3000
-      # Construida a partir de AZKIN_MONGO_USER/AZKIN_MONGO_PASSWORD y del nombre
-      # del servicio de Mongo (azkin-db) — evita mantener una URI duplicada y
-      # potencialmente desincronizada en el .env.
-      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_USER}:${AZKIN_MONGO_PASSWORD}@azkin-db:27017/azkin?authSource=admin
+      # Usuario de la aplicación (solo readWrite sobre `azkin`, lo crea azkin-db-init), no el root.
+      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_APP_USER:-azkin_app}:${AZKIN_MONGO_APP_PASSWORD}@azkin-db:27017/azkin?authSource=azkin
       AZKIN_JWT_SECRET: ${AZKIN_JWT_SECRET}
       AZKIN_JWT_EXPIRES_IN: ${AZKIN_JWT_EXPIRES_IN}
       AZKIN_BCRYPT_COST: ${AZKIN_BCRYPT_COST:-10}
@@ -83,44 +121,65 @@ services:
       AZKIN_DEGRADED_LATENCY_MS: ${AZKIN_DEGRADED_LATENCY_MS:-5000}
       AZKIN_ACCELERATED_INTERVAL_SECONDS: ${AZKIN_ACCELERATED_INTERVAL_SECONDS:-15}
       AZKIN_CORS_ORIGIN: ${AZKIN_CORS_ORIGIN}
-      # URL pública del frontend — sin esto, el correo de "recuperar contraseña" no puede armar
-      # un link/botón clicable y cae a un modo degradado (solo el token en texto plano). Ver
-      # AZKIN_APP_URL en .env.example.
+      # URL pública para el enlace del correo de recuperación (ver .env.example).
       AZKIN_APP_URL: ${AZKIN_APP_URL}
       # Zona horaria por defecto de informes sin zona propia (ver AZKIN_TIMEZONE en .env.example).
       AZKIN_TIMEZONE: ${AZKIN_TIMEZONE:-}
-      # Seeder del primer administrador — leído directamente del .env raíz
+      # Retención de la auditoría en días (0 = sin límite).
+      AZKIN_AUDIT_RETENTION_DAYS: ${AZKIN_AUDIT_RETENTION_DAYS:-180}
+      # SMTP de la aplicación (recuperación de contraseña). Vacío = se usa el canal elegido en
+      # Ajustes → Sistema, o ninguno.
+      AZKIN_SMTP_HOST: ${AZKIN_SMTP_HOST:-}
+      AZKIN_SMTP_PORT: ${AZKIN_SMTP_PORT:-587}
+      AZKIN_SMTP_SECURE: ${AZKIN_SMTP_SECURE:-false}
+      AZKIN_SMTP_USER: ${AZKIN_SMTP_USER:-}
+      AZKIN_SMTP_PASSWORD: ${AZKIN_SMTP_PASSWORD:-}
+      AZKIN_SMTP_FROM: ${AZKIN_SMTP_FROM:-}
+      # Protección SSRF de conexiones salientes (ver AZKIN_EGRESS_* en .env.example).
+      AZKIN_EGRESS_BLOCK_INTERNAL: ${AZKIN_EGRESS_BLOCK_INTERNAL:-auto}
+      AZKIN_EGRESS_BLOCK_PRIVATE: ${AZKIN_EGRESS_BLOCK_PRIVATE:-false}
+      AZKIN_EGRESS_BLOCKED_CIDRS: ${AZKIN_EGRESS_BLOCKED_CIDRS:-}
+      # Primer administrador (solo se usa si la base está vacía).
       AZKIN_FIRST_ADMIN_NAME: ${AZKIN_FIRST_ADMIN_NAME}
       AZKIN_FIRST_ADMIN_EMAIL: ${AZKIN_FIRST_ADMIN_EMAIL}
       AZKIN_FIRST_ADMIN_PASSWORD: ${AZKIN_FIRST_ADMIN_PASSWORD}
       AZKIN_PROMETHEUS_USER: ${AZKIN_PROMETHEUS_USER}
       AZKIN_PROMETHEUS_PASS: ${AZKIN_PROMETHEUS_PASS}
       AZKIN_PROMETHEUS_API_KEY: ${AZKIN_PROMETHEUS_API_KEY}
-      # Clave de cifrado en reposo para el secreto compartido de federación de instancias (AZ-049).
+      # Clave de cifrado en reposo para el secreto compartido de federación de instancias.
       AZKIN_TLS_ENCRYPTION_KEY: ${AZKIN_TLS_ENCRYPTION_KEY}
-      # Ruta absoluta dentro del contenedor a las subcarpetas de Modos Temáticos — debe coincidir
-      # con el destino del bind mount de solo lectura declarado abajo en `volumes:`.
+      # Debe coincidir con el destino del volumen de abajo.
       AZKIN_THEME_MODES_PATH: /app/assets/huevo
     volumes:
-      # Bind mount de solo lectura: permite al admin agregar/quitar carpetas de modos temáticos
-      # (assets/huevo/<id>/*.gif) directo en el host, sin rebuildear la imagen.
+      # Modos temáticos (assets/huevo/<id>/*.gif), editables en el host sin reconstruir.
       - ./assets/huevo:/app/assets/huevo:ro
 
   frontend:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-frontend:${AZKIN_VERSION:-latest}
     build:
       context: ./frontend
+      args:
+        APP_VERSION: local
     container_name: azkin-front
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
     depends_on:
-      - backend
+      # nginx resuelve "backend" al arrancar: si todavía no existe, no levanta.
+      backend:
+        condition: service_healthy
     networks:
       - azkin-network
+    environment:
+      AZKIN_SERVER_NAME: ${AZKIN_SERVER_NAME:-_}
+      AZKIN_TRUSTED_PROXIES: ${AZKIN_TRUSTED_PROXIES:-}
     ports:
-      # Puerto del host configurable desde el .env (AZKIN_FRONTEND_PORT)
       - "${AZKIN_FRONTEND_PORT:-80}:80"
 
 networks:
   azkin-network:
     driver: bridge
 
-# Nota: ya no se usa named volume para MongoDB. Los datos viven en ./data/mongodb

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeleteReportDefinitionUseCase } from "./delete-report-definition.usecase";
@@ -6,13 +7,14 @@ import { IReportDefinitionRepository } from "../../ports/repositories/report-def
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IReportDefinition } from "../../../domain/entities/report-definition";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 function makeDefinition(overrides: Partial<IReportDefinition> = {}): IReportDefinition {
   return {

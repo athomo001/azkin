@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Estado de un check. Numérico para compacidad en la colección time-series.
  */
@@ -16,9 +17,9 @@ export type EventStatusLabel = "UP" | "DOWN" | "PENDING" | "MAINTENANCE" | "DEGR
  * Reduce un status numérico a la etiqueta que consumen las tablas de "eventos recientes"
  * (get-recent-events/get-monitor-events/get-group-events).
  *
- * QA-037: PENDING (un fallo dentro del período de reintentos, que todavía no es una caída
- * confirmada ni dispara alerta) tiene su propia etiqueta. Antes se reducía a "DOWN" y un fallo
- * transitorio que se recuperaba en el reintento aparecía en el historial como una caída real.
+ * PENDING (un fallo dentro del período de reintentos, que todavía no es una caída
+ * confirmada ni dispara alerta) tiene su propia etiqueta, para que un fallo transitorio que se
+ * recupera en el reintento no aparezca en el historial como una caída real.
  */
 export function toEventStatusLabel(status: MonitorStatus): EventStatusLabel {
   if (status === MonitorStatus.UP) return "UP";

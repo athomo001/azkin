@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 
 /**
  * Hostname portable que Docker resuelve a la IP del host físico desde dentro
@@ -38,7 +39,7 @@ export function isConnectionLevelError(code: string | undefined): boolean {
  * true si corresponde reintentar vía HOST_GATEWAY_HOSTNAME antes de declarar el monitor
  * caído: el fallo debe ser de conexión (nunca ante una respuesta real del servicio, HTTP
  * o de otro tipo) y, además, el monitor debe tener `sameHostAsAzkin` marcado: el usuario
- * declaró que el objetivo es el propio servidor de Azkin. Nunca se infiere por la IP (QA-016).
+ * declaró que el objetivo es el propio servidor de Azkin. Nunca se infiere por la IP.
  */
 export function shouldAttemptHostGatewayFallback(
   target: string,
@@ -46,10 +47,9 @@ export function shouldAttemptHostGatewayFallback(
   errorCode: string | undefined,
 ): boolean {
   if (!isConnectionLevelError(errorCode)) return false;
-  // QA-016: solo si el usuario declaró explícitamente que el objetivo es este mismo servidor.
-  // Antes también se aplicaba a CUALQUIER IP privada: un equipo caído de la LAN (ej.
-  // 192.168.1.50) se reintentaba contra host.docker.internal — el servidor Docker, no el
-  // objetivo — y quedaba UP si el servidor respondía (en HTTP, incluso el propio nginx de Azkin).
+  // Solo si el usuario declaró explícitamente que el objetivo es este mismo servidor: aplicarlo a
+  // cualquier IP privada reintentaría un equipo caído de la LAN contra host.docker.internal (el
+  // servidor Docker, no el objetivo) y lo daría por UP.
   // `target` se mantiene en la firma por compatibilidad con los llamadores.
   void target;
   return sameHostAsAzkin === true;

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { ICheckerRegistry } from "../../ports/services/check-strategy";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 import { IRealtimePublisher } from "../../ports/services/realtime-publisher";
@@ -54,7 +55,7 @@ export class ExecuteCheckUseCase {
     private readonly notifier: INotifier,
     private readonly maintenance: IMaintenanceRepository,
     // Fuente de `degradedLatencyMs`/`acceleratedIntervalSeconds` y de la guarda anti-flapping
-    // (`flapThreshold`/`flapWindowSeconds`, AZ-071): sitios detrás de un CDN/WAF (Cloudflare,
+    // (`flapThreshold`/`flapWindowSeconds`): sitios detrás de un CDN/WAF (Cloudflare,
     // Vercel) pueden oscilar UP/DEGRADADO/DOWN varias veces en pocos minutos por ruido del borde
     // (revalidación de challenge, cold start de función serverless, ruteo a otro POP) sin que el
     // origen real haya dejado de funcionar. Más de `flapThreshold` transiciones confirmadas
@@ -64,13 +65,13 @@ export class ExecuteCheckUseCase {
     // para que el usuario quede al tanto del veredicto final, en vez de perderse la resolución.
     // Configurable en caliente desde /settings → Sistema (mismo patrón que los otros dos campos).
     private readonly monitoringConfig: IMonitoringEngineConfigResolver,
-    // QA-036: destino de las trazas del modo debug. Opcional para no romper llamadores/tests.
+    // Destino de las trazas del modo debug. Opcional para no romper llamadores/tests.
     private readonly debugTraces?: IMonitorDebugTraceRepository,
   ) {}
 
   async execute(monitor: IMonitor, ctx: CheckContext): Promise<CheckOutcome> {
     const startedAt = performance.now();
-    // QA-036: en modo debug el chequeo corre igual (mismo intervalo, reintentos y aceleración),
+    // En modo debug el chequeo corre igual (mismo intervalo, reintentos y aceleración),
     // pero no envía alertas, su heartbeat queda fuera del uptime/informes y se guarda una traza.
     const debug = isDebugActive(monitor);
     const activeMaintenance = findActiveMaintenanceForMonitor(monitor, await this.maintenance.findActive());
@@ -112,7 +113,7 @@ export class ExecuteCheckUseCase {
       }
     } else {
       // Si el chequeo falla, verificar si es debido a la falta de conexión local a Internet.
-      // QA-032: solo para objetivos de Internet. Para un objetivo de LAN (o el propio servidor)
+      // Solo para objetivos de Internet. Para un objetivo de LAN (o el propio servidor)
       // la salida a Internet es irrelevante: no se consulta, no se atribuye el fallo a un
       // "ISP Outage" y la alerta no se suprime por esa razón.
       networkChecked = !isLanTarget(monitor);
@@ -135,7 +136,7 @@ export class ExecuteCheckUseCase {
       }
     }
 
-    // QA-035: tipo de fallo estructurado (para todos los monitores, no solo en debug).
+    // Tipo de fallo estructurado (para todos los monitores, no solo en debug).
     const errorCode =
       status === MonitorStatus.UP
         ? null
@@ -148,12 +149,12 @@ export class ExecuteCheckUseCase {
       timestamp: new Date(),
       status,
       ping: result.ping,
-      // QA-032: el error original se conserva siempre; antes se reemplazaba por completo y la
-      // causa real (TLS, timeout, conexión rechazada) se perdía.
+      // Se conserva el error original para no perder la causa real (TLS, timeout,
+      // conexión rechazada).
       msg: isLocalNetworkDown ? `${beatMsg ?? "Fallo del chequeo"} · posible corte de Internet del servidor (ISP Outage)` : beatMsg,
-      certExpiry: (result as any).certExpiry,
-      certExpiryAt: (result as any).certExpiryAt,
-      domainExpiry: (result as any).domainExpiry,
+      certExpiry: result.certExpiry,
+      certExpiryAt: result.certExpiryAt,
+      domainExpiry: result.domainExpiry,
       isLocalNetworkDown,
       debug,
       errorCode,
@@ -217,7 +218,7 @@ export class ExecuteCheckUseCase {
             };
           }
         } else if (lastNotifiedStatus !== status && debug) {
-          // QA-036: en debug no se notifica, pero se registra qué se habría enviado. Se da por
+          // En debug no se notifica, pero se registra qué se habría enviado. Se da por
           // "notificado" para que al salir del modo debug no llegue una ráfaga de alertas viejas.
           const eventType: AlertEventType =
             status === MonitorStatus.DOWN ? "DOWN" : status === MonitorStatus.DEGRADED ? "DEGRADED" : "RECOVERED";
@@ -354,7 +355,7 @@ export class ExecuteCheckUseCase {
   }
 
   /**
-   * Registra un beat de mantenimiento sin ejecutar el checker real ni alertar (AZ-040): el
+   * Registra un beat de mantenimiento sin ejecutar el checker real ni alertar: el
    * silenciado es implícito porque MAINTENANCE nunca entra al bloque de transición UP/DOWN de
    * arriba. `ctx.lastStatus`/`retryAttempts` se preservan intactos para que, al terminar la
    * ventana, la próxima transición real se compare contra el último estado UP/DOWN confirmado
@@ -405,7 +406,7 @@ export class ExecuteCheckUseCase {
   }
 }
 
-/** Configuración efectiva y motivo del chequeo, para la traza de debug (QA-036). */
+/** Configuración efectiva y motivo del chequeo, para la traza de debug. */
 export function buildTraceContext(monitor: IMonitor, ctx: CheckContext, manual = false): IMonitorDebugTrace["context"] {
   const prev = ctx.lastStatus;
   const reason: IMonitorDebugTrace["context"]["reason"] = manual

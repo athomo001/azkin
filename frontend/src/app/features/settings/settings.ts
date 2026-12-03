@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
@@ -174,7 +175,7 @@ import { DebugPanelComponent } from './debug-panel';
             <app-audit-log-panel />
           }
 
-          <!-- ================= PESTAÑA: MODO DEBUG (QA-036) ================= -->
+          <!-- ================= PESTAÑA: MODO DEBUG ================= -->
           @if (activeTab() === 'debug') {
             <app-debug-panel />
           }

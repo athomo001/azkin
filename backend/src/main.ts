@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { env } from "./infrastructure/config/env";
 import { buildContainer } from "./composition-root";
 import { connectMongo, disconnectMongo } from "./infrastructure/persistence/mongoose/connection";
@@ -8,6 +9,10 @@ import { MongooseUserRepository } from "./infrastructure/persistence/mongoose/re
 import { BcryptPasswordHasher } from "./infrastructure/security/bcrypt-password-hasher";
 import { MongooseInstanceIdentityRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
 import { generateBase62InstanceId } from "./application/services/sponsor-unlock";
+import { rewriteStoredSecrets, sealPlaintext } from "./infrastructure/persistence/mongoose/rewrite-stored-secrets";
+import { FieldCipher } from "./infrastructure/security/field-cipher";
+
+const SHUTDOWN_TIMEOUT_MS = 8_000;
 
 async function bootstrap(): Promise<void> {
   await connectMongo(env.mongoUri);
@@ -16,26 +21,63 @@ async function bootstrap(): Promise<void> {
   // Asegurar que la identidad única persistente (64 chars) exista desde el primer arranque.
   await new MongooseInstanceIdentityRepository().getOrCreate(() => generateBase62InstanceId());
 
+  // Cifra los secretos que sigan en claro (datos anteriores al cifrado en reposo). Idempotente.
+  if (env.tlsEncryptionKey) {
+    const sealed = await rewriteStoredSecrets(sealPlaintext(new FieldCipher(env.tlsEncryptionKey)));
+    if (sealed.changed > 0) logger.info(`Secretos guardados cifrados en reposo: ${sealed.changed}`);
+  } else {
+    logger.warn("Sin AZKIN_TLS_ENCRYPTION_KEY válida: los secretos de canales, monitores y respaldos quedan en claro en la base de datos");
+  }
+
   // Ejecutar el seeder del primer admin antes de arrancar el contenedor de DI
   await seedFirstAdmin(new MongooseUserRepository(), new BcryptPasswordHasher(), env);
 
-  const { server, scheduler } = buildContainer(env);
+  const { server, scheduler, stopBackgroundWork } = buildContainer(env);
   await scheduler.start();
 
   server.listen(env.port, () => {
     logger.info(`Azkin backend listening on port ${env.port}`);
   });
 
-  const shutdown = async (signal: string): Promise<void> => {
-    logger.info(`Received ${signal}, shutting down gracefully...`);
-    scheduler.stopAll();
-    server.close();
-    await disconnectMongo();
-    process.exit(0);
+  let shuttingDown = false;
+  const shutdown = async (reason: string, exitCode = 0): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`Apagando (${reason})...`);
+    // Si algo se cuelga (una conexión que no cierra, Mongo sin responder), se sale igual: Docker
+    // espera 10 s antes de matar el proceso y es mejor terminar ordenado dentro de ese margen.
+    const forceExit = setTimeout(() => {
+      logger.error(`El apagado tardó más de ${SHUTDOWN_TIMEOUT_MS} ms; se fuerza la salida`);
+      process.exit(exitCode || 1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExit.unref();
+    try {
+      scheduler.stopAll();
+      await stopBackgroundWork();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeIdleConnections();
+      });
+      await disconnectMongo();
+    } catch (err) {
+      logger.error("Error durante el apagado", err);
+      exitCode = exitCode || 1;
+    }
+    process.exit(exitCode);
   };
 
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  // Un fallo puntual no capturado (p. ej. Mongo caído en una tarea de fondo) se registra y el
+  // proceso sigue; una excepción síncrona no capturada deja el proceso en un estado incierto, así
+  // que se cierra ordenado y Docker lo reinicia (restart: unless-stopped).
+  process.on("unhandledRejection", (reason) => {
+    logger.error("Promesa rechazada sin manejar", reason);
+  });
+  process.on("uncaughtException", (err) => {
+    logger.error("Excepción no capturada; reiniciando el proceso", err);
+    void shutdown("uncaughtException", 1);
+  });
 }
 
 bootstrap().catch((error) => {

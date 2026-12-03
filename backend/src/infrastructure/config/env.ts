@@ -1,8 +1,10 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import dotenv from "dotenv";
 import { z } from "zod";
 import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
 import { resolveDefaultTimeZone, isValidTimeZone } from "../../application/services/report-schedule";
+import { isValidCidr } from "../../application/services/egress-policy";
 
 dotenv.config();
 
@@ -11,6 +13,28 @@ dotenv.config();
 // length) deben tratar "" como "ausente" antes de validarse, o rechazan un valor que en la
 // práctica significa "no configurado".
 const emptyToUndefined = (val: unknown): unknown => (val === "" ? undefined : val);
+
+/**
+ * Booleano de entorno. `z.coerce.boolean()` no sirve: convierte cualquier texto no vacío en true,
+ * incluido "false". Un valor no reconocido hace fallar el arranque en vez de adivinar.
+ */
+const envBoolean = (defaultValue: boolean) =>
+  z.preprocess((val) => {
+    if (val === undefined || val === "") return defaultValue;
+    const normalized = String(val).trim().toLowerCase();
+    if (["true", "1", "yes", "on"].includes(normalized)) return true;
+    if (["false", "0", "no", "off"].includes(normalized)) return false;
+    return val;
+  }, z.boolean());
+
+const cidrList = z.preprocess(
+  (val) =>
+    String(val ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  z.array(z.string().refine(isValidCidr, { error: (issue) => `CIDR inválido: '${String(issue.input)}' (ej. 10.20.0.0/16)` })),
+);
 
 const schema = z.object({
   AZKIN_PORT: z.coerce.number().int().positive().default(3000),
@@ -27,7 +51,7 @@ const schema = z.object({
   // Intervalo de chequeo (segundos) mientras un monitor está DOWN o DEGRADED — permite
   // registrar la curva de recuperación sin esperar el intervalo normal configurado.
   AZKIN_ACCELERATED_INTERVAL_SECONDS: z.coerce.number().int().positive().default(15),
-  // Guarda anti-flapping (AZ-071): más de este número de transiciones UP/DOWN/DEGRADADO
+  // Guarda anti-flapping: más de este número de transiciones UP/DOWN/DEGRADADO
   // confirmadas dentro de AZKIN_FLAP_WINDOW_SECONDS suprime nuevas alertas (el heartbeat sigue
   // guardándose) hasta que el monitor se estabiliza por una ventana completa. Pensado para
   // sitios detrás de un CDN/WAF (Cloudflare, Vercel) cuyo borde puede oscilar por ruido propio
@@ -52,13 +76,13 @@ const schema = z.object({
   // si se deja vacía, se deriva automáticamente de AZKIN_JWT_SECRET (ver resolve-tls-encryption-key.ts)
   // para que el cifrado en reposo funcione en cada nodo sin ningún paso manual. Fijarla solo si
   // se quiere una clave independiente del JWT secret. Sin restricción de formato aquí a propósito
-  // (AZ-041): un valor explícito mal formado no debe poder tumbar el arranque completo del
+  //: un valor explícito mal formado no debe poder tumbar el arranque completo del
   // backend — se valida por separado más abajo, con una advertencia en vez de `process.exit(1)`.
   AZKIN_TLS_ENCRYPTION_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   // SMTP a nivel de aplicación para correos transaccionales (recuperación de contraseña).
   AZKIN_SMTP_HOST: z.string().optional(),
   AZKIN_SMTP_PORT: z.coerce.number().int().positive().default(587),
-  AZKIN_SMTP_SECURE: z.coerce.boolean().default(false),
+  AZKIN_SMTP_SECURE: envBoolean(false),
   AZKIN_SMTP_USER: z.string().optional(),
   AZKIN_SMTP_PASSWORD: z.string().optional(),
   AZKIN_SMTP_FROM: z.string().optional(),
@@ -69,10 +93,23 @@ const schema = z.object({
   // Default relativo al working dir del proceso backend; en Docker se fija como ruta absoluta
   // vía compose (AZKIN_THEME_MODES_PATH=/app/assets/huevo).
   AZKIN_THEME_MODES_PATH: z.string().min(1).default("../assets/huevo"),
-  // Zona horaria IANA por defecto de los informes programados (QA-001), ej. "America/Lima".
-  // Solo aplica a informes sin zona propia (creados antes de QA-002 o vía API sin `timezone`).
+  // Zona horaria IANA por defecto de los informes programados, ej. "America/Lima".
+  // Solo aplica a informes sin zona propia (definidos sin zona horaria, p. ej. vía API sin `timezone`).
   // Si se omite: la zona del proceso (TZ), y si tampoco hay, UTC.
   AZKIN_TIMEZONE: z.string().optional(),
+  // Política de conexiones salientes (checkers, webhooks, federación). La metadata de la nube y
+  // las direcciones link-local/multicast se bloquean siempre.
+  //   BLOCK_INTERNAL: loopback y red propia del contenedor. "auto" = solo si corre en Docker.
+  //   BLOCK_PRIVATE: también las redes privadas (para instancias que no monitorean una LAN).
+  //   BLOCKED_CIDRS: lista adicional separada por comas.
+  AZKIN_EGRESS_BLOCK_INTERNAL: z.preprocess(
+    (val) => (val === undefined || val === "" ? "auto" : String(val).trim().toLowerCase()),
+    z.enum(["auto", "true", "false"]),
+  ),
+  AZKIN_EGRESS_BLOCK_PRIVATE: envBoolean(false),
+  AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
+  // Días que se guarda la auditoría. 0 = sin límite.
+  AZKIN_AUDIT_RETENTION_DAYS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(3650).default(180)),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -84,7 +121,7 @@ if (!parsed.success) {
 
 const raw = parsed.data;
 
-// AZ-041: validación no fatal de AZKIN_TLS_ENCRYPTION_KEY — ver resolve-tls-encryption-key.ts.
+// Validación no fatal de AZKIN_TLS_ENCRYPTION_KEY — ver resolve-tls-encryption-key.ts.
 // Si no está configurada, se deriva de AZKIN_JWT_SECRET (siempre presente, ver schema arriba).
 const { value: tlsEncryptionKey, warning: tlsEncryptionKeyWarning } = resolveTlsEncryptionKey(
   raw.AZKIN_TLS_ENCRYPTION_KEY,
@@ -126,6 +163,13 @@ export interface Env {
   appUrl?: string;
   themeModesPath: string;
   reportsDefaultTimeZone: string;
+  /** Días que se conserva la auditoría; 0 = sin límite. */
+  auditRetentionDays: number;
+  egress: {
+    blockInternal: "auto" | boolean;
+    blockPrivate: boolean;
+    blockedCidrs: string[];
+  };
 }
 
 export const env: Env = {
@@ -163,6 +207,12 @@ export const env: Env = {
   appUrl: raw.AZKIN_APP_URL || (raw.AZKIN_CORS_ORIGIN !== "*" ? raw.AZKIN_CORS_ORIGIN : undefined),
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
+  auditRetentionDays: raw.AZKIN_AUDIT_RETENTION_DAYS,
+  egress: {
+    blockInternal: raw.AZKIN_EGRESS_BLOCK_INTERNAL === "auto" ? "auto" : raw.AZKIN_EGRESS_BLOCK_INTERNAL === "true",
+    blockPrivate: raw.AZKIN_EGRESS_BLOCK_PRIVATE,
+    blockedCidrs: raw.AZKIN_EGRESS_BLOCKED_CIDRS,
+  },
 };
 
 // Advertencia de arranque para configuraciones explícitas pero permisivas —
@@ -193,7 +243,7 @@ if (!(env.smtp.host && env.smtp.user && env.smtp.password)) {
   );
 }
 
-// AZ-064: credenciales de ejemplo de .env.example son placeholders con forma de contraseña real
+// Credenciales de ejemplo de .env.example son placeholders con forma de contraseña real
 // (no un valor obviamente falso como "CHANGE_ME"), así que un despliegue que las copie sin
 // cambiarlas no lo nota a simple vista. Se detectan por comparación literal contra los valores
 // exactos documentados en .env.example/backend/.env.example y se advierte fuerte al arrancar.

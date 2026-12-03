@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Política de acceso a monitores compartida por todos los casos de uso de lectura.
  * Sin aislamiento por tenant entre Admins (spec/03-modelo-datos.md §8): un Admin ve el pool

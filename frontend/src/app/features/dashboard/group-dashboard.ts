@@ -1,11 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, OnInit, OnDestroy, ElementRef, ViewChild, signal, inject } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import * as echarts from 'echarts';
-import { MonitorService } from '../../core/services/monitor.service';
+import { GroupOverviewResponse, MonitorService } from '../../core/services/monitor.service';
 import { BadgeStatusComponent } from '../../shared/components/badge-status';
-import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-group-dashboard',
@@ -94,7 +94,7 @@ export class GroupDashboardComponent implements OnInit, OnDestroy {
   private loadGroupData(): void {
     this.isLoading.set(true);
     this.monitorService.getGroupOverview(this.groupName()).subscribe({
-      next: (data: any) => {
+      next: (data) => {
         this.isLoading.set(false);
         setTimeout(() => this.renderChart(data), 0);
       },
@@ -105,7 +105,7 @@ export class GroupDashboardComponent implements OnInit, OnDestroy {
   /**
    * Inicializa el gráfico de series temporales multilínea usando Apache ECharts
    */
-  private renderChart(data: any): void {
+  private renderChart(data: GroupOverviewResponse): void {
     if (!this.chartEl) return;
 
     const el = this.chartEl.nativeElement;
@@ -116,8 +116,9 @@ export class GroupDashboardComponent implements OnInit, OnDestroy {
 
     // Colores curados por el spec: esmeralda para UP, carmesí para DOWN
     const palette = ['#10b981', '#f43f5e', '#f59e0b', '#3b82f6', '#8b5cf6'];
-    const series = (data?.monitors || []).map((m: any, idx: number) => ({
-      name: m.name,
+    // Una línea por monitor del grupo, con su historial de latencia.
+    const series: echarts.LineSeriesOption[] = (data.history ?? []).map((h, idx) => ({
+      name: h.monitorName,
       type: 'line',
       smooth: true,
       symbol: 'none',
@@ -132,7 +133,7 @@ export class GroupDashboardComponent implements OnInit, OnDestroy {
           { offset: 1, color: 'transparent' }
         ])
       },
-      data: (m.heartbeats || []).map((h: any) => [h.timestamp, h.latency ?? 0])
+      data: h.points.map((p) => [p.timestamp, p.ping ?? 0])
     }));
 
     this.resizeObserver?.disconnect();

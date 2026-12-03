@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isPrivateIpv4, isConnectionLevelError, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
@@ -32,9 +33,8 @@ test("isConnectionLevelError distingue errores de red de otros errores", () => {
   assert.equal(isConnectionLevelError(undefined), false);
 });
 
-test("QA-016: shouldAttemptHostGatewayFallback NO aplica por IP privada si sameHostAsAzkin no está marcado", () => {
-  // Antes devolvía true: un equipo caído de la LAN se reintentaba contra el servidor Docker
-  // (no contra el objetivo) y quedaba UP — falso positivo.
+test("ShouldAttemptHostGatewayFallback NO aplica por IP privada si sameHostAsAzkin no está marcado", () => {
+  // Un equipo caído de la LAN no debe reintentarse contra el servidor Docker: daría un falso UP.
   assert.equal(shouldAttemptHostGatewayFallback("10.0.100.13", undefined, "ECONNREFUSED"), false);
   assert.equal(shouldAttemptHostGatewayFallback("192.168.1.50", false, "ETIMEDOUT"), false);
   assert.equal(shouldAttemptHostGatewayFallback("172.16.171.40", undefined, "EHOSTUNREACH"), false);

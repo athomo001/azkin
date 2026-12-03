@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Schema, Types, model } from "mongoose";
 import { MonitorType } from "../../../../domain/value-objects/monitor-type";
 
@@ -65,7 +66,7 @@ const monitorSchema = new Schema<MonitorDoc>(
     type: { type: String, enum: ["http", "ping", "port", "dns", "push", "snmp"], required: true },
     target: {
       type: String,
-      required: function (this: any): boolean {
+      required: function (this: { type?: string }): boolean {
         return this.type !== "push"; // target no es obligatorio para push (pasivo)
       },
       trim: true,
@@ -74,7 +75,7 @@ const monitorSchema = new Schema<MonitorDoc>(
       type: Number,
       min: 1,
       max: 65535,
-      required: function (this: any): boolean {
+      required: function (this: { type?: string }): boolean {
         return this.type === "port";
       },
     },
@@ -128,7 +129,7 @@ const monitorSchema = new Schema<MonitorDoc>(
     lastOutageStartedAt: { type: Date, default: null },
     ongoingOutageStartedAt: { type: Date, default: null },
     outageRecoveryUpSince: { type: Date, default: null },
-    // QA-036: modo debug (ver IMonitor.debugMode).
+    // Modo debug (ver IMonitor.debugMode).
     debugMode: { type: Boolean, default: false, index: true },
     debugUntil: { type: Date, default: null },
     debugStartedBy: { type: String, default: null },

@@ -1,9 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ExportMonitorAssetsUseCase } from "./export-monitor-assets.usecase";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -27,7 +29,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeMonitorsRepo(existing: IMonitor[]): IMonitorRepository {
-  return {
+  return stub<IMonitorRepository>({
     create: async () => makeMonitor(),
     findAll: async () => existing,
     findById: async () => null,
@@ -36,7 +38,7 @@ function makeMonitorsRepo(existing: IMonitor[]): IMonitorRepository {
     deleteMany: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
 }
 
 test("ExportMonitorAssetsUseCase descarta id/userId/createdAt/updatedAt/notificationIds/pushToken", async () => {

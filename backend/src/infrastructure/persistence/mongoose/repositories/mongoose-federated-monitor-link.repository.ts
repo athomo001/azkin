@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { HydratedDocument, Types } from "mongoose";
 import {
   CreateFederatedMonitorLinkData,
@@ -22,7 +23,7 @@ export class MongooseFederatedMonitorLinkRepository implements IFederatedMonitor
       return this.toDomain(doc);
     } catch (err) {
       // Colisión con el índice único (localMonitorId + federatedInstanceId + remoteMonitorId):
-      // dos requests concurrentes intentaron crear el mismo vínculo (ver AZ-050 punto 6). En vez de
+      // dos requests concurrentes intentaron crear el mismo vínculo . En vez de
       // fallar, se devuelve el vínculo ya persistido para que la operación sea idempotente.
       if (this.isDuplicateKeyError(err)) {
         const existing = await FederatedMonitorLinkModel.findOne({

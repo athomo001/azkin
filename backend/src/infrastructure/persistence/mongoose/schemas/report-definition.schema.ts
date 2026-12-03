@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Schema, Types, model } from "mongoose";
 import {
   IReportScope,
@@ -44,7 +45,7 @@ const reportDefinitionSchema = new Schema<ReportDefinitionDoc>(
     frequency: { type: String, enum: ["daily", "weekly", "monthly", "interval"], required: true },
     scope: { type: [reportScopeSchema], required: true, default: [] },
     hour: { type: Number, required: true, min: 0, max: 23 },
-    // minute/timezone opcionales en el schema para no romper documentos anteriores a QA-002:
+    // minute/timezone opcionales en el schema para no romper documentos que no envían la zona horaria:
     // el repositorio aplica los defaults (0 / zona por defecto) al leer.
     minute: { type: Number, min: 0, max: 59, default: 0 },
     dayOfWeek: { type: Number, min: 0, max: 6 },

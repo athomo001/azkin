@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { MonitorStatus } from "../../domain/value-objects/monitor-status";
 
 export interface AvailabilityBeat {
@@ -20,7 +21,7 @@ const DEFAULT_MAX_INTERVAL_SECONDS = 30 * 60;
 
 /**
  * Calcula incidentes/downtime/uptime de un monitor dentro de `[from, to)` a partir de sus
- * heartbeats crudos (AZ-045). Función pura, sin I/O — el repositorio solo consulta y filtra.
+ * heartbeats crudos. Función pura, sin I/O — el repositorio solo consulta y filtra.
  *
  * Reglas:
  * - Duración de cada heartbeat = hasta el siguiente heartbeat, o hasta `to` para el último,

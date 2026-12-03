@@ -1,11 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { SendReportEmailUseCase } from "./send-report-email.usecase";
 import { IReportDefinitionRepository } from "../../ports/repositories/report-definition-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { NotFoundError } from "../../../domain/errors/domain-error";
 
 /**
- * "Enviar prueba" (AZ-045): envía el informe de una definición existente de inmediato, sin
+ * "Enviar prueba": envía el informe de una definición existente de inmediato, sin
  * esperar al cron y sin marcar `lastSentAt` (no debe interferir con el próximo envío programado).
  */
 export class SendTestReportUseCase {

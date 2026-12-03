@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { SendReportEmailUseCase } from "./send-report-email.usecase";
 import { IReportDefinitionRepository } from "../../ports/repositories/report-definition-repository";
 import { getErrorMessage } from "../../services/get-error-message";
@@ -22,8 +23,8 @@ export interface ScheduledReportRunResult {
 
 /**
  * Invocado por el tick del cron (cada minuto, ver composition-root.ts). Para cada definición
- * habilitada (QA-001):
- *  - sin `nextRunAt` (dato anterior a QA-001): solo se calcula y guarda, no se envía;
+ * habilitada:
+ *  - sin `nextRunAt` (definición antigua, sin programación calculada): solo se calcula y guarda, no se envía;
  *  - con `nextRunAt` futuro: nada;
  *  - con `nextRunAt` vencido: se reclama atómicamente (`claimRun`) reprogramando al siguiente
  *    instante ANTES de enviar — así un fallo de SMTP no provoca reintentos en cada tick ni envíos

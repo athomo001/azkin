@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -8,6 +9,7 @@ import { AuthService, AuthResponse } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { passwordPolicyError } from '../../core/utils/password-policy.util';
 
 /**
  * Página de autoservicio disponible para CUALQUIER rol autenticado (admin o viewer):
@@ -78,7 +80,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               </div>
               <div>
                 <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5">{{ lang.t('settings.profile.newPass') }}</label>
-                <input type="password" [(ngModel)]="profileForm.newPassword" placeholder="Mínimo 8 caracteres"
+                <input type="password" [(ngModel)]="profileForm.newPassword" [placeholder]="authService.currentUser()?.role === 'admin' ? 'Mínimo 12 caracteres' : 'Mínimo 8 caracteres'"
                   class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all">
               </div>
               <div>
@@ -93,6 +95,27 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
             <button (click)="onChangeOwnPassword()" class="px-5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-bold transition-all shadow-md">
               {{ lang.t('settings.profile.saveBtn') }}
             </button>
+          </div>
+        </div>
+
+        <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">
+          <div class="p-6 space-y-1">
+            <h3 class="text-sm font-bold text-white tracking-tight">{{ lang.t('settings.profile.sessionsTitle') }}</h3>
+            <p class="text-[11px] text-zinc-500">{{ lang.t('settings.profile.sessionsDesc') }}</p>
+          </div>
+          <div class="bg-zinc-950/60 px-6 py-4 border-t border-zinc-850 flex items-center justify-end gap-2">
+            @if (confirmingLogoutAll()) {
+              <button (click)="confirmingLogoutAll.set(false)" class="px-4 py-2 rounded-lg border border-zinc-700 text-xs font-bold text-zinc-300 hover:bg-zinc-800 transition-all">
+                {{ lang.t('settings.profile.sessionsCancel') }}
+              </button>
+              <button (click)="onLogoutAll()" [disabled]="loggingOutAll()" class="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-bold transition-all shadow-md">
+                {{ lang.t('settings.profile.sessionsConfirm') }}
+              </button>
+            } @else {
+              <button (click)="confirmingLogoutAll.set(true)" class="px-5 py-2 rounded-lg border border-red-600/60 text-red-400 hover:bg-red-600/10 text-xs font-bold transition-all">
+                {{ lang.t('settings.profile.sessionsBtn') }}
+              </button>
+            }
           </div>
         </div>
       </main>
@@ -114,6 +137,8 @@ export class ProfileComponent {
 
   readonly toast = signal<string | null>(null);
   profileForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+  readonly confirmingLogoutAll = signal(false);
+  readonly loggingOutAll = signal(false);
 
   private showToastFeedback(msg: string): void {
     this.toast.set(msg);
@@ -126,8 +151,9 @@ export class ProfileComponent {
       this.showToastFeedback('Debes indicar tu contraseña actual.');
       return;
     }
-    if (!newPassword || newPassword.length < 8) {
-      this.showToastFeedback('La contraseña debe tener al menos 8 caracteres.');
+    const policyError = passwordPolicyError(newPassword, this.authService.currentUser()?.role === 'admin' ? 'admin' : 'viewer');
+    if (policyError) {
+      this.showToastFeedback(policyError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -136,7 +162,7 @@ export class ProfileComponent {
     }
     this.http.put<AuthResponse>('/api/v1/users/profile/password', { currentPassword, newPassword }).subscribe({
       next: (res) => {
-        // QA-004: el cambio cerró todas las sesiones de la cuenta; el backend reemite esta.
+        // El cambio cerró todas las sesiones de la cuenta; el backend reemite esta.
         this.authService.adoptSession(res);
         this.profileForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
         this.showToastFeedback('Contraseña actualizada exitosamente.');
@@ -144,6 +170,23 @@ export class ProfileComponent {
       error: (err) => {
         this.showToastFeedback(extractApiErrorMessage(err, 'Error al cambiar la contraseña.'));
       }
+    });
+  }
+
+  /** Cierra la sesión en todos los dispositivos; el backend abre una nueva para este. */
+  onLogoutAll(): void {
+    this.loggingOutAll.set(true);
+    this.http.post<AuthResponse>('/api/v1/users/profile/logout-all', {}).subscribe({
+      next: (res) => {
+        this.authService.adoptSession(res);
+        this.confirmingLogoutAll.set(false);
+        this.loggingOutAll.set(false);
+        this.showToastFeedback(this.lang.t('settings.profile.sessionsDone'));
+      },
+      error: (err) => {
+        this.loggingOutAll.set(false);
+        this.showToastFeedback(extractApiErrorMessage(err, this.lang.t('settings.profile.sessionsError')));
+      },
     });
   }
 }

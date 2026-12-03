@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IScheduler } from "../../ports/services/scheduler";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
@@ -14,12 +15,9 @@ export interface ReceivePushHeartbeatInput {
 }
 
 /**
- * QA-020: monitoreo pasivo (spec/04-contratos-api.md §12). Un cronjob, script de backup o sistema
+ * Monitoreo pasivo (spec/04-contratos-api.md §12). Un cronjob, script de backup o sistema
  * externo llama a `GET /api/v1/push/:pushToken` cada vez que termina su tarea; si deja de llamar
  * durante más de `interval` segundos, el scheduler marca el monitor DOWN (`handlePushTimeout`).
- *
- * Antes no existía ninguna ruta que llegara a `scheduler.receivePushHeartbeat`, así que los
- * monitores push se creaban pero siempre terminaban DOWN por timeout.
  *
  * Seguridad: el endpoint es público; el `pushToken` (UUID v4 aleatorio, 122 bits) es la credencial.
  * Se busca por igualdad exacta en la BD — adivinarlo por fuerza bruta es inviable y además la ruta

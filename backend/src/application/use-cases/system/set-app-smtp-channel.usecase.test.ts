@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SetAppSmtpChannelUseCase } from "./set-app-smtp-channel.usecase";
@@ -7,6 +8,7 @@ import { INotificationRepository } from "../../ports/repositories/notification-r
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { INotification } from "../../../domain/entities/notification";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeSettingsRepo() {
   const upserts: UpsertAppSmtpSettingsData[] = [];
@@ -33,7 +35,7 @@ function makeNotificationsRepo(channel: INotification | null): INotificationRepo
 
 function makeAuditLog() {
   const recorded: any[] = [];
-  const repo: IAuditLogRepository = {
+  const repo = stub<IAuditLogRepository>({
     record: async (data) => {
       recorded.push(data);
       return { id: "audit-1", createdAt: new Date(), ...data };
@@ -41,7 +43,7 @@ function makeAuditLog() {
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { repo, recorded };
 }
 

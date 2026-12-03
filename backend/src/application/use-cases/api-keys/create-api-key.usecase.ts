@@ -1,8 +1,10 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import crypto from "crypto";
 import { IApiKeyRepository } from "../../ports/repositories/api-key-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { ApiKeyScope } from "../../../domain/entities/api-key";
+import { sha256Hex } from "../../services/hashing";
 
 export interface CreateApiKeyInput {
   adminId: string;
@@ -32,7 +34,7 @@ export class CreateApiKeyUseCase {
 
   async execute(input: CreateApiKeyInput): Promise<CreateApiKeyOutput> {
     const plainKey = `azk_${crypto.randomBytes(32).toString("hex")}`;
-    const keyHash = crypto.createHash("sha256").update(plainKey).digest("hex");
+    const keyHash = sha256Hex(plainKey);
     const keyPrefix = plainKey.slice(0, 12);
 
     const created = await this.apiKeys.create({

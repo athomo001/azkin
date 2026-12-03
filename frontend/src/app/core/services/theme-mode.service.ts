@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from './auth.service';
@@ -61,9 +62,8 @@ const LEGACY_NYANCAT_KEY = 'azkin-nyancat';
 
 /**
  * Estado y lógica de "Modos Temáticos" (ex easter egg NyanCat, ver spec/07-modos-tematicos.md).
- * Reemplaza el booleano `isNyanCatMode` que antes vivía repartido entre `dashboard.ts` y
- * `dashboard-navbar.ts` — ahora el estado (y el algoritmo de sorteo de gifs de la Sección 8 del
- * spec) vive completo acá, inyectable tanto desde el navbar como desde el shell de gráficos.
+ * El estado y el algoritmo de sorteo de gifs (Sección 8 del spec) viven aquí, inyectables tanto
+ * desde el navbar como desde el shell de gráficos.
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeModeService {

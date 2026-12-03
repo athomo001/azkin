@@ -1,17 +1,17 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Server, Socket } from "socket.io";
 import { HeartbeatAudience, IRealtimePublisher } from "../../application/ports/services/realtime-publisher";
 import { ITokenService } from "../../application/ports/services/security";
 import { IUserRepository } from "../../application/ports/repositories/user-repository";
 import { isSessionStillValid } from "../../application/services/session-tokens";
-import { filterMonitorsByPermission } from "../../application/services/monitor-access-policy";
+import { AuthSessionService } from "../../application/services/auth-sessions";
 import { IUser, IUserPermission } from "../../domain/entities/user";
 import { IHeartbeat } from "../../domain/entities/heartbeat";
 import { logger } from "../logger";
+import { ADMINS_ROOM, roomsForHeartbeat, roomsForSession } from "./heartbeat-rooms";
 
-/** Room única de todos los Admins: comparten el pool global de monitores (spec/03 §8). */
-const ADMINS_ROOM = "role:admin";
-/** Cada cuánto se revalidan las sesiones de los sockets ya conectados (QA-017/QA-018). */
+/** Cada cuánto se revalidan las sesiones de los sockets ya conectados. */
 const SESSION_REVALIDATION_MS = 60_000;
 
 interface SocketSession {
@@ -19,17 +19,15 @@ interface SocketSession {
   role: string;
   permissions: IUserPermission[];
   tokenVersion: number;
+  sessionId?: string;
 }
 
 /**
  * Canal de solo lectura. Autentica cada socket por JWT **y** contra la BD, y emite:
  * - a los Admins, todo (room `role:admin`);
  * - a cada Viewer, solo los heartbeats de los monitores que tiene permitidos — mismo filtro que la
- *   API REST (`filterMonitorsByPermission`).
- *
- * QA-017: antes el viewer se unía a la room de su Admin y recibía TODOS sus heartbeats (con `msg`
- * y datos de certificados), el handshake no revisaba bloqueo/eliminación, y los eventos de
- * federación se difundían con `io.emit` a todos los sockets (viewers incluidos).
+ *   API REST (`filterMonitorsByPermission`), expresado como rooms por monitor, grupo o «todos»
+ *   (`heartbeat-rooms.ts`), así un latido es una sola emisión y no un recorrido de los sockets.
  */
 export class SocketIoGateway implements IRealtimePublisher {
   private readonly revalidationTimer: NodeJS.Timeout;
@@ -38,6 +36,7 @@ export class SocketIoGateway implements IRealtimePublisher {
     private readonly io: Server,
     private readonly tokens: ITokenService,
     private readonly users: IUserRepository,
+    private readonly sessions: AuthSessionService,
   ) {
     this.io.use((socket, next) => {
       void this.authenticate(socket)
@@ -51,7 +50,9 @@ export class SocketIoGateway implements IRealtimePublisher {
     });
 
     this.revalidationTimer = setInterval(() => {
-      void this.revalidateSessions();
+      this.revalidateSessions().catch((err: unknown) => {
+        logger.warn(`[Realtime] Falló la revalidación periódica de sesiones: ${String(err)}`);
+      });
     }, SESSION_REVALIDATION_MS);
     this.revalidationTimer.unref();
   }
@@ -67,17 +68,11 @@ export class SocketIoGateway implements IRealtimePublisher {
       certExpiryAt: beat.certExpiryAt ? beat.certExpiryAt.toISOString() : null,
       domainExpiry: beat.domainExpiry ?? null,
       isLocalNetworkDown: beat.isLocalNetworkDown ?? false,
+      errorCode: beat.errorCode ?? null,
+      debug: beat.debug ?? false,
     };
-    this.io.to(ADMINS_ROOM).emit("heartbeat", payload);
-
-    const target = { id: monitor.id, group: monitor.group ?? null };
-    for (const socket of this.io.of("/").sockets.values()) {
-      const session = socket.data as SocketSession;
-      if (session.role !== "viewer") continue;
-      if (filterMonitorsByPermission([target], "viewer", session.permissions).length > 0) {
-        socket.emit("heartbeat", payload);
-      }
-    }
+    // Un socket que está en varias de estas rooms recibe el evento una sola vez.
+    this.io.to(roomsForHeartbeat(monitor)).emit("heartbeat", payload);
   }
 
   // Los eventos de federación solo interesan a los Admins (la federación es exclusiva de Admin).
@@ -97,28 +92,37 @@ export class SocketIoGateway implements IRealtimePublisher {
 
   private async authenticate(socket: Socket): Promise<void> {
     const token = this.extractToken(socket);
-    const { userId, tokenVersion } = this.tokens.verify(token, "access");
+    const { userId, tokenVersion, sessionId } = this.tokens.verify(token, "access");
     const user = await this.users.findById(userId);
-    if (!isSessionStillValid(user, tokenVersion)) {
+    if (!isSessionStillValid(user, tokenVersion) || !(await this.sessions.isActive(sessionId, user.id))) {
       throw new Error("Sesión inválida");
     }
-    this.applySession(socket, user, tokenVersion);
+    this.applySession(socket, user, tokenVersion, sessionId);
   }
 
-  /** Guarda rol/permisos vigentes en el socket y lo ubica en la room que corresponde a su rol. */
-  private applySession(socket: Socket, user: IUser, tokenVersion: number): void {
+  /** Guarda rol/permisos vigentes en el socket y lo ubica en las rooms que le corresponden. */
+  private applySession(socket: Socket, user: IUser, tokenVersion: number, sessionId: string | undefined): void {
     const session: SocketSession = {
       userId: user.id,
       role: user.role,
       permissions: user.permissions ?? [],
       tokenVersion,
+      sessionId,
     };
     socket.data = session;
-    if (user.role === "admin") {
-      void socket.join(ADMINS_ROOM);
-    } else {
-      void socket.leave(ADMINS_ROOM);
+    const wanted = roomsForSession(user.role, session.permissions);
+    const changes: Array<void | Promise<void>> = [];
+    for (const room of socket.rooms) {
+      // La room propia (id del socket) la maneja Socket.IO.
+      if (room !== socket.id && !wanted.has(room)) changes.push(socket.leave(room));
     }
+    const missing = [...wanted].filter((room) => !socket.rooms.has(room));
+    if (missing.length > 0) changes.push(socket.join(missing));
+    // Con el adaptador en memoria join/leave son síncronos; con uno distribuido devuelven una
+    // promesa, y un rechazo sin capturar terminaría el proceso.
+    Promise.all(changes).catch((err: unknown) => {
+      logger.warn(`[Realtime] No se pudieron actualizar las rooms del socket ${socket.id}: ${String(err)}`);
+    });
   }
 
   /**
@@ -137,11 +141,11 @@ export class SocketIoGateway implements IRealtimePublisher {
       try {
         if (!cache.has(session.userId)) cache.set(session.userId, await this.users.findById(session.userId));
         const user = cache.get(session.userId) ?? null;
-        if (!isSessionStillValid(user, session.tokenVersion)) {
+        if (!isSessionStillValid(user, session.tokenVersion) || !(await this.sessions.isActive(session.sessionId, user.id))) {
           socket.disconnect(true);
           continue;
         }
-        this.applySession(socket, user, session.tokenVersion);
+        this.applySession(socket, user, session.tokenVersion, session.sessionId);
       } catch (error) {
         logger.warn(`[Realtime] No se pudo revalidar la sesión del socket ${socket.id}: ${String(error)}`);
       }
@@ -157,7 +161,7 @@ export class SocketIoGateway implements IRealtimePublisher {
       return header.slice("Bearer ".length);
     }
 
-    // AZ-066: sin fallback por query string (?token=...) — el frontend nunca lo usa
+    // Sin fallback por query string (?token=...) — el frontend nunca lo usa
     // (realtime.service.ts solo manda `auth: { token }`) y un JWT en la URL queda expuesto en
     // logs de acceso/historial del navegador, mismo riesgo que ya evita metrics-auth.ts a propósito.
     throw new Error("missing token");

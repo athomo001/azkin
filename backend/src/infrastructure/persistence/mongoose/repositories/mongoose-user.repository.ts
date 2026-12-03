@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import {
   CreateUserData,
   CreateViewerData,
@@ -51,10 +52,15 @@ export class MongooseUserRepository implements IUserRepository {
     if (!Types.ObjectId.isValid(id)) return false;
     const result = await UserModel.updateOne(
       { _id: id },
-      // QA-004: incrementar tokenVersion invalida todos los tokens ya emitidos para esta cuenta.
+      // Incrementar tokenVersion invalida todos los tokens ya emitidos para esta cuenta.
       { $set: { passwordHash: newPasswordHash }, $inc: { tokenVersion: 1 } }
     );
     return result.modifiedCount > 0;
+  }
+
+  async incrementTokenVersion(id: string): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) return;
+    await UserModel.updateOne({ _id: id }, { $inc: { tokenVersion: 1 } });
   }
 
   async countAdmins(): Promise<number> {
@@ -102,19 +108,21 @@ export class MongooseUserRepository implements IUserRepository {
     });
   }
 
-  async findByValidResetTokenHash(tokenHash: string): Promise<IUser | null> {
-    const doc = await UserModel.findOne({
-      resetPasswordTokenHash: tokenHash,
-      resetPasswordExpiresAt: { $gt: new Date() },
-    }).select("+resetPasswordTokenHash");
-    return doc ? this.toDomain(doc) : null;
+  async findRoleByValidResetToken(tokenHash: string): Promise<IUser["role"] | null> {
+    const doc = await UserModel.findOne(
+      { resetPasswordTokenHash: tokenHash, resetPasswordExpiresAt: { $gt: new Date() } },
+      { role: 1 },
+    ).lean();
+    return (doc?.role as IUser["role"] | undefined) ?? null;
   }
 
-  async clearPasswordResetToken(userId: string): Promise<void> {
-    await UserModel.findByIdAndUpdate(userId, {
-      resetPasswordTokenHash: null,
-      resetPasswordExpiresAt: null,
-    });
+  async consumePasswordResetToken(tokenHash: string): Promise<IUser | null> {
+    const doc = await UserModel.findOneAndUpdate(
+      { resetPasswordTokenHash: tokenHash, resetPasswordExpiresAt: { $gt: new Date() } },
+      { $set: { resetPasswordTokenHash: null, resetPasswordExpiresAt: null } },
+      { new: true },
+    );
+    return doc ? this.toDomain(doc) : null;
   }
 
   async createViewer(data: CreateViewerData): Promise<IUser> {
@@ -158,7 +166,7 @@ export class MongooseUserRepository implements IUserRepository {
     data: UpdateViewerPermissionsData,
   ): Promise<IUser | null> {
     if (!Types.ObjectId.isValid(id)) return null;
-    const updateData: any = {};
+    const updateData: Record<string, unknown> = {};
     if (data.permissions !== undefined) {
       updateData.permissions = data.permissions.map((p) => ({
         type: p.type,

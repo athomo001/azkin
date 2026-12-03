@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IFederatedInstance } from "../../../domain/entities/federated-instance";
@@ -6,7 +7,7 @@ import { NotFoundError, QuotaExceededError } from "../../../domain/errors/domain
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
 
 /**
- * Caso de uso para reactivar (des-revocar) una instancia federada (AZ-050).
+ * Caso de uso para reactivar (des-revocar) una instancia federada.
  * Cambia el estado de la instancia de "revoked" a "enrolled", verificando previamente que
  * no se supere el límite de 5 instancias federadas activas simultáneas.
  */

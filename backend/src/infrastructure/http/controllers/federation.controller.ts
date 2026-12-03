@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { CreateEnrollmentTokenUseCase } from "../../../application/use-cases/federation/create-enrollment-token.usecase";
 import { JoinFederationUseCase } from "../../../application/use-cases/federation/join-federation.usecase";
@@ -158,7 +159,7 @@ const MAX_RANGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 días — mismo tope que el
 const DEFAULT_RANGE_MS = 30 * 60 * 1000;
 
 /** Acepta `?rangeMs=<numero>` para el selector 5m/30m/1h/.../30d de la comparación federada; ante
- * cualquier valor ausente o inválido, usa el default de 30 min de siempre (AZ-050). */
+ * cualquier valor ausente o inválido, usa el default de 30 min de siempre. */
 function parseRangeMs(raw: unknown): number {
   const value = Array.isArray(raw) ? raw[0] : raw;
   const parsed = typeof value === "string" ? Number(value) : NaN;

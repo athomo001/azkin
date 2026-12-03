@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { HydratedDocument, Types } from "mongoose";
 import { IAuditLogRepository, IIncidentAlertLookup, RecordAuditLogData } from "../../../../application/ports/repositories/audit-log-repository";
 import { IAuditLog } from "../../../../domain/entities/audit-log";
@@ -40,6 +41,11 @@ export class MongooseAuditLogRepository implements IAuditLogRepository, IInciden
 
   async deleteAll(): Promise<number> {
     const result = await AuditLogModel.deleteMany({});
+    return result.deletedCount ?? 0;
+  }
+
+  async deleteOlderThan(cutoff: Date): Promise<number> {
+    const result = await AuditLogModel.deleteMany({ createdAt: { $lt: cutoff } });
     return result.deletedCount ?? 0;
   }
 

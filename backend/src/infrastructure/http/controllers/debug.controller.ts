@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { SetMonitorDebugUseCase } from "../../../application/use-cases/debug/set-monitor-debug.usecase";
 import { DeleteDebugTracesUseCase } from "../../../application/use-cases/debug/delete-debug-traces.usecase";
@@ -40,7 +41,7 @@ function parseRange(source: Record<string, unknown>): DebugTraceRange {
 }
 
 /**
- * QA-035/036: API del modo debug y de "Probar ahora", montada en `/api/v1/debug` (solo Admin).
+ * API del modo debug y de "Probar ahora", montada en `/api/v1/debug` (solo Admin).
  * Las exportaciones se generan en streaming: nunca cargan todas las trazas en memoria.
  */
 export class DebugController {

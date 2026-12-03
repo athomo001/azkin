@@ -1,7 +1,7 @@
 import { Injectable, inject, OnDestroy } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { AuthService } from './auth.service';
-import { MonitorService } from './monitor.service';
+import { IHeartbeatEvent, MonitorService } from './monitor.service';
 import { FederationService } from './federation.service';
 import { ToastService } from './toast.service';
 
@@ -15,7 +15,7 @@ export class RealtimeService implements OnDestroy {
   // Instancia activa del socket; null si no hay conexión establecida
   private socket: Socket | null = null;
 
-  private heartbeatCallbacks: ((hb: any) => void)[] = [];
+  private heartbeatCallbacks: ((hb: IHeartbeatEvent) => void)[] = [];
   private reconnectCallbacks: (() => void)[] = [];
   // true entre un 'disconnect' y el siguiente 'connect' — distingue una reconexión real (donde se
   // pudieron perder heartbeats y hay que resincronizar el estado) del connect inicial al abrir la app.
@@ -45,7 +45,6 @@ export class RealtimeService implements OnDestroy {
     });
 
     this.socket.on('connect', () => {
-      console.log('[Realtime] Conectado al servidor de eventos:', this.socket?.id);
       if (this.wasDisconnected) {
         // Se perdieron heartbeats durante la caída — re-sincronizar el estado en vez de esperar
         // a que el próximo heartbeat "de paso" lo arregle.
@@ -61,7 +60,7 @@ export class RealtimeService implements OnDestroy {
     });
 
     // Escucha el evento heartbeat y actualiza de forma reactiva el Signal de monitores
-    this.socket.on('heartbeat', (heartbeat: any) => {
+    this.socket.on('heartbeat', (heartbeat: IHeartbeatEvent) => {
       this.monitorService.applyHeartbeat(heartbeat);
       // Disparar callbacks registrados
       this.heartbeatCallbacks.forEach(cb => {
@@ -85,7 +84,7 @@ export class RealtimeService implements OnDestroy {
     // Escucha cuando terminan de crearse/actualizarse monitores o vínculos federados en segundo
     // plano (auto-vinculación, o un par que registró su vínculo recíproco) — sin esto, el usuario
     // tiene que recargar la página (F5) para ver los monitores importados o el gráfico Multi-Nodo
-    // recién aparecido (ver AZ-050). "federation:enrolled" no alcanza: se dispara al momento del
+    // recién aparecido. "federation:enrolled" no alcanza: se dispara al momento del
     // enrollment, antes de que la auto-vinculación (que corre después, en segundo plano) termine.
     this.socket.on('federation:links-updated', () => {
       this.federationService.loadInstances().subscribe();
@@ -96,7 +95,7 @@ export class RealtimeService implements OnDestroy {
     this.socket.on('disconnect', (reason: string) => {
       console.warn('[Realtime] Desconectado del servidor:', reason);
       this.wasDisconnected = true;
-      // "io server disconnect" = el backend cerró el socket a propósito (QA-017: la sesión dejó de
+      // "io server disconnect" = el backend cerró el socket a propósito (La sesión dejó de
       // ser válida, ej. contraseña cambiada o permisos recortados). socket.io no reintenta solo en
       // ese caso: se renueva la sesión y se reconecta con el token nuevo.
       if (reason === 'io server disconnect') this.renewAndReconnect();
@@ -130,7 +129,7 @@ export class RealtimeService implements OnDestroy {
   /**
    * Registra un callback que se ejecuta al recibir un heartbeat. Retorna una función para cancelar la suscripción.
    */
-  onHeartbeat(callback: (hb: any) => void): () => void {
+  onHeartbeat(callback: (hb: IHeartbeatEvent) => void): () => void {
     this.heartbeatCallbacks.push(callback);
     return () => {
       this.heartbeatCallbacks = this.heartbeatCallbacks.filter(cb => cb !== callback);

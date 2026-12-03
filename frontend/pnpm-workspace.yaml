@@ -3,3 +3,9 @@ allowBuilds:
   "@parcel/watcher": true
   lmdb: true
   msgpackr-extract: true
+# Dependencias transitivas con avisos de seguridad. Retirar cuando los paquetes que las
+# traen (socket.io-client, @angular/build) publiquen versiones que ya las incluyan.
+overrides:
+  ws: ^8.23.0
+  browserslist: ^4.28.7
+  baseline-browser-mapping: ^2.11.0

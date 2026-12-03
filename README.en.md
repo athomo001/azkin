@@ -138,7 +138,7 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 | Resource         | Minimum                                                                                                                      | Recommended                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Operating System  | 64-bit Linux x86-64/ARM64, or Windows/macOS with Docker Desktop                                                             | 64-bit Linux (Ubuntu 22.04+/Debian 12+), x86-64-v2 or ARM64                           |
+| Operating System  | 64-bit Linux x86-64/ARM64, or Windows/macOS with Docker Desktop                                                             | 64-bit Linux (Ubuntu 22.04+/Debian 12+), x86-64-v2 (ARM64: build the image locally)  |
 | CPU                | 2 vCPU                                                                                                                      | 4 vCPU                                                                                |
 | RAM                | 2 GB                                                                                                                        | 4-8 GB                                                                                |
 | Storage            | 5 GB free                                                                                                                   | 20 GB+ on SSD                                                                         |
@@ -187,10 +187,10 @@ The platform is fully containerized. Docker container names are standardized as 
 ```bash
 cp .env.example .env        # adjust credentials before bringing up the environment
 
-# Everything in one command
-git pull origin main && docker compose build --no-cache && docker compose up -d
+# Production with the images published on GHCR (version set by AZKIN_VERSION in .env)
+docker compose pull && docker compose up -d
 
-# Production: Web on :80, API on :3000 (MongoDB internal only + 127.0.0.1:27017 for debug)
+# Production building the images on the server from source
 docker compose build --no-cache && docker compose up -d
 
 # Development with hot-reload (Web on :4200)

@@ -1,11 +1,13 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UpdateNotificationUseCase } from "./update-notification.usecase";
-import { INotificationRepository, UpdateNotificationData } from "../../ports/repositories/notification-repository";
+import { INotificationRepository } from "../../ports/repositories/notification-repository";
 import { IAuditLogRepository, RecordAuditLogData } from "../../ports/repositories/audit-log-repository";
 import { INotification } from "../../../domain/entities/notification";
 import { maskSecret } from "../../services/notification-secrets";
+import { stub } from "../../../test-support/stub";
 
 function makeNotification(config: Record<string, unknown>): INotification {
   return {
@@ -22,25 +24,22 @@ function makeNotification(config: Record<string, unknown>): INotification {
   };
 }
 
-function makeRepo(existing: INotification): INotificationRepository & { updatedWith: UpdateNotificationData | null } {
-  const state = { updatedWith: null as UpdateNotificationData | null };
-  return {
-    updatedWith: state.updatedWith,
+function makeRepo(existing: INotification): INotificationRepository {
+  return stub<INotificationRepository>({
     create: async () => existing,
     findAll: async () => [existing],
     findById: async () => existing,
     update: async (_id, data) => {
-      state.updatedWith = data;
       const mergedConfig = data.config ? { ...existing.config, ...data.config } : existing.config;
       return { ...existing, ...data, config: mergedConfig };
     },
     delete: async () => true,
-  };
+  });
 }
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
   const calls: RecordAuditLogData[] = [];
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       calls.push(data);
       return { id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data };
@@ -48,7 +47,7 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { auditLog, calls };
 }
 

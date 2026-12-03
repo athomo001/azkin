@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { CreateApiKeyUseCase } from "../../../application/use-cases/api-keys/create-api-key.usecase";
 import { ListApiKeysUseCase } from "../../../application/use-cases/api-keys/list-api-keys.usecase";

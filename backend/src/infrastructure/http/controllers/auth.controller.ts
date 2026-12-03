@@ -1,17 +1,19 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { RegisterUseCase } from "../../../application/use-cases/auth/register.usecase";
 import { LoginUseCase } from "../../../application/use-cases/auth/login.usecase";
 import { RefreshUseCase } from "../../../application/use-cases/auth/refresh.usecase";
 import { RequestPasswordResetUseCase } from "../../../application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "../../../application/use-cases/auth/reset-password.usecase";
+import { LogoutUseCase } from "../../../application/use-cases/auth/logout.usecase";
 import { IUserRepository } from "../../../application/ports/repositories/user-repository";
 import { ISmtpConfigResolver } from "../../../application/ports/services/smtp-config-resolver";
 import { isSmtpConfigured } from "../../../application/services/smtp-configured";
 import { UnauthorizedError } from "../../../domain/errors/domain-error";
 import { logger } from "../../logger";
 import { getErrorMessage } from "../../../application/services/get-error-message";
-import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, respondWithSession } from "../session-cookie";
+import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH, bearerToken, respondWithSession, sessionMeta } from "../session-cookie";
 
 
 export class AuthController {
@@ -21,18 +23,19 @@ export class AuthController {
     private readonly refreshUseCase: RefreshUseCase,
     private readonly requestPasswordResetUseCase: RequestPasswordResetUseCase,
     private readonly resetPasswordUseCase: ResetPasswordUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
     private readonly users: IUserRepository,
     private readonly smtpConfigResolver: ISmtpConfigResolver,
     private readonly appUrl?: string,
   ) {}
 
   register = async (req: Request, res: Response): Promise<void> => {
-    const result = await this.registerUseCase.execute(req.body);
+    const result = await this.registerUseCase.execute({ ...req.body, meta: sessionMeta(req) });
     respondWithSession(req, res, 201, result);
   };
 
   login = async (req: Request, res: Response): Promise<void> => {
-    const result = await this.loginUseCase.execute(req.body);
+    const result = await this.loginUseCase.execute({ ...req.body, meta: sessionMeta(req) });
     respondWithSession(req, res, 200, result);
   };
 
@@ -45,12 +48,13 @@ export class AuthController {
     if (!refreshToken) {
       throw new UnauthorizedError("No hay sesión que renovar");
     }
-    const result = await this.refreshUseCase.execute({ token: refreshToken });
+    const result = await this.refreshUseCase.execute({ token: refreshToken, meta: sessionMeta(req) });
     respondWithSession(req, res, 200, result);
   };
 
-  /** Limpia la cookie de refresh. El access token en memoria del cliente se descarta localmente. */
-  logout = async (_req: Request, res: Response): Promise<void> => {
+  /** Cierra la sesión en el servidor y borra la cookie de refresh. */
+  logout = async (req: Request, res: Response): Promise<void> => {
+    await this.logoutUseCase.execute({ refreshToken: req.cookies?.[REFRESH_COOKIE_NAME], accessToken: bearerToken(req) });
     res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
     res.status(200).json({ message: "Sesión cerrada correctamente." });
   };
@@ -58,7 +62,7 @@ export class AuthController {
   // El frontend consulta este endpoint público para decidir si mostrar el CTA de registro.
   bootstrapStatus = async (_req: Request, res: Response): Promise<void> => {
     const adminCount = await this.users.countAdmins();
-    // QA-003: sin SMTP la recuperación por correo no puede funcionar — se avisa en /forgot-password
+    // Sin SMTP la recuperación por correo no puede funcionar — se avisa en /forgot-password
     // en vez de responder "te enviamos instrucciones" a un correo que nunca va a salir. Es un
     // booleano: no expone host, usuario ni ningún otro detalle del SMTP.
     const passwordRecoveryAvailable = isSmtpConfigured(await this.smtpConfigResolver.resolve());
@@ -66,9 +70,9 @@ export class AuthController {
   };
 
   forgotPassword = async (req: Request, res: Response): Promise<void> => {
-    // QA-028: no se espera el resultado — generar el token y enviar el correo solo ocurre si la
+    // No se espera el resultado — generar el token y enviar el correo solo ocurre si la
     // cuenta existe, así que esperar hacía que el tiempo de respuesta revelara si el correo existe.
-    // Los fallos de envío quedan en la auditoría (QA-003) y en el log.
+    // Los fallos de envío quedan en la auditoría y en el log.
     void this.requestPasswordResetUseCase.execute({ email: req.body.email, appUrl: this.appUrl }).catch((err: unknown) => {
       logger.error(`[Auth] Fallo al procesar la recuperación de contraseña: ${getErrorMessage(err)}`);
     });

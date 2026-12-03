@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ReceivePushHeartbeatUseCase, PUSH_MSG_MAX_LENGTH } from "./receive-push-heartbeat.usecase";
@@ -41,19 +42,19 @@ function setup(monitor: IMonitor | null) {
   return { useCase: new ReceivePushHeartbeatUseCase(monitors, scheduler), calls };
 }
 
-test("QA-020: un push válido llega al scheduler con status/ping/msg normalizados", async () => {
+test("Un push válido llega al scheduler con status/ping/msg normalizados", async () => {
   const { useCase, calls } = setup(makeMonitor());
   await useCase.execute({ pushToken: "token-1", status: "DOWN", ping: "12.6", msg: "  falló el backup  " });
   assert.deepEqual(calls, [["m-push", "down", 13, "falló el backup"]]);
 });
 
-test("QA-020: sin parámetros el push se registra como UP", async () => {
+test("Sin parámetros el push se registra como UP", async () => {
   const { useCase, calls } = setup(makeMonitor());
   await useCase.execute({ pushToken: "token-1" });
   assert.deepEqual(calls, [["m-push", "up", undefined, undefined]]);
 });
 
-test("QA-020: token desconocido o monitor pausado responden 404 sin tocar el scheduler", async () => {
+test("Token desconocido o monitor pausado responden 404 sin tocar el scheduler", async () => {
   const unknown = setup(makeMonitor());
   await assert.rejects(() => unknown.useCase.execute({ pushToken: "otro" }), NotFoundError);
   const paused = setup(makeMonitor({ isActive: false }));
@@ -61,14 +62,14 @@ test("QA-020: token desconocido o monitor pausado responden 404 sin tocar el sch
   assert.equal(unknown.calls.length + paused.calls.length, 0);
 });
 
-test("QA-020: status o ping inválidos se rechazan con 400", async () => {
+test("Status o ping inválidos se rechazan con 400", async () => {
   const { useCase } = setup(makeMonitor());
   await assert.rejects(() => useCase.execute({ pushToken: "token-1", status: "maybe" }), ValidationError);
   await assert.rejects(() => useCase.execute({ pushToken: "token-1", ping: "-5" }), ValidationError);
   await assert.rejects(() => useCase.execute({ pushToken: "token-1", ping: "abc" }), ValidationError);
 });
 
-test("QA-020: el mensaje se recorta al tope permitido", async () => {
+test("El mensaje se recorta al tope permitido", async () => {
   const { useCase, calls } = setup(makeMonitor());
   await useCase.execute({ pushToken: "token-1", msg: "x".repeat(PUSH_MSG_MAX_LENGTH + 100) });
   assert.equal((calls[0][3] as string).length, PUSH_MSG_MAX_LENGTH);

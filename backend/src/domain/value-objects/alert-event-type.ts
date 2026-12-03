@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Catálogo de eventos de alerta disponibles para enrutamiento y plantillas por canal.
  * LATENCY_HIGH y DEFACEMENT quedan reservados en el catálogo (enrutables/plantillables)

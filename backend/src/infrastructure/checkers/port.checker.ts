@@ -1,10 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import net from "net";
 import dgram from "dgram";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
+import { assertLiteralAllowed, safeLookup, safeUdpLookup } from "../security/safe-egress";
 
 type AttemptResult = { ok: boolean; msg: string; code?: string };
 
@@ -29,7 +31,7 @@ export class PortChecker implements ICheckStrategy {
     rawLog?.log(
       `* Resultado ${protocol.toUpperCase()} ${monitor.target}:${port} en ${ms} ms: ok=${result.ok}${result.code ? ` [${result.code}]` : ""} — ${result.msg}`,
     );
-    // QA-036: detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
+    // Detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
     const detail: CheckDetail | undefined = options.debug
       ? {
           systemCode: result.code ?? null,
@@ -65,7 +67,13 @@ export class PortChecker implements ICheckStrategy {
 
   private attemptTcp(host: string, port: number, timeoutMs: number): Promise<AttemptResult> {
     return new Promise((resolve) => {
-      const socket = net.createConnection({ host, port });
+      try {
+        assertLiteralAllowed(host);
+      } catch (blocked) {
+        resolve({ ok: false, msg: (blocked as Error).message, code: "EGRESS_BLOCKED" });
+        return;
+      }
+      const socket = net.createConnection({ host, port, lookup: safeLookup });
       let settled = false;
 
       const finish = (ok: boolean, msg: string, code?: string): void => {
@@ -92,9 +100,17 @@ export class PortChecker implements ICheckStrategy {
    */
   private attemptUdp(host: string, port: number, timeoutMs: number): Promise<AttemptResult> {
     return new Promise((resolve) => {
-      const socket = dgram.createSocket("udp4");
+      try {
+        assertLiteralAllowed(host);
+      } catch (blocked) {
+        resolve({ ok: false, msg: (blocked as Error).message, code: "EGRESS_BLOCKED" });
+        return;
+      }
+      const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
       let settled = false;
-      let timer: NodeJS.Timeout;
+      const timer = setTimeout(() => {
+        finish(true, `Sin respuesta de ${host}:${port}/udp en ${timeoutMs}ms (sin rechazo explícito, típico en UDP)`);
+      }, timeoutMs);
 
       const finish = (ok: boolean, msg: string, code?: string): void => {
         if (settled) return;
@@ -103,10 +119,6 @@ export class PortChecker implements ICheckStrategy {
         socket.close();
         resolve({ ok, msg, code });
       };
-
-      timer = setTimeout(() => {
-        finish(true, `Sin respuesta de ${host}:${port}/udp en ${timeoutMs}ms (sin rechazo explícito, típico en UDP)`);
-      }, timeoutMs);
 
       socket.on("error", (err: NodeJS.ErrnoException) => finish(false, err.message, err.code));
       socket.on("message", () => finish(true, `Respuesta UDP recibida de ${host}:${port}`));

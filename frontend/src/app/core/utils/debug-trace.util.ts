@@ -1,5 +1,6 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
-import { DebugTrace } from '../services/debug.service';
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
+import { DebugTrace, TraceDetail } from '../services/debug.service';
 
 export const TRACE_STATUS_COLORS: Record<string, string> = {
   UP: '#10b981',
@@ -10,11 +11,11 @@ export const TRACE_STATUS_COLORS: Record<string, string> = {
 };
 
 /**
- * QA-035/036: convierte el detalle de una traza (DNS, conexión, TLS, HTTP, ping…) en filas
+ * Convierte el detalle de una traza (DNS, conexión, TLS, HTTP, ping…) en filas
  * "etapa → valor" legibles. Compartido por el panel de debug y el modal de "Probar ahora".
  */
 export function describeTraceStages(d: DebugTrace): { label: string; value: string }[] {
-  const det: Record<string, any> = d.result.detail ?? {};
+  const det: TraceDetail = d.result.detail ?? {};
   const out: { label: string; value: string }[] = [];
   const push = (label: string, value: unknown) => {
     if (value !== undefined && value !== null && value !== '') out.push({ label, value: typeof value === 'object' ? JSON.stringify(value) : String(value) });
@@ -26,7 +27,7 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (Array.isArray(det['redirects']) && det['redirects'].length > 0) {
     push(
       'Redirecciones',
-      det['redirects'].map((r: any) => `#${r.hop} ${r.status} → ${r.to} (${r.ms} ms)`).join(' | '),
+      det['redirects'].map((r) => `#${r.hop} ${r.status} → ${r.to} (${r.ms} ms)`).join(' | '),
     );
   }
   if (resp) {
@@ -49,7 +50,7 @@ export function describeTraceStages(d: DebugTrace): { label: string; value: stri
   if (det['dns']) push('Consulta DNS', `${det['dns'].query} (${det['dns'].recordType}) vía ${det['dns'].resolver}${det['dns'].error ? ' — ' + det['dns'].error : ''}`);
   if (det['snmp']) push('SNMP', `${det['snmp'].target}:${det['snmp'].port} ${det['snmp'].version} OID ${det['snmp'].oid}`);
   if (det['hostGatewayFallback']) push('Reintento vía host.docker.internal', det['hostGatewayFallback']);
-  if (det['error']?.chain) push('Cadena de error', det['error'].chain.map((c: any) => `${c.code ?? ''} ${c.message}`.trim()).join(' ← '));
+  if (det['error']?.chain) push('Cadena de error', det['error'].chain.map((c) => `${c.code ?? ''} ${c.message}`.trim()).join(' ← '));
   if (det['systemCode']) push('Código de sistema', det['systemCode']);
   return out;
 }
@@ -61,7 +62,7 @@ export function extractRawDebugLog(d: DebugTrace): string {
   return lines.map((line) => String(line)).join('\n');
 }
 
-/** QA-035: sugerencia por código de error (espejo de backend/src/application/services/check-error-code.ts). */
+/** Sugerencia por código de error (espejo de backend/src/application/services/check-error-code.ts). */
 export const ERROR_CODE_HINTS: Record<string, string> = {
   DNS: 'El nombre no resuelve desde el servidor de Azkin. Revisa el hostname o el DNS que usa el contenedor.',
   CONN_REFUSED: 'El host responde pero el puerto rechaza la conexión: el servicio está detenido o escucha en otro puerto.',
@@ -78,5 +79,6 @@ export const ERROR_CODE_HINTS: Record<string, string> = {
   LATENCY: 'Respondió, pero más lento que el umbral de degradación.',
   ISP_OUTAGE: 'Posible corte de Internet del servidor de Azkin.',
   INVALID_TARGET: 'El objetivo configurado no es válido para este tipo de monitor.',
+  BLOCKED_TARGET: 'El destino está bloqueado por la política de red de Azkin (metadata de la nube, red interna del contenedor o un rango bloqueado por el administrador). Ver AZKIN_EGRESS_* en el .env.',
   UNKNOWN: 'Fallo no clasificado: revisa el mensaje completo.',
 };

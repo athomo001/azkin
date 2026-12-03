@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { MonitorStatus } from "../value-objects/monitor-status";
 
 /** Medición append-only: no tiene identidad propia (sin id en el dominio). */
@@ -12,8 +13,8 @@ export interface IHeartbeat {
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
   isLocalNetworkDown?: boolean;
-  /** QA-036: generado con el monitor en modo debug — fuera del uptime y de los informes. */
+  /** Generado con el monitor en modo debug — fuera del uptime y de los informes. */
   debug?: boolean;
-  /** QA-035: tipo de fallo estructurado (DNS, CONN_REFUSED, TIMEOUT, TLS_SELF_SIGNED…). */
+  /** Tipo de fallo estructurado (DNS, CONN_REFUSED, TIMEOUT, TLS_SELF_SIGNED…). */
   errorCode?: string | null;
 }

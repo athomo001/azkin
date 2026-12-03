@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,9 +20,10 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
+import { TooltipParam } from '../../shared/charts/tooltip-params';
 
 /**
- * QA-036: Ajustes → Debug. Lista los monitores en modo debug (y los que conservan trazas) con sus
+ * Ajustes → Debug. Lista los monitores en modo debug (y los que conservan trazas) con sus
  * estadísticas, y abre la vista de análisis de cada uno: línea de tiempo, tiempos por etapa,
  * errores agrupados, resumen automático, recomendaciones, trazas con su detalle, exportación y
  * borrado. Solo Admin (la pestaña vive dentro de /settings, que ya es exclusiva de Admin).
@@ -397,13 +399,15 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
 
   toggleCheck(id: string): void {
     const next = new Set(this.checked());
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
     this.checked.set(next);
   }
 
   toggleReco(key: string): void {
     const next = new Set(this.recoChecked());
-    next.has(key) ? next.delete(key) : next.add(key);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
     this.recoChecked.set(next);
   }
 
@@ -535,7 +539,7 @@ export class DebugPanelComponent implements OnInit, OnDestroy {
             type: 'scatter',
             symbolSize: 7,
             data: s.series.map((p) => ({ value: p.ping ?? 0, itemStyle: { color: this.color(p.status) }, status: p.status })),
-            tooltip: { formatter: (x: any) => `${x.data.status} · ${x.value} ms` },
+            tooltip: { formatter: (x: TooltipParam) => `${(x.data as { status?: string }).status ?? ''} · ${x.value} ms` },
           },
           { name: 'DNS (ms)', type: 'line', showSymbol: false, data: s.series.map((p) => p.dnsMs), itemStyle: { color: '#38bdf8' } },
           { name: 'Primer byte (ms)', type: 'line', showSymbol: false, data: s.series.map((p) => p.ttfbMs), itemStyle: { color: '#a78bfa' } },

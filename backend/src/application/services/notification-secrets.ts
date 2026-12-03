@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /** Claves de `config` que contienen secretos (nunca deben viajar en texto plano al cliente). */
 export const SENSITIVE_NOTIFICATION_CONFIG_KEYS = ["webhookUrl", "botToken", "smtpPassword"] as const;
 

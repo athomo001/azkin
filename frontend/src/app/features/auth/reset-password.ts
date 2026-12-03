@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -101,7 +102,7 @@ export class ResetPasswordComponent implements OnInit {
   ngOnInit(): void {
     this.token = this.route.snapshot.queryParamMap.get('token') ?? '';
     if (this.token) {
-      // QA-011: el token ya quedó en memoria; se saca de la URL para que no persista en el
+      // El token ya quedó en memoria; se saca de la URL para que no persista en el
       // historial del navegador mientras siga vigente.
       void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     }

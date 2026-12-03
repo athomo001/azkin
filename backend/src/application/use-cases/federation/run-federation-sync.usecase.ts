@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IFederatedMonitorLinkRepository } from "../../ports/repositories/federated-monitor-link-repository";
 import { IFederatedHeartbeatRepository } from "../../ports/repositories/federated-heartbeat-repository";
@@ -13,7 +14,7 @@ import { PropagateSponsorUnlockUseCase } from "../system/propagate-sponsor-unloc
 import { FEDERATION_REPORTING_THRESHOLD_SECONDS } from "./federation-limits";
 
 /**
- * Tick de sondeo periódico entre instancias federadas (AZ-049, slice 2) — mirror exacto de
+ * Tick de sondeo periódico entre instancias federadas — mirror exacto de
  * `RunScheduledReportsUseCase`: itera con try/catch por elemento, un peer caído no detiene el
  * resto. Solo procesa instancias que tengan al menos un `FederatedMonitorLink` (si no hay nada
  * vinculado, no hay nada que sondear ni de qué "reportar").
@@ -84,12 +85,10 @@ export class RunFederationSyncUseCase {
 
           if (this.localHeartbeats) {
             const latestRemoteBeat = heartbeats[heartbeats.length - 1];
-            // `latestRemoteBeat.status` ya es el enum numérico real de `MonitorStatus` (viene tal
-            // cual del peer, ver `SyncedHeartbeat.status: number`) — antes se reconvertía a un
-            // string ("UP"/"DOWN"/"DEGRADED") que el schema de Mongo (`status: Number`) no puede
-            // castear: cada sondeo periódico fallaba con un CastError, el `try/catch` de arriba lo
-            // silenciaba en el log y `markSynced` nunca corría, dejando el monitor importado
-            // congelado sin actualizarse (ver AZ-050).
+            // `latestRemoteBeat.status` ya es el enum numérico de `MonitorStatus` (viene tal cual
+            // del peer, ver `SyncedHeartbeat.status: number`). No convertirlo a "UP"/"DOWN": el
+            // schema (`status: Number`) fallaría con un CastError que el `try/catch` de arriba
+            // silencia, y `markSynced` nunca correría.
             await this.localHeartbeats.save({
               monitorId: link.localMonitorId,
               status: latestRemoteBeat.status,
@@ -100,7 +99,10 @@ export class RunFederationSyncUseCase {
             });
           }
         }
-        await this.links.markSynced(link.id, new Date());
+        // Con latidos, se marca hasta el último recibido: si el par cortó la tanda, el resto llega
+        // en el próximo sondeo en lugar de perderse.
+        const syncedUpTo = heartbeats.length > 0 ? new Date(heartbeats[heartbeats.length - 1].timestamp) : new Date();
+        await this.links.markSynced(link.id, syncedUpTo);
       } catch (err) {
         const msg = getErrorMessage(err);
         logger.error(

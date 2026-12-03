@@ -1,10 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { IFederationClient, RemoteMonitorSummary } from "../../ports/services/federation-client";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 /**
- * Lado que **inicia** la exploración (AZ-049, slice 2): un Admin, desde `/settings`, pide ver los
+ * Lado que **inicia** la exploración: un Admin, desde `/settings`, pide ver los
  * monitores de una instancia ya federada, para decidir cuál vincular con un monitor local.
  */
 export class ListRemoteMonitorsUseCase {

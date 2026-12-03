@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IThemeModeSettingsRepository } from "../../ports/repositories/theme-mode-settings-repository";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IThemeModeSettings } from "../../../domain/entities/theme-mode-settings";

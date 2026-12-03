@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Schema, Types, model } from "mongoose";
 
 export interface HeartbeatDoc {
@@ -28,9 +29,9 @@ const heartbeatSchema = new Schema<HeartbeatDoc>(
     certExpiryAt: { type: Date, default: null },
     domainExpiry: { type: Number, default: null },
     isLocalNetworkDown: { type: Boolean, default: false },
-    // QA-036: beat de un monitor en modo debug (fuera del uptime y de los informes).
+    // Beat de un monitor en modo debug (fuera del uptime y de los informes).
     debug: { type: Boolean, default: false },
-    // QA-035: tipo de fallo estructurado (ver application/services/check-error-code.ts).
+    // Tipo de fallo estructurado (ver application/services/check-error-code.ts).
     errorCode: { type: String, default: null },
   },
   {

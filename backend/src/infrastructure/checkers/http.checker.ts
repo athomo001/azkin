@@ -1,7 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
+import net from "net";
 import tls from "tls";
 import dns from "dns";
-import { Agent, Dispatcher, fetch as undiciFetch, getGlobalDispatcher } from "undici";
+import { Dispatcher, fetch as undiciFetch } from "undici";
+import { assertLiteralAllowed, createSafeAgent, safeDispatcher, safeLookup } from "../security/safe-egress";
+import { readBodySnippet } from "../security/bounded-body";
 import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
@@ -22,7 +26,7 @@ interface CachedEntry<T> {
 interface SslExpiryInfo {
   days: number | null;
   expiresAt: Date | null;
-  /** QA-036: datos del certificado para la traza de debug (mismo sondeo diario, sin conexión extra). */
+  /** Datos del certificado para la traza de debug (mismo sondeo diario, sin conexión extra). */
   cert?: TlsCertSummary | null;
 }
 
@@ -42,6 +46,8 @@ export interface TlsCertSummary {
 
 /** Tope del fragmento de body guardado en la traza de debug. */
 export const DEBUG_BODY_SNIPPET_BYTES = 2048;
+/** Máximo de body que se lee para buscar la keyword. */
+export const KEYWORD_BODY_MAX_BYTES = 5 * 1024 * 1024;
 
 interface DomainExpiryInfo {
   days: number | null;
@@ -161,12 +167,14 @@ async function withDailyCache<T>(
 function getSslExpiryInfo(host: string, port = 443): Promise<SslExpiryInfo> {
   return new Promise((resolve) => {
     try {
+      assertLiteralAllowed(host);
       const socket = tls.connect(
         {
           host,
           port,
-          servername: host,
+          servername: net.isIP(host) ? undefined : host,
           rejectUnauthorized: false,
+          lookup: safeLookup,
         },
         () => {
           const cert = socket.getPeerCertificate();
@@ -280,17 +288,17 @@ async function getCachedDomainExpiry(hostname: string): Promise<DomainExpiryInfo
 }
 
 /**
- * Agent compartido para monitores con `ignoreTls` (QA-031). Un solo pool para todo el proceso:
+ * Agent compartido para monitores con `ignoreTls`. Un solo pool para todo el proceso:
  * reutiliza conexiones keep-alive y limita las simultáneas por origen, para no saturar equipos
  * con pocas conexiones HTTPS disponibles (BMCs, paneles de hipervisores).
  */
-const INSECURE_TLS_AGENT = new Agent({
-  connect: { rejectUnauthorized: false },
+const INSECURE_TLS_AGENT = createSafeAgent({
+  tls: { rejectUnauthorized: false },
   keepAliveTimeout: 4_000,
   connections: 2,
 });
 
-/** Libera el body de una respuesta que no se va a leer (QA-031). Nunca lanza. */
+/** Libera el body de una respuesta que no se va a leer. Nunca lanza. */
 export async function discardResponseBody(res: { body: ReadableStream<Uint8Array> | null }): Promise<void> {
   try {
     await res.body?.cancel();
@@ -367,7 +375,7 @@ function describeErrorChain(error: unknown): { message: string; code: string | n
   return chain;
 }
 
-/** Sockets abiertos/ocupados hacia el origen del objetivo, según el pool de undici (QA-031). */
+/** Sockets abiertos/ocupados hacia el origen del objetivo, según el pool de undici. */
 function snapshotConnections(dispatcher: Dispatcher, origin: string): Record<string, number> | null {
   try {
     const stats = (dispatcher as unknown as { stats?: Record<string, Record<string, number>> }).stats;
@@ -386,32 +394,6 @@ function snapshotConnections(dispatcher: Dispatcher, origin: string): Record<str
   }
 }
 
-/** Lee como mucho `maxBytes` del body y libera el resto de la conexión. */
-async function readBodySnippet(res: { body: ReadableStream<Uint8Array> | null }, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
-  if (!res.body) return { text: "", truncated: false };
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let truncated = false;
-  try {
-    while (size < maxBytes) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
-    }
-    if (size >= maxBytes) truncated = true;
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // ya cerrado
-    }
-  }
-  const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
-  return { text: buffer.subarray(0, maxBytes).toString("utf8"), truncated };
-}
-
 /**
  * Estrategia de chequeo para peticiones HTTP/HTTPS (HttpChecker).
  * Soporta headers dinámicos, evasión de WAF de Cloudflare, bypass de certificados SSL (ignoreTls),
@@ -420,7 +402,15 @@ async function readBodySnippet(res: { body: ReadableStream<Uint8Array> | null },
 export class HttpChecker implements ICheckStrategy {
   readonly type = "http" as const;
 
-  constructor(private readonly timeoutMs = 15_000) {} // Timeout máximo de 15 segundos según spec
+  /**
+   * @param timeoutMs tope por petición (15 s según spec).
+   * @param defaultDispatcher dispatcher de las peticiones con validación TLS; por defecto el que
+   *   aplica la política de salida. Los tests inyectan uno mockeado.
+   */
+  constructor(
+    private readonly timeoutMs = 15_000,
+    private readonly defaultDispatcher: () => Dispatcher = () => safeDispatcher,
+  ) {}
 
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     const debug = options.debug === true;
@@ -434,11 +424,11 @@ export class HttpChecker implements ICheckStrategy {
       ...monitor.headers,
     };
 
-    // QA-031: un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
-    // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
-    const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : undefined;
+    // Un único Agent compartido para ignoreTls: uno por chequeo dejaría pools huérfanos y
+    // un handshake TLS completo cada vez.
+    const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : this.defaultDispatcher();
 
-    // QA-036: detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
+    // Detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
     // conexión contra el equipo) y se toma una foto de los sockets ya abiertos hacia ese origen.
     const rawLog = debug ? new RawDebugLogger() : undefined;
     const detail: CheckDetail | undefined = debug ? { stages: {}, rawLog: rawLog!.entries() } : undefined;
@@ -450,9 +440,9 @@ export class HttpChecker implements ICheckStrategy {
       rawLog.log(
         monitor.ignoreTls
           ? "* Dispatcher: INSECURE_TLS_AGENT (rejectUnauthorized=false, keepAliveTimeout=4000ms, connections=2)"
-          : "* Dispatcher: undici global dispatcher (validación TLS estricta)",
+          : "* Dispatcher: con validación TLS estricta",
       );
-      await this.collectPreRequestDetail(monitor, dispatcher ?? getGlobalDispatcher(), detail, rawLog);
+      await this.collectPreRequestDetail(monitor, dispatcher, detail, rawLog);
       detail.request = {
         method: "GET",
         url: safeTarget,
@@ -462,9 +452,8 @@ export class HttpChecker implements ICheckStrategy {
       };
     }
 
-    // QA-033: el timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
-    // del sondeo SSL/RDAP (hasta 4 s + 8 s en cada miss de caché), lo que inflaba el `ping`
-    // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
+    // El timeout y la latencia cubren SOLO la petición HTTP real: incluir el sondeo SSL/RDAP
+    // (hasta 4 s + 8 s sin caché) inflaría el `ping` (falsos DEGRADED) y consumiría el timeout.
     const start = performance.now();
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -480,11 +469,11 @@ export class HttpChecker implements ICheckStrategy {
     }
 
     // Metadata SSL/WHOIS DESPUÉS de la petición (no en paralelo ni antes): así nunca se abre una
-    // segunda conexión contra el equipo mientras se lo está chequeando (QA-031/033).
+    // segunda conexión contra el equipo mientras se lo está chequeando.
     const { cert, ...metadata } = await collectHttpMetadata(monitor.target);
     if (detail) {
       detail.tls = cert;
-      detail.connectionsAfter = snapshotConnections(dispatcher ?? getGlobalDispatcher(), safeOrigin(monitor.target));
+      detail.connectionsAfter = snapshotConnections(dispatcher, safeOrigin(monitor.target));
       if (rawLog) {
         if (cert) {
           rawLog.log(
@@ -553,7 +542,7 @@ export class HttpChecker implements ICheckStrategy {
   private async fetchFollowingRedirectsInDebug(
     monitor: IMonitor,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     signal: AbortSignal,
     rawLog: RawDebugLogger,
     detail: CheckDetail,
@@ -619,7 +608,7 @@ export class HttpChecker implements ICheckStrategy {
   private async request(
     monitor: IMonitor,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     signal: AbortSignal,
     start: number,
     detail?: CheckDetail,
@@ -680,15 +669,20 @@ export class HttpChecker implements ICheckStrategy {
       }
 
       if (monitor.keyword) {
-        const bodyText = await res.text();
-        const contains = bodyText.includes(monitor.keyword);
+        // El body se lee con tope: un objetivo que devuelve gigas no puede agotar la memoria.
+        const body = await readBodySnippet(res, KEYWORD_BODY_MAX_BYTES);
+        const contains = body.text.includes(monitor.keyword);
         if (detail) {
           const totalMs = Math.round(performance.now() - start);
           (detail.response as Record<string, unknown>).totalMs = totalMs;
-          detail.body = { snippet: bodyText.slice(0, DEBUG_BODY_SNIPPET_BYTES), truncated: bodyText.length > DEBUG_BODY_SNIPPET_BYTES, bytes: Buffer.byteLength(bodyText) };
+          detail.body = {
+            snippet: body.text.slice(0, DEBUG_BODY_SNIPPET_BYTES),
+            truncated: body.truncated || body.bytes > DEBUG_BODY_SNIPPET_BYTES,
+            bytes: body.bytes,
+          };
           detail.keyword = { keyword: monitor.keyword, method: monitor.keywordMethod ?? "presence", found: contains };
           rawLog?.log(
-            `* Body leído (${Buffer.byteLength(bodyText)} bytes en ${totalMs} ms) | Keyword "${monitor.keyword}" (${monitor.keywordMethod ?? "presence"}): ${contains ? "ENCONTRADA" : "NO encontrada"}`,
+            `* Body leído (${body.bytes} bytes${body.truncated ? `, cortado en ${KEYWORD_BODY_MAX_BYTES}` : ""} en ${totalMs} ms) | Keyword "${monitor.keyword}" (${monitor.keywordMethod ?? "presence"}): ${contains ? "ENCONTRADA" : "NO encontrada"}`,
           );
         }
 
@@ -699,7 +693,7 @@ export class HttpChecker implements ICheckStrategy {
           return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"` };
         }
       } else {
-        // QA-031: sin keyword el body no se necesita, pero hay que liberarlo: un body sin
+        // Sin keyword el body no se necesita, pero hay que liberarlo: un body sin
         // consumir retiene la conexión hasta el GC, y en equipos con pocas conexiones HTTPS
         // simultáneas (iLO/XCC/iDRAC, Proxmox) eso termina en timeouts/ECONNRESET intermitentes.
         await this.finishBody(res, detail, start, rawLog);
@@ -729,7 +723,7 @@ export class HttpChecker implements ICheckStrategy {
     }
   }
 
-  /** Sin debug descarta el body (QA-031); en debug guarda hasta 2 KB y libera el resto. */
+  /** Sin debug descarta el body; en debug guarda hasta 2 KB y libera el resto. */
   private async finishBody(
     res: { body: ReadableStream<Uint8Array> | null },
     detail: CheckDetail | undefined,
@@ -764,7 +758,7 @@ export class HttpChecker implements ICheckStrategy {
     monitor: IMonitor,
     originalError: unknown,
     headers: Record<string, string>,
-    dispatcher: Agent | undefined,
+    dispatcher: Dispatcher,
     start: number,
     detail?: CheckDetail,
     rawLog?: RawDebugLogger,

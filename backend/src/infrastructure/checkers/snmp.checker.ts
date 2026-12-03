@@ -1,9 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import dgram from "dgram";
 import { CheckOptions, CheckResult, ICheckStrategy } from "../../application/ports/services/check-strategy";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
 import { getErrorMessage } from "../../application/services/get-error-message";
+import { assertLiteralAllowed, safeUdpLookup } from "../security/safe-egress";
 
 /**
  * Genera un buffer para un SNMP GetRequest v1/v2c (BER ASN.1 encoding).
@@ -91,7 +93,7 @@ export class SnmpChecker implements ICheckStrategy {
     const result = await this.run(monitor);
     if (!options.debug) return result;
     rawLog?.log(`* Resultado SNMP: ok=${result.ok} ms=${result.ping ?? "?"} — ${result.msg ?? ""}`);
-    // QA-036: parámetros de la consulta para la traza (nunca la community ni las claves v3).
+    // Parámetros de la consulta para la traza (nunca la community ni las claves v3).
     return {
       ...result,
       detail: {
@@ -109,6 +111,11 @@ export class SnmpChecker implements ICheckStrategy {
   }
 
   private async run(monitor: IMonitor): Promise<CheckResult> {
+    try {
+      assertLiteralAllowed(monitor.target);
+    } catch (blocked) {
+      return { ok: false, ping: null, msg: (blocked as Error).message };
+    }
     const start = performance.now();
     const port = monitor.snmpPort || 161;
     const community = monitor.snmpCommunity || "public";
@@ -118,7 +125,7 @@ export class SnmpChecker implements ICheckStrategy {
     // ya que v3 requiere cifrado complejo (USM) que sin librerías nativas es inviable.
     if (monitor.snmpVersion === "v3") {
       return new Promise<CheckResult>((resolve) => {
-        const socket = dgram.createSocket("udp4");
+        const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
         let resolved = false;
 
         const timer = setTimeout(() => {
@@ -157,7 +164,7 @@ export class SnmpChecker implements ICheckStrategy {
     }
 
     return new Promise<CheckResult>((resolve) => {
-      const socket = dgram.createSocket("udp4");
+      const socket = dgram.createSocket({ type: "udp4", lookup: safeUdpLookup });
       let resolved = false;
 
       const timer = setTimeout(() => {

@@ -1,12 +1,11 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, signal } from '@angular/core';
 
 /**
  * Estado y aplicación del tema claro/oscuro, centralizado para toda la app.
- * Antes solo DashboardComponent aplicaba la clase 'light-theme' a <body>,
- * así que refrescar en /settings o /profile dejaba la UI en oscuro pese a que
- * localStorage decía 'light'. Ahora se aplica desde el componente raíz (app.ts),
- * sin importar la ruta de entrada.
+ * Se aplica desde el componente raíz (app.ts) para que la clase 'light-theme' de <body>
+ * respete localStorage sin importar la ruta de entrada (/settings, /profile, …).
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
@@ -25,7 +24,9 @@ export class ThemeService {
    * soporta View Transitions API, anima un círculo que crece desde el cursor.
    */
   toggle(event?: MouseEvent): void {
-    const doc = document as any;
+    const doc = document as Document & {
+      startViewTransition?: (update: () => void) => { ready: Promise<void> };
+    };
     const isLight = !this.isLightTheme();
     localStorage.setItem('azkin-theme', isLight ? 'light' : 'dark');
 

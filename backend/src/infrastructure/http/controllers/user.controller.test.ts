@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Request, Response } from "express";
@@ -7,8 +8,11 @@ import { IUserRepository } from "../../../application/ports/repositories/user-re
 import { IPasswordHasher } from "../../../application/ports/services/security";
 import { IAuditLogRepository, RecordAuditLogData } from "../../../application/ports/repositories/audit-log-repository";
 import { IUser } from "../../../domain/entities/user";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../../../domain/errors/domain-error";
+import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 import { errorHandler } from "../middlewares/error-handler";
+import { validateBody } from "../middlewares/validate";
+import { changeOwnPasswordSchema, changeViewerPasswordSchema } from "../schemas/user.schema";
+import { stub } from "../../../test-support/stub";
 
 function makeUser(overrides: Partial<IUser> = {}): IUser {
   return {
@@ -26,7 +30,7 @@ function makeUser(overrides: Partial<IUser> = {}): IUser {
 
 function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditLogData[] } {
   const calls: RecordAuditLogData[] = [];
-  const auditLog: IAuditLogRepository = {
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => {
       calls.push(data);
       return { id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data } as never;
@@ -34,7 +38,7 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { auditLog, calls };
 }
 
@@ -71,11 +75,11 @@ function makeController(usersRepo: IUserRepository, hasher: IPasswordHasher, aud
     hasher,
     auditLog,
     {} as never,
-    { sign: (_userId: string, _role: string, type: string) => `fake-${type}`, verify: () => ({}) } as never,
+    { start: async () => ({ token: "fake-access", refreshToken: "fake-refresh" }), endAll: async () => 0 } as never,
   );
 }
 
-test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin (AZ-053)", async () => {
+test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin", async () => {
   const viewer = makeUser({ id: "viewer-1", role: "viewer", adminId: "other-admin" });
   const usersRepo: IUserRepository = {
     findById: async () => viewer,
@@ -88,7 +92,7 @@ test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin (AZ-053)"
   const req = { params: { id: "viewer-1" }, body: { newPassword: "nuevaPass123" }, userId: "admin-actor" } as unknown as Request;
   const res = makeRes();
 
-  // AZ-053 + fix de bug: el controller lanza NotFoundError (en vez de escribir la respuesta a
+  // el controller lanza NotFoundError (en vez de escribir la respuesta a
   // mano) para que errorHandler la traduzca al envelope real `{error:{code,message}}` — antes
   // devolvía `{error: "string"}`, que el frontend no sabía leer (mostraba siempre el mensaje
   // genérico de fallback, dando la sensación de que "no pasaba nada").
@@ -116,21 +120,23 @@ test("resetAdminPassword aplica el cambio si el id objetivo es un Admin real", a
   assert.equal(calls[0].action, "ADMIN_PASSWORD_RESET");
 });
 
-test("changeOwnPassword rechaza sin currentPassword", async () => {
-  const user = makeUser();
-  const usersRepo: IUserRepository = { findById: async () => user } as unknown as IUserRepository;
+test("changeOwnPassword: el schema rechaza la petición sin currentPassword", () => {
+  const result = changeOwnPasswordSchema.safeParse({ newPassword: "nuevaPass123" });
+  assert.equal(result.success, false);
+});
+
+test("Un admin no puede fijarse una contraseña de menos de 12 caracteres", async () => {
+  const admin = makeUser({ role: "admin" });
+  const usersRepo: IUserRepository = { findById: async () => admin } as unknown as IUserRepository;
   const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => true };
   const { auditLog, calls } = makeAuditLogSpy();
-
   const controller = makeController(usersRepo, hasher, auditLog);
-  const req = { userId: "user-1", body: { newPassword: "nuevaPass123" } } as unknown as Request;
-  const res = makeRes();
-
-  await assert.rejects(() => controller.changeOwnPassword(req, res), ValidationError);
+  const req = { userId: "user-1", body: { currentPassword: "actual", newPassword: "corta12345" } } as unknown as Request;
+  await assert.rejects(() => controller.changeOwnPassword(req, makeRes()), /12 caracteres/);
   assert.equal(calls.length, 0);
 });
 
-test("changeOwnPassword rechaza con currentPassword incorrecta (401, AZ-057)", async () => {
+test("changeOwnPassword rechaza con currentPassword incorrecta (401)", async () => {
   const user = makeUser();
   const usersRepo: IUserRepository = { findById: async () => user } as unknown as IUserRepository;
   const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => false };
@@ -158,7 +164,7 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   const { auditLog, calls } = makeAuditLogSpy();
 
   const controller = makeController(usersRepo, hasher, auditLog);
-  const req = { userId: "user-1", headers: {}, body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
+  const req = { userId: "user-1", headers: {}, get: () => undefined, body: { currentPassword: "actual123", newPassword: "nuevaPass123" } } as unknown as Request;
   const res = makeRes();
 
   await controller.changeOwnPassword(req, res);
@@ -167,39 +173,22 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   assert.equal(changedTo, "hashed:nuevaPass123");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].action, "OWN_PASSWORD_CHANGE");
-  // QA-004: el cambio invalida todas las sesiones; el controller reemite la sesión actual.
+  // El cambio invalida todas las sesiones; el controller reemite la sesión actual.
   assert.equal((res.body as { token?: string }).token, "fake-access");
 });
 
-test("bug real reportado: una contraseña sin número/letra ya llega al frontend con el mensaje real, no el genérico de fallback", async () => {
-  // Antes de este fix, resetAdminPassword/changeOwnPassword/changeViewerPassword respondían con
-  // `res.json({ error: "mensaje" })` a mano — un envelope distinto al que produce `errorHandler`
-  // para el resto de la API (`{ error: { code, message } }`). El frontend (`extractApiErrorMessage`)
-  // solo sabe leer este último, así que cualquier rechazo de estos 3 endpoints mostraba siempre el
-  // toast genérico ("Error al cambiar contraseña.") sin explicar el motivo real — de ahí el reporte
-  // "el botón no funciona, nunca sé si cambió la clave". Este test reproduce el flujo completo
-  // controller → errorHandler → JSON final, como lo vería el navegador.
-  const viewer = makeUser({ id: "viewer-1", role: "viewer", adminId: "admin-1" });
-  const usersRepo: IUserRepository = {
-    findViewerById: async () => viewer,
-  } as unknown as IUserRepository;
-  const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => true };
-  const { auditLog } = makeAuditLogSpy();
-
-  const controller = makeController(usersRepo, hasher, auditLog);
-  const req = {
-    userId: "admin-1",
-    params: { id: "viewer-1" },
-    body: { newPassword: "12345678" }, // 8 caracteres, pasa el viejo check de longitud, pero sin letra
-  } as unknown as Request;
+test("una contraseña sin número/letra llega al frontend con el mensaje real, no el genérico de fallback", async () => {
+  // Los endpoints de contraseña deben responder con el envelope de `errorHandler`
+  // (`{ error: { code, message } }`), el único que lee `extractApiErrorMessage`; con otro, el toast
+  // muestra el mensaje genérico sin el motivo. Recorre controller → errorHandler → JSON final.
+  // La política se valida en el borde (validateBody); el envelope de error es el mismo.
+  const req = { body: { newPassword: "12345678" } } as unknown as Request; // 8 caracteres, sin letra
   const res = makeRes();
 
   let caught: unknown;
-  try {
-    await controller.changeViewerPassword(req, res);
-  } catch (err) {
+  validateBody(changeViewerPasswordSchema)(req, res, (err?: unknown) => {
     caught = err;
-  }
+  });
   assert.ok(caught instanceof ValidationError);
 
   errorHandler(caught, req, res, () => undefined);
@@ -207,5 +196,7 @@ test("bug real reportado: una contraseña sin número/letra ya llega al frontend
   assert.equal(res.statusCode, 400);
   const body = res.body as { error: { code: string; message: string } };
   assert.equal(body.error.code, "VALIDATION_ERROR");
-  assert.match(body.error.message, /letra.*número|número.*letra/);
+  assert.equal(body.error.message, "Validation failed");
+  const details = (body.error as { details?: { message: string }[] }).details ?? [];
+  assert.match(details[0]?.message ?? "", /letra.*número|número.*letra/);
 });

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +11,7 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
- * Pestaña "Mantenimiento": crea/edita ventanas de silenciado de alertas (AZ-040), con alcance
+ * Pestaña "Mantenimiento": crea/edita ventanas de silenciado de alertas, con alcance
  * granular (todo/grupo/monitor — mismo selector que los permisos de Viewer) y modo inmediato o
  * programado. La UI de gestión es exclusiva de Admin; el efecto (badge "En mantenimiento") lo ven
  * todos los roles a través del estado normal del monitor.

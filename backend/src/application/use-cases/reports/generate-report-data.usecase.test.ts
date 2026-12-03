@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GenerateReportDataUseCase } from "./generate-report-data.usecase";
@@ -6,6 +7,7 @@ import { IMonitorRepository } from "../../ports/repositories/monitor-repository"
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { AvailabilityStats } from "../../services/availability-report-calculator";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -28,7 +30,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 }
 
 function makeMonitorRepo(monitors: IMonitor[]): IMonitorRepository {
-  return {
+  return stub<IMonitorRepository>({
     create: async () => { throw new Error("not implemented"); },
     findAll: async () => monitors,
     findById: async () => null,
@@ -38,13 +40,13 @@ function makeMonitorRepo(monitors: IMonitor[]): IMonitorRepository {
     deleteAll: async () => 0,
     findAllActive: async () => monitors,
     distinctTags: async () => [],
-  };
+  });
 }
 
 function makeHeartbeatRepo(
   statsByRange: (monitorIds: string[], from: Date, to: Date) => Record<string, AvailabilityStats>,
 ): IHeartbeatRepository {
-  return {
+  return stub<IHeartbeatRepository>({
     save: async () => undefined,
     findLast24h: async () => [],
     findHistory: async () => [],
@@ -53,7 +55,7 @@ function makeHeartbeatRepo(
     getSummaries: async () => ({}),
     findLastEventsForMonitors: async () => [],
     getAvailabilityReport: async (monitorIds, from, to) => statsByRange(monitorIds, from, to),
-  };
+  });
 }
 
 test("GenerateReportDataUseCase arma Top de indisponibilidad, zero-incident y KPIs con trend", async () => {

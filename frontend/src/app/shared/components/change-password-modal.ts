@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Component, inject, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../../core/services/language.service';
@@ -15,7 +16,7 @@ import { LanguageService } from '../../core/services/language.service';
   template: `
     @if (open()) {
       <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" (click)="cancel.emit()"></div>
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" (click)="cancelled.emit()"></div>
         <div class="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl max-w-sm w-full shadow-2xl relative z-10 animate-fade-in space-y-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-full bg-orange-500/10 border border-orange-500/20 text-orange-500 flex items-center justify-center">
@@ -34,7 +35,7 @@ import { LanguageService } from '../../core/services/language.service';
               class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500">
           </div>
           <div class="flex gap-3 pt-2">
-            <button (click)="cancel.emit()" class="flex-1 py-2 bg-zinc-950 border border-zinc-850 hover:bg-zinc-900 rounded-xl text-xs font-bold transition-all text-zinc-300">{{ lang.t('common.cancel') }}</button>
+            <button (click)="cancelled.emit()" class="flex-1 py-2 bg-zinc-950 border border-zinc-850 hover:bg-zinc-900 rounded-xl text-xs font-bold transition-all text-zinc-300">{{ lang.t('common.cancel') }}</button>
             <button (click)="save.emit()" class="flex-1 py-2 bg-orange-600 hover:bg-orange-500 rounded-xl text-xs font-bold transition-all shadow-md">{{ lang.t('common.save') }}</button>
           </div>
         </div>
@@ -58,6 +59,6 @@ export class ChangePasswordModalComponent {
   readonly password = input('');
 
   readonly passwordChange = output<string>();
-  readonly cancel = output<void>();
+  readonly cancelled = output<void>();
   readonly save = output<void>();
 }

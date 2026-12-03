@@ -1,11 +1,12 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { DnsLookupUseCase } from "../../../application/use-cases/tools/dns-lookup.usecase";
 import { DnsReverseLookupUseCase } from "../../../application/use-cases/tools/dns-reverse-lookup.usecase";
 import { ForbiddenError } from "../../../domain/errors/domain-error";
 
 /**
- * QA-024: elegir el servidor DNS a consultar permite usar el backend para sondear la red interna
+ * Elegir el servidor DNS a consultar permite usar el backend para sondear la red interna
  * (qué hosts responden DNS, qué nombres internos existen). Solo un Admin puede elegir resolver;
  * un Viewer consulta siempre contra el resolver del sistema.
  */

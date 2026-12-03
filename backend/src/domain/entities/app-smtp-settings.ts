@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Configuración de qué SMTP usa la aplicación (correo de recuperación de contraseña).
  * Si `notificationChannelId` es null, se usa el SMTP definido por variables de entorno

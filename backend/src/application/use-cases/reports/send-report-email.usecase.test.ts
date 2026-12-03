@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSummaryHtml } from "./send-report-email.usecase";
@@ -29,14 +30,14 @@ function makeReportData(overrides: Partial<IReportData> = {}): IReportData {
   };
 }
 
-test("buildSummaryHtml (AZ-058) escapa HTML en el nombre del informe", () => {
+test("buildSummaryHtml escapa HTML en el nombre del informe", () => {
   const html = buildSummaryHtml(makeReportData({ definitionName: '<img src=x onerror="alert(1)">' }));
 
   assert.ok(!html.includes("<img src=x onerror"), "no debe interpolar el tag crudo");
   assert.ok(html.includes("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"), "debe escapar las entidades HTML");
 });
 
-test("buildSummaryHtml (AZ-058) escapa HTML en el nombre de un monitor del Top de indisponibilidad", () => {
+test("buildSummaryHtml escapa HTML en el nombre de un monitor del Top de indisponibilidad", () => {
   const html = buildSummaryHtml(
     makeReportData({
       topOffenders: [

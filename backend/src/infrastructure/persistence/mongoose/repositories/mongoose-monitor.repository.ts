@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { HydratedDocument, Types } from "mongoose";
 import {
   CreateMonitorData,
@@ -8,8 +9,11 @@ import {
 import { IMonitor } from "../../../../domain/entities/monitor";
 import { MonitorDoc, MonitorModel } from "../schemas/monitor.schema";
 import { toDomainId } from "../to-domain-id";
+import { PLAINTEXT_SECRETS, StoredSecrets } from "../stored-secrets";
 
 export class MongooseMonitorRepository implements IMonitorRepository {
+  constructor(private readonly secrets: StoredSecrets = PLAINTEXT_SECRETS) {}
+
   async create(data: CreateMonitorData): Promise<IMonitor> {
     const doc = await MonitorModel.create({
       userId: new Types.ObjectId(data.userId),
@@ -33,16 +37,16 @@ export class MongooseMonitorRepository implements IMonitorRepository {
       
       // SNMP fields mapping
       snmpVersion: data.snmpVersion,
-      snmpCommunity: data.snmpCommunity,
+      snmpCommunity: this.secrets.sealMonitorFields({ snmpCommunity: data.snmpCommunity }).snmpCommunity,
       snmpPort: data.snmpPort,
       snmpOid: data.snmpOid,
       snmpV3Username: data.snmpV3Username,
       snmpV3AuthProtocol: data.snmpV3AuthProtocol,
-      snmpV3AuthKey: data.snmpV3AuthKey,
+      snmpV3AuthKey: this.secrets.sealMonitorFields({ snmpV3AuthKey: data.snmpV3AuthKey }).snmpV3AuthKey,
       snmpV3PrivProtocol: data.snmpV3PrivProtocol,
-      snmpV3PrivKey: data.snmpV3PrivKey,
+      snmpV3PrivKey: this.secrets.sealMonitorFields({ snmpV3PrivKey: data.snmpV3PrivKey }).snmpV3PrivKey,
 
-      headers: data.headers ? new Map(Object.entries(data.headers)) : new Map(),
+      headers: data.headers ? new Map(Object.entries(this.secrets.sealHeaders(data.headers))) : new Map(),
       userAgent: data.userAgent,
       ignoreTls: data.ignoreTls,
       sameHostAsAzkin: data.sameHostAsAzkin,
@@ -85,12 +89,12 @@ export class MongooseMonitorRepository implements IMonitorRepository {
     if (!Types.ObjectId.isValid(id)) return null;
 
     const { notificationIds, headers, ...rest } = data;
-    const updateObj: Partial<MonitorDoc> = { ...rest };
+    const updateObj: Partial<MonitorDoc> = this.secrets.sealMonitorFields({ ...rest } as Record<string, unknown>) as Partial<MonitorDoc>;
     if (notificationIds) {
       updateObj.notificationIds = notificationIds.map((nid) => new Types.ObjectId(nid));
     }
     if (headers) {
-      updateObj.headers = new Map(Object.entries(headers));
+      updateObj.headers = new Map(Object.entries(this.secrets.sealHeaders(headers)));
     }
 
     const doc = await MonitorModel.findOneAndUpdate({ _id: id }, updateObj, { new: true });
@@ -141,7 +145,7 @@ export class MongooseMonitorRepository implements IMonitorRepository {
       tags: doc.tags,
       isActive: doc.isActive,
       notificationIds: (doc.notificationIds ?? []).map((id) => String(id)),
-      headers: doc.headers ? Object.fromEntries(doc.headers) : {},
+      headers: doc.headers ? this.secrets.openHeaders(Object.fromEntries(doc.headers)) : {},
       userAgent: doc.userAgent,
       ignoreTls: doc.ignoreTls,
       sameHostAsAzkin: doc.sameHostAsAzkin,
@@ -164,14 +168,14 @@ export class MongooseMonitorRepository implements IMonitorRepository {
       
       // SNMP domain fields
       snmpVersion: doc.snmpVersion,
-      snmpCommunity: doc.snmpCommunity,
+      snmpCommunity: this.secrets.openMonitorFields({ snmpCommunity: doc.snmpCommunity }).snmpCommunity,
       snmpPort: doc.snmpPort,
       snmpOid: doc.snmpOid,
       snmpV3Username: doc.snmpV3Username,
-      snmpV3AuthProtocol: doc.snmpV3AuthProtocol as any,
-      snmpV3AuthKey: doc.snmpV3AuthKey,
-      snmpV3PrivProtocol: doc.snmpV3PrivProtocol as any,
-      snmpV3PrivKey: doc.snmpV3PrivKey,
+      snmpV3AuthProtocol: doc.snmpV3AuthProtocol as IMonitor["snmpV3AuthProtocol"],
+      snmpV3AuthKey: this.secrets.openMonitorFields({ snmpV3AuthKey: doc.snmpV3AuthKey }).snmpV3AuthKey,
+      snmpV3PrivProtocol: doc.snmpV3PrivProtocol as IMonitor["snmpV3PrivProtocol"],
+      snmpV3PrivKey: this.secrets.openMonitorFields({ snmpV3PrivKey: doc.snmpV3PrivKey }).snmpV3PrivKey,
 
       importedFromFederatedInstanceId: doc.importedFromFederatedInstanceId ? String(doc.importedFromFederatedInstanceId) : null,
       lastOutageStartedAt: doc.lastOutageStartedAt ?? null,

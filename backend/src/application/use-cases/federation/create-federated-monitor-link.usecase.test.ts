@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CreateFederatedMonitorLinkUseCase } from "./create-federated-monitor-link.usecase";
@@ -10,6 +11,7 @@ import { IFederatedInstance } from "../../../domain/entities/federated-instance"
 import { IFederatedMonitorLink } from "../../../domain/entities/federated-monitor-link";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeInstance(overrides: Partial<IFederatedInstance> = {}): IFederatedInstance {
   return {
@@ -63,7 +65,7 @@ function makeLink(overrides: Partial<IFederatedMonitorLink> = {}): IFederatedMon
 
 function makeFakes(opts: { monitor?: IMonitor | null; instance?: IFederatedInstance | null } = {}) {
   const created: unknown[] = [];
-  const links: IFederatedMonitorLinkRepository = {
+  const links = stub<IFederatedMonitorLinkRepository>({
     create: async (data) => {
       created.push(data);
       return makeLink(data);
@@ -74,8 +76,8 @@ function makeFakes(opts: { monitor?: IMonitor | null; instance?: IFederatedInsta
     findByFederatedInstanceId: async () => [],
     delete: async () => true,
     markSynced: async () => undefined,
-  };
-  const federatedInstances: IFederatedInstanceRepository = {
+  });
+  const federatedInstances = stub<IFederatedInstanceRepository>({
     create: async () => makeInstance(),
     findAll: async () => [],
     findById: async () => (opts.instance === undefined ? makeInstance() : opts.instance),
@@ -84,8 +86,8 @@ function makeFakes(opts: { monitor?: IMonitor | null; instance?: IFederatedInsta
     findAllActive: async () => [],
     markSyncSuccess: async () => undefined,
     setNotifiedDown: async () => undefined,
-  };
-  const monitors: IMonitorRepository = {
+  });
+  const monitors = stub<IMonitorRepository>({
     create: async () => makeMonitor(),
     findAll: async () => [],
     findById: async () => (opts.monitor === undefined ? makeMonitor() : opts.monitor),
@@ -95,13 +97,13 @@ function makeFakes(opts: { monitor?: IMonitor | null; instance?: IFederatedInsta
     deleteAll: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
-  const auditLog: IAuditLogRepository = {
+  });
+  const auditLog = stub<IAuditLogRepository>({
     record: async (data) => ({ id: "audit-1", createdAt: new Date(), ...data }),
     listRecent: async () => [],
     listAll: async () => [],
     deleteAll: async () => 0,
-  };
+  });
   return { links, federatedInstances, monitors, auditLog, created };
 }
 

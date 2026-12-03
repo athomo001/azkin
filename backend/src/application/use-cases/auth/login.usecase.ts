@@ -1,14 +1,18 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUserRepository } from "../../ports/repositories/user-repository";
-import { IPasswordHasher, ITokenService } from "../../ports/services/security";
+import { IPasswordHasher } from "../../ports/services/security";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { AccountBlockedError, InvalidCredentialsError } from "../../../domain/errors/domain-error";
-import { AuthOutput } from "../../dtos/auth-output";
-import { issueSessionTokens } from "../../services/session-tokens";
+import { AuthOutput, toUserOutput } from "../../dtos/auth-output";
+import { AuthSessionService, SessionMeta } from "../../services/auth-sessions";
+import { AttemptThrottle, throttleKey } from "../../services/attempt-throttle";
+import { boundIdentifier, maskUnknownIdentifier } from "../../services/attempted-identifier";
 
 export interface LoginInput {
   identifier: string;
   password: string;
+  meta?: SessionMeta;
 }
 
 /**
@@ -19,8 +23,9 @@ export class LoginUseCase {
   constructor(
     private readonly users: IUserRepository,
     private readonly hasher: IPasswordHasher,
-    private readonly tokens: ITokenService,
+    private readonly sessions: AuthSessionService,
     private readonly auditLog: IAuditLogRepository,
+    private readonly throttle: AttemptThrottle,
   ) {}
 
   /** Hash de una contraseña ficticia, generado una vez con el mismo costo que los reales. */
@@ -28,9 +33,14 @@ export class LoginUseCase {
 
   async execute(input: LoginInput): Promise<AuthOutput> {
     const user = await this.users.findByIdentifier(input.identifier);
+    // Límite por cuenta, además del límite por IP de la ruta. Un identificador que no
+    // existe se limita igual, para que la respuesta no revele si la cuenta existe.
+    const attemptKey = user ? throttleKey("login-user", user.id) : throttleKey("login-identifier", input.identifier);
+    await this.throttle.consume(attemptKey);
+
     // Mensaje genérico: no revela si el identificador existe (anti-enumeración).
     if (!user) {
-      // QA-028: se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
+      // Se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
       // con una cuenta existente — sin esto, el tiempo de respuesta revelaba si la cuenta existe.
       this.dummyHash ??= this.hasher.hash("azkin-timing-equalizer-not-a-password");
       await this.hasher.compare(input.password, await this.dummyHash);
@@ -38,7 +48,7 @@ export class LoginUseCase {
         actorId: null,
         action: "LOGIN_FAILED",
         targetType: "user",
-        metadata: { attemptedIdentifier: input.identifier, reason: "unknown_identifier" },
+        metadata: { attemptedIdentifier: maskUnknownIdentifier(input.identifier), reason: "unknown_identifier" },
       });
       throw new InvalidCredentialsError();
     }
@@ -50,10 +60,12 @@ export class LoginUseCase {
         action: "LOGIN_FAILED",
         targetType: "user",
         targetIds: [user.id],
-        metadata: { attemptedIdentifier: input.identifier, reason: "wrong_password" },
+        metadata: { attemptedIdentifier: boundIdentifier(input.identifier), reason: "wrong_password" },
       });
       throw new InvalidCredentialsError();
     }
+
+    await this.throttle.reset(attemptKey);
 
     // Se verifica después de confirmar la contraseña: evita revelar el estado de bloqueo
     // a alguien que aún no demostró conocer la contraseña correcta (anti-enumeración).
@@ -63,13 +75,12 @@ export class LoginUseCase {
         action: "LOGIN_BLOCKED",
         targetType: "user",
         targetIds: [user.id],
-        metadata: { attemptedIdentifier: input.identifier },
+        metadata: { attemptedIdentifier: boundIdentifier(input.identifier) },
       });
       throw new AccountBlockedError();
     }
 
-    // Sesiones TV/Kiosko: refresh de 1 año, access token normal (QA-018) — ver session-tokens.ts.
-    const { token, refreshToken } = issueSessionTokens(this.tokens, user);
+    const { token, refreshToken } = await this.sessions.start(user, input.meta);
 
     await this.auditLog.record({
       actorId: user.id,
@@ -78,21 +89,6 @@ export class LoginUseCase {
       targetIds: [user.id],
     });
 
-    return {
-      token,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-        adminId: user.adminId,
-        permissions: user.permissions,
-        isTvSessionEnabled: user.isTvSessionEnabled ?? false,
-        preferences: {
-          themeMode: user.preferences?.themeMode ?? null,
-        },
-      },
-    };
+    return { token, refreshToken, user: toUserOutput(user) };
   }
 }

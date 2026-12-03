@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GetSmtpStatusUseCase } from "./get-smtp-status.usecase";
@@ -19,7 +20,7 @@ test("GetSmtpStatusUseCase reporta host/puerto pero nunca la contraseña", () =>
   assert.equal((result as any).user, undefined);
 });
 
-test("QA-013: GetSmtpStatusUseCase no da por configurado un SMTP sin contraseña (mismo criterio que SmtpMailer)", () => {
+test("GetSmtpStatusUseCase no da por configurado un SMTP sin contraseña (mismo criterio que SmtpMailer)", () => {
   const useCase = new GetSmtpStatusUseCase();
   const result = useCase.execute({ host: "smtp.azkin.io", port: 587, secure: true, user: "alertas@azkin.io" });
   assert.deepEqual(result, { configured: false });

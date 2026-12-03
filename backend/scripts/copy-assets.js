@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 // `tsc` no copia archivos no-TS (ej. el logo usado como inline attachment en correos
 // transaccionales). Este paso post-build copia src/infrastructure/assets a dist/infrastructure/assets.
 const fs = require("fs");

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ImportMonitorAssetsUseCase } from "./import-monitor-assets.usecase";
@@ -7,6 +8,7 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { QuotaExceededError } from "../../../domain/errors/domain-error";
+import { stub } from "../../../test-support/stub";
 
 function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   return {
@@ -31,7 +33,7 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
 function makeMonitorsRepo(existing: IMonitor[]) {
   const created: CreateMonitorData[] = [];
   const updated: { id: string; data: UpdateMonitorData }[] = [];
-  const repo: IMonitorRepository = {
+  const repo = stub<IMonitorRepository>({
     create: async (data) => {
       created.push(data);
       return makeMonitor({ id: `new-${created.length}`, name: data.name, target: data.target, notificationIds: data.notificationIds });
@@ -46,7 +48,7 @@ function makeMonitorsRepo(existing: IMonitor[]) {
     deleteMany: async () => 0,
     findAllActive: async () => [],
     distinctTags: async () => [],
-  };
+  });
   return { repo, created, updated };
 }
 
@@ -59,12 +61,12 @@ const scheduler: IScheduler = {
   receivePushHeartbeat: async () => undefined,
 };
 
-const auditLog: IAuditLogRepository = {
+const auditLog = stub<IAuditLogRepository>({
   record: async (data) => ({ id: "log-1", targetIds: data.targetIds ?? [], metadata: data.metadata ?? {}, createdAt: new Date(), ...data }),
   listRecent: async () => [],
   listAll: async () => [],
   deleteAll: async () => 0,
-};
+});
 
 test("ImportMonitorAssetsUseCase crea monitores válidos e ignora notificationIds/pushToken/id/userId del origen", async () => {
   const { repo, created } = makeMonitorsRepo([]);

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { GenerateReportDataUseCase } from "./generate-report-data.usecase";
 import { IReportPdfRenderer } from "../../ports/services/report-pdf-renderer";
 import { IMailer } from "../../ports/services/mailer";
@@ -19,7 +20,7 @@ import {
 const HTML_ESCAPE_MAP: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 /**
- * AZ-058: escapa entidades HTML antes de interpolar texto libre (nombre de informe, nombre de
+ * Escapa entidades HTML antes de interpolar texto libre (nombre de informe, nombre de
  * monitor) dentro del cuerpo HTML del correo — ninguno de esos campos tiene restricción de
  * caracteres en su schema, así que sin este escape un nombre como
  * `<img src=x onerror="...">` llegaba intacto al cliente de correo del destinatario.
@@ -51,7 +52,7 @@ function buildSummaryText(data: IReportData): string {
   ].join("\n");
 }
 
-/** Exportada para poder testear el escape HTML (AZ-058) directamente, sin tener que construir
+/** Exportada para poder testear el escape HTML directamente, sin tener que construir
  * todo el árbol de dependencias de SendReportEmailUseCase. */
 export function buildSummaryHtml(data: IReportData): string {
   const { uptimeRatio, totalIncidents, totalDowntimeSeconds } = data.kpis;
@@ -91,7 +92,7 @@ export interface SendReportEmailOptions {
 
 /**
  * Genera el `IReportData`, renderiza el PDF, resuelve destinatarios según `recipientMode`, y
- * envía el correo con el PDF adjunto (AZ-045). Reutilizada tanto por el tick del cron
+ * envía el correo con el PDF adjunto. Reutilizada tanto por el tick del cron
  * (`RunScheduledReportsUseCase`) como por "Enviar prueba" (`SendTestReportUseCase`).
  */
 export class SendReportEmailUseCase {
