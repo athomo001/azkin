@@ -5,13 +5,11 @@ import { ITokenService } from "../../application/ports/services/security";
 import { IUserRepository } from "../../application/ports/repositories/user-repository";
 import { isSessionStillValid } from "../../application/services/session-tokens";
 import { AuthSessionService } from "../../application/services/auth-sessions";
-import { filterMonitorsByPermission } from "../../application/services/monitor-access-policy";
 import { IUser, IUserPermission } from "../../domain/entities/user";
 import { IHeartbeat } from "../../domain/entities/heartbeat";
 import { logger } from "../logger";
+import { ADMINS_ROOM, roomsForHeartbeat, roomsForSession } from "./heartbeat-rooms";
 
-/** Room única de todos los Admins: comparten el pool global de monitores (spec/03 §8). */
-const ADMINS_ROOM = "role:admin";
 /** Cada cuánto se revalidan las sesiones de los sockets ya conectados (QA-017/QA-018). */
 const SESSION_REVALIDATION_MS = 60_000;
 
@@ -27,7 +25,8 @@ interface SocketSession {
  * Canal de solo lectura. Autentica cada socket por JWT **y** contra la BD, y emite:
  * - a los Admins, todo (room `role:admin`);
  * - a cada Viewer, solo los heartbeats de los monitores que tiene permitidos — mismo filtro que la
- *   API REST (`filterMonitorsByPermission`).
+ *   API REST (`filterMonitorsByPermission`), expresado como rooms por monitor, grupo o «todos»
+ *   (`heartbeat-rooms.ts`), así un latido es una sola emisión y no un recorrido de los sockets.
  *
  * QA-017: antes el viewer se unía a la room de su Admin y recibía TODOS sus heartbeats (con `msg`
  * y datos de certificados), el handshake no revisaba bloqueo/eliminación, y los eventos de
@@ -73,16 +72,8 @@ export class SocketIoGateway implements IRealtimePublisher {
       domainExpiry: beat.domainExpiry ?? null,
       isLocalNetworkDown: beat.isLocalNetworkDown ?? false,
     };
-    this.io.to(ADMINS_ROOM).emit("heartbeat", payload);
-
-    const target = { id: monitor.id, group: monitor.group ?? null };
-    for (const socket of this.io.of("/").sockets.values()) {
-      const session = socket.data as SocketSession;
-      if (session.role !== "viewer") continue;
-      if (filterMonitorsByPermission([target], "viewer", session.permissions).length > 0) {
-        socket.emit("heartbeat", payload);
-      }
-    }
+    // Un socket que está en varias de estas rooms recibe el evento una sola vez.
+    this.io.to(roomsForHeartbeat(monitor)).emit("heartbeat", payload);
   }
 
   // Los eventos de federación solo interesan a los Admins (la federación es exclusiva de Admin).
@@ -110,7 +101,7 @@ export class SocketIoGateway implements IRealtimePublisher {
     this.applySession(socket, user, tokenVersion, sessionId);
   }
 
-  /** Guarda rol/permisos vigentes en el socket y lo ubica en la room que corresponde a su rol. */
+  /** Guarda rol/permisos vigentes en el socket y lo ubica en las rooms que le corresponden. */
   private applySession(socket: Socket, user: IUser, tokenVersion: number, sessionId: string | undefined): void {
     const session: SocketSession = {
       userId: user.id,
@@ -120,11 +111,18 @@ export class SocketIoGateway implements IRealtimePublisher {
       sessionId,
     };
     socket.data = session;
+    const wanted = roomsForSession(user.role, session.permissions);
+    const changes: Array<void | Promise<void>> = [];
+    for (const room of socket.rooms) {
+      // La room propia (id del socket) la maneja Socket.IO.
+      if (room !== socket.id && !wanted.has(room)) changes.push(socket.leave(room));
+    }
+    const missing = [...wanted].filter((room) => !socket.rooms.has(room));
+    if (missing.length > 0) changes.push(socket.join(missing));
     // Con el adaptador en memoria join/leave son síncronos; con uno distribuido devuelven una
     // promesa, y un rechazo sin capturar terminaría el proceso.
-    const membership = user.role === "admin" ? socket.join(ADMINS_ROOM) : socket.leave(ADMINS_ROOM);
-    Promise.resolve(membership).catch((err: unknown) => {
-      logger.warn(`[Realtime] No se pudo actualizar la room del socket ${socket.id}: ${String(err)}`);
+    Promise.all(changes).catch((err: unknown) => {
+      logger.warn(`[Realtime] No se pudieron actualizar las rooms del socket ${socket.id}: ${String(err)}`);
     });
   }
 
