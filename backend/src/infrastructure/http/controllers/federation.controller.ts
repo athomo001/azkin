@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { CreateEnrollmentTokenUseCase } from "../../../application/use-cases/federation/create-enrollment-token.usecase";
 import { JoinFederationUseCase } from "../../../application/use-cases/federation/join-federation.usecase";

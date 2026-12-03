@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitor } from "../../../domain/entities/monitor";
 import { HeartbeatSummary } from "../../../application/ports/repositories/heartbeat-repository";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";

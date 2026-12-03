@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Calcula la versión a publicar a partir de los commits convencionales desde el último tag estable.
  *

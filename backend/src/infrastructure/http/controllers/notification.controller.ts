@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { CreateNotificationUseCase } from "../../../application/use-cases/notifications/create-notification.usecase";
 import { ListNotificationsUseCase } from "../../../application/use-cases/notifications/list-notifications.usecase";

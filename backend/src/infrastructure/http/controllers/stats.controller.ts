@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { GetMonitorFlappingUseCase } from "../../../application/use-cases/stats/get-monitor-flapping.usecase";
 import { GetHistoryUseCase } from "../../../application/use-cases/stats/get-history.usecase";

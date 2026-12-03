@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { env } from "./infrastructure/config/env";
 import { buildContainer } from "./composition-root";
 import { connectMongo, disconnectMongo } from "./infrastructure/persistence/mongoose/connection";

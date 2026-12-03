@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { DebugTrace, TraceDetail } from '../services/debug.service';
 
 export const TRACE_STATUS_COLORS: Record<string, string> = {

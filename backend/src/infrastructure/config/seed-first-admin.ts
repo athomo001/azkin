@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUserRepository } from "../../application/ports/repositories/user-repository";
 import { IPasswordHasher } from "../../application/ports/services/security";
 import { passwordPolicyError } from "../../application/services/password-policy";

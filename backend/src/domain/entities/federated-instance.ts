@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Instancia Azkin independiente con la que esta instancia se federó (AZ-049, slice 1: enrollment).
  * La confianza es un secreto simétrico generado una vez durante el enrollment (protegido solo por

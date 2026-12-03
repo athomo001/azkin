@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import crypto from "crypto";
 
 /** SHA-256 en hex. Para tokens de alta entropía (no para contraseñas: esas van con bcrypt). */

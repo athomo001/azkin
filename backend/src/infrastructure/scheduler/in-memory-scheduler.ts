@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IScheduler } from "../../application/ports/services/scheduler";
 import { IMonitorRepository } from "../../application/ports/repositories/monitor-repository";
 import { ExecuteCheckUseCase } from "../../application/use-cases/monitoring/execute-check.usecase";

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 // "monthly" e "interval" (cada X días) agregados en QA-002.
 export type ReportFrequency = "daily" | "weekly" | "monthly" | "interval";
 export type ReportRecipientMode = "default_alert_email" | "custom_list";

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Espejo en el cliente de backend/src/application/services/password-policy.ts: mínimo 8
  * caracteres con letra y número (12 para administradores) y máximo 72 bytes. El backend sigue

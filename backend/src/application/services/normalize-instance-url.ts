@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Normaliza la dirección pública que un Admin guarda para esta instancia (federación): si no
  * trae esquema (`http://`/`https://`), antepone `https://` — así el campo acepta una IP o

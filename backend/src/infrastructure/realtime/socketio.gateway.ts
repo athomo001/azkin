@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Server, Socket } from "socket.io";
 import { HeartbeatAudience, IRealtimePublisher } from "../../application/ports/services/realtime-publisher";
 import { ITokenService } from "../../application/ports/services/security";

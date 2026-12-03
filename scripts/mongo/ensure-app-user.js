@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 // Crea o actualiza el usuario con el que se conecta el backend: solo `readWrite` sobre la base
 // `azkin`. El usuario root de Mongo queda para administración manual. Idempotente: se ejecuta en
 // cada `docker compose up` (servicio azkin-db-init) y también sirve para instalaciones existentes.

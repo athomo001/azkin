@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUserPermission } from "../../../domain/entities/user";
 
 /** Distingue un token de acceso (corta vida, autoriza requests normales) de uno de refresco

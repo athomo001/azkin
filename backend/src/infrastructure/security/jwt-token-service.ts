@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import jwt from "jsonwebtoken";
 import { ITokenService, TokenClaims, TokenType, VerifiedToken } from "../../application/ports/services/security";
 import { UnauthorizedError } from "../../domain/errors/domain-error";

@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Vínculo entre un monitor local y su equivalente en una instancia federada (AZ-049, slice 2).
  * Modelado como pares anclados en el monitor local (no como un "grupo" con id sincronizado entre

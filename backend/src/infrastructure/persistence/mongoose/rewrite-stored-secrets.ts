@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { FieldCipher } from "../../security/field-cipher";
 import { SENSITIVE_NOTIFICATION_CONFIG_KEYS } from "../../../application/services/notification-secrets";
 import { SENSITIVE_MONITOR_FIELDS } from "../../../application/services/monitor-secrets";

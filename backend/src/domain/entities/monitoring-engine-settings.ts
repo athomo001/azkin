@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Overrides opcionales sobre las constantes del motor de monitoreo configuradas por `.env`
  * (`AZKIN_DEGRADED_LATENCY_MS`/`AZKIN_ACCELERATED_INTERVAL_SECONDS`). `null` en cualquier campo

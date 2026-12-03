@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { HOST_TARGET_TYPES, isHostOrIp } from "../../../application/services/target-validation";
 import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";

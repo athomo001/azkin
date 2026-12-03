@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /** Schemas de las rutas de operaciones masivas, respaldos, debug y federación entre pares (QA-049). */
 import { z } from "zod";
 import { MAX_BULK_ITEMS, objectIdListSchema, objectIdSchema, presentedPasswordSchema } from "./common.schema";

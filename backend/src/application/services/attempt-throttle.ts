@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { AttemptPolicy, IAttemptThrottleRepository } from "../ports/repositories/attempt-throttle-repository";
 import { TooManyAttemptsError } from "../../domain/errors/domain-error";
 import { sha256Hex } from "./hashing";

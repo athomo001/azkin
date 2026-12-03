@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-type";
 import { renderTemplate, sampleTemplateContext } from "../../notifier/template-renderer";

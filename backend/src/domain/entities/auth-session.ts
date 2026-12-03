@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Sesión iniciada con login (QA-041). El refresh token lleva su id (`sid`) y el id del propio
  * token (`jti`); solo el `jti` vigente puede renovar. Cerrar sesión borra el documento, y con él

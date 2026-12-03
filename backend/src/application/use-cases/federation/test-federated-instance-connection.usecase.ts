@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IFederatedInstanceRepository } from "../../ports/repositories/federated-instance-repository";
 import { checkTcpReachability, ConnectGuard, TcpReachabilityResult } from "../../services/check-tcp-reachability";
 import { getErrorMessage } from "../../services/get-error-message";

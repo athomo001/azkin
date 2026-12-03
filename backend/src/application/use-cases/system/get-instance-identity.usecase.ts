@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IInstanceIdentityRepository } from "../../ports/repositories/instance-identity-repository";
 import { generateBase62InstanceId } from "../../services/sponsor-unlock";
 

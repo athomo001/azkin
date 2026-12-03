@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IUser } from "../../domain/entities/user";
 
 /** Expiración del refresh token (7 días), acorde a spec/04-contratos-api.md §1.1. */

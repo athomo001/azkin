@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Request, Response } from "express";
 import { SetMonitorDebugUseCase } from "../../../application/use-cases/debug/set-monitor-debug.usecase";
 import { DeleteDebugTracesUseCase } from "../../../application/use-cases/debug/delete-debug-traces.usecase";

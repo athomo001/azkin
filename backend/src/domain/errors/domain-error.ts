@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Error de dominio: expone un `code` estable y su equivalente HTTP.
  * El `errorHandler` de la capa HTTP lo traduce al envelope de error de la API.

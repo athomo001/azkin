@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { MonitorStatus } from "../value-objects/monitor-status";
 
 /** Medición append-only: no tiene identidad propia (sin id en el dominio). */

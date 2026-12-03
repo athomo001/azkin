@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 
 /** Tiempo máximo de una petición saliente que no es un chequeo (webhooks, federación). */
 export const OUTBOUND_REQUEST_TIMEOUT_MS = 10_000;

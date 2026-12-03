@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Integración contra un MongoDB real (QA-044): los secretos quedan cifrados en la colección, los
  * repositorios los devuelven en claro, y el sellado de datos viejos es idempotente.

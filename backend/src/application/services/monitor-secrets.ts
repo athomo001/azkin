@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /** Campos de credenciales SNMP de un monitor que nunca deben viajar en texto plano fuera del
  * contexto de edición de un Admin (AZ-062) — mismo criterio que ya aplica
  * `notification-secrets.ts` a los secretos de canales de notificación. */

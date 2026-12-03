@@ -1,4 +1,5 @@
-// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+// SPDX-FileCopyrightText: 2026 Athan Espinoza
+// SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IAppSmtpSettingsRepository } from "../ports/repositories/app-smtp-settings-repository";
 import { INotificationRepository } from "../ports/repositories/notification-repository";
 import { EmailConfig } from "../../domain/entities/notification";
