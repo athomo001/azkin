@@ -68,7 +68,7 @@ services:
       - azkin-network
     ports:
       # En dev el dev-server de Angular necesita llegar directo al backend (ver §5), así que este
-      # sigue publicado (enlazado a 127.0.0.1, mismo criterio de AZ-055 que compose.yaml).
+      # sigue publicado (enlazado a 127.0.0.1, mismo criterio que compose.yaml).
       - "127.0.0.1:${AZKIN_BACK_PORT:-3000}:3000"
     cap_add:
       - NET_RAW

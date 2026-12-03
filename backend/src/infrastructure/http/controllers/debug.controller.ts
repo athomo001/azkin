@@ -41,7 +41,7 @@ function parseRange(source: Record<string, unknown>): DebugTraceRange {
 }
 
 /**
- * QA-035/036: API del modo debug y de "Probar ahora", montada en `/api/v1/debug` (solo Admin).
+ * API del modo debug y de "Probar ahora", montada en `/api/v1/debug` (solo Admin).
  * Las exportaciones se generan en streaming: nunca cargan todas las trazas en memoria.
  */
 export class DebugController {

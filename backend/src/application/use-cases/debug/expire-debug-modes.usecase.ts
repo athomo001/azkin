@@ -6,7 +6,7 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { isDebugActive } from "../../services/debug-mode";
 
 /**
- * QA-036: lo corre el tick por minuto. Apaga los modos debug vencidos y lo deja en la auditoría
+ * Lo corre el tick por minuto. Apaga los modos debug vencidos y lo deja en la auditoría
  * (MONITOR_DEBUG_EXPIRED), así ningún monitor queda olvidado sin alertas. El motor ya ignora un
  * debug vencido aunque este tick todavía no haya corrido (ver isDebugActive).
  */

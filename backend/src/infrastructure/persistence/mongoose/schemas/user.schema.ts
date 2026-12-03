@@ -55,7 +55,7 @@ const userSchema = new Schema<UserDoc>(
     resetPasswordTokenHash: { type: String, default: null, select: false, index: true },
     resetPasswordExpiresAt: { type: Date, default: null },
     isBlocked: { type: Boolean, default: false },
-    // QA-004: ver IUser.tokenVersion. Documentos viejos sin el campo se leen como 0.
+    // Ver IUser.tokenVersion. Documentos viejos sin el campo se leen como 0.
     tokenVersion: { type: Number, default: 0 },
     preferences: {
       // Sin `default`: solo debe existir en documentos viejos ya persistidos con este campo (ver

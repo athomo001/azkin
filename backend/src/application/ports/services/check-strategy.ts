@@ -11,7 +11,7 @@ export interface CheckResult {
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
   /**
-   * QA-035/036: detalle por etapa del chequeo (DNS, conexión, TLS, HTTP, salida del ping…). Solo se
+   * Detalle por etapa del chequeo (DNS, conexión, TLS, HTTP, salida del ping…). Solo se
    * completa cuando se pide `debug` (modo debug del monitor o "Probar ahora"); los campos dependen
    * del tipo de checker. `systemCode`/`httpStatus` alimentan la clasificación de `errorCode`.
    */

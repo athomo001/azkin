@@ -13,7 +13,7 @@ import { getErrorMessage } from "../../services/get-error-message";
 
 /**
  * Caso de uso para editar una definición de informe (nombre, alcance, horario, destinatarios).
- * Siempre recalcula `nextRunAt` a partir de la programación resultante (QA-001): un cambio de
+ * Siempre recalcula `nextRunAt` a partir de la programación resultante: un cambio de
  * hora/zona/frecuencia surte efecto en el próximo envío, sin esperar a que pase el anterior.
  */
 export class UpdateReportDefinitionUseCase {

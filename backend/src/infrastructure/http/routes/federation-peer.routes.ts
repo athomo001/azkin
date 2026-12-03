@@ -7,7 +7,7 @@ import { validateBody } from "../middlewares/validate";
 import { peerRegisterLinkSchema, peerSponsorUnlockedSchema } from "../schemas/bulk.schema";
 
 /**
- * Endpoints peer-to-peer (AZ-049) — corren sobre el mismo `app`/puerto que el resto de la API, no
+ * Endpoints peer-to-peer — corren sobre el mismo `app`/puerto que el resto de la API, no
  * un listener dedicado. Todas las rutas requieren `verifyPeerSecret` montado antes (adjunta
  * `req.federatedInstance` tras validar el header `X-Federation-Secret`).
  */

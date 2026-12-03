@@ -67,7 +67,7 @@ test("RegisterUseCase permite el registro cuando no existe ningún admin todaví
   assert.equal(admins.length, 1);
 });
 
-test("QA-042: dos registros simultáneos dejan un solo administrador", async () => {
+test("Dos registros simultáneos dejan un solo administrador", async () => {
   const { users, admins } = makeUsers(0);
   const useCase = makeUseCase(users);
 

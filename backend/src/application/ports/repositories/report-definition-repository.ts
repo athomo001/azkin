@@ -43,7 +43,7 @@ export interface UpdateReportDefinitionData {
 }
 
 /**
- * Puerto (interfaz) para el repositorio de definiciones de informes periódicos (AZ-045).
+ * Puerto (interfaz) para el repositorio de definiciones de informes periódicos.
  * Sin aislamiento por tenant entre Admins (mismo criterio que Mantenimiento/notificaciones):
  * todas las definiciones son un único pool global, visibles y editables por cualquier Admin.
  */
@@ -57,7 +57,7 @@ export interface IReportDefinitionRepository {
   /**
    * Reclama atómicamente la ejecución programada: solo si `nextRunAt` sigue valiendo
    * `expectedNextRunAt`, lo reemplaza por `newNextRunAt` y devuelve true. Evita doble envío si
-   * dos ticks (o dos réplicas del backend) evalúan la misma definición a la vez (QA-001).
+   * dos ticks (o dos réplicas del backend) evalúan la misma definición a la vez.
    */
   claimRun(id: string, expectedNextRunAt: Date, newNextRunAt: Date): Promise<boolean>;
   /** Fija `nextRunAt` sin reclamar (definiciones heredadas sin `nextRunAt`, o envíos vencidos). */

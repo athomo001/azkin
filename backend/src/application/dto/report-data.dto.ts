@@ -18,7 +18,7 @@ export interface ReportKpi {
 }
 
 /**
- * DTO puro producido por `GenerateReportDataUseCase` (AZ-045) y consumido tanto por
+ * DTO puro producido por `GenerateReportDataUseCase` y consumido tanto por
  * `IReportPdfRenderer` como por el cuerpo HTML del correo — sin I/O, sin dependencias de
  * infraestructura.
  */

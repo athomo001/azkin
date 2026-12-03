@@ -11,7 +11,7 @@ import { IHeartbeat } from "../../domain/entities/heartbeat";
 import { logger } from "../logger";
 import { ADMINS_ROOM, roomsForHeartbeat, roomsForSession } from "./heartbeat-rooms";
 
-/** Cada cuánto se revalidan las sesiones de los sockets ya conectados (QA-017/QA-018). */
+/** Cada cuánto se revalidan las sesiones de los sockets ya conectados. */
 const SESSION_REVALIDATION_MS = 60_000;
 
 interface SocketSession {
@@ -28,10 +28,6 @@ interface SocketSession {
  * - a cada Viewer, solo los heartbeats de los monitores que tiene permitidos — mismo filtro que la
  *   API REST (`filterMonitorsByPermission`), expresado como rooms por monitor, grupo o «todos»
  *   (`heartbeat-rooms.ts`), así un latido es una sola emisión y no un recorrido de los sockets.
- *
- * QA-017: antes el viewer se unía a la room de su Admin y recibía TODOS sus heartbeats (con `msg`
- * y datos de certificados), el handshake no revisaba bloqueo/eliminación, y los eventos de
- * federación se difundían con `io.emit` a todos los sockets (viewers incluidos).
  */
 export class SocketIoGateway implements IRealtimePublisher {
   private readonly revalidationTimer: NodeJS.Timeout;
@@ -165,7 +161,7 @@ export class SocketIoGateway implements IRealtimePublisher {
       return header.slice("Bearer ".length);
     }
 
-    // AZ-066: sin fallback por query string (?token=...) — el frontend nunca lo usa
+    // Sin fallback por query string (?token=...) — el frontend nunca lo usa
     // (realtime.service.ts solo manda `auth: { token }`) y un JWT en la URL queda expuesto en
     // logs de acceso/historial del navegador, mismo riesgo que ya evita metrics-auth.ts a propósito.
     throw new Error("missing token");

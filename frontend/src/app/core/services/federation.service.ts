@@ -95,7 +95,7 @@ export interface ITestConnectionResult {
 }
 
 /**
- * Federación de instancias (AZ-049): enrollment, listado/revocación de instancias, exploración de
+ * Federación de instancias: enrollment, listado/revocación de instancias, exploración de
  * monitores remotos, vínculos de monitoreo y la comparación Por región/Combinado.
  */
 @Injectable({ providedIn: 'root' })

@@ -58,7 +58,7 @@ const errorBodySchema = z.object({ message: z.string().max(500).optional() }).ca
  * agente mTLS ni certificado de cliente: la autenticación es el secreto compartido en el header
  * `X-Federation-Secret` (ver verify-peer-secret.ts), un `fetch()` liso en todos los casos.
  *
- * QA-030: todas las llamadas usan `redirect: "error"`. `fetch()` sigue redirecciones por defecto y
+ * Todas las llamadas usan `redirect: "error"`. `fetch()` sigue redirecciones por defecto y
  * NO quita headers personalizados al saltar a otro origen: un par comprometido (o un proxy en el
  * camino) podía redirigir la petición a otro host y capturar `X-Federation-Secret`. Entre pares la
  * URL configurada es la definitiva; una redirección se trata como error.

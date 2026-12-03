@@ -187,7 +187,7 @@ La SPA del frontend está estructurada de forma moderna sin módulos clásicos (
 * **Uptime Blocks:** Heatmap visual del historial de los últimos 30 chequeos de un monitor específico.
 * **Origen de datos:** la línea de latencia se alimenta desde `heartbeat.ping` (REST inicial + eventos Socket.io); si un heartbeat viene sin ping (`null`), ese punto no dibuja latencia útil.
 
-### Descomposición de `dashboard.ts` y `settings.ts` (AZ-016)
+### Descomposición de `dashboard.ts` y `settings.ts`
 
 Ambos eran originalmente componentes "Dios" (`dashboard.ts` ~2300 líneas, `settings.ts` ~1180
 líneas) mezclando varios dominios funcionales no relacionados en una sola clase. Se descompusieron
@@ -213,7 +213,7 @@ delega cada dominio a un subcomponente propio:
 * `DashboardNavbarComponent` — logo, selector de tema/idioma, Nyan Cat, logout.
 * `MonitorFormComponent` — slide-over de alta/edición de monitor (las 6 variantes de tipo).
 
-**Remanente sin extraer, documentado en [ISSUES.md](../ISSUES.md) (AZ-016):** los gráficos ECharts
+**Remanente sin extraer, documentado en [ISSUES.md](../ISSUES.md):** los gráficos ECharts
 (`initChart`/`updateChart`/`initGroupChart`/`updateGroupChart`), el panel de detalle de
 monitor/grupo que los aloja y el árbol de monitores del sidebar siguen dentro de
 `DashboardComponent` — comparten estado en vivo (`selectedMonitor`/`selectedGroup`/
@@ -223,7 +223,7 @@ en navegador.
 
 ### Componentes y servicios compartidos nuevos
 
-Introducidos durante la descomposición de AZ-016, viven en `shared/components` y `core/services`
+Viven en `shared/components` y `core/services`
 para reutilizarse fuera de Settings/Dashboard:
 
 * **`ConfirmService` + `ConfirmModalComponent`** — reemplaza los `confirm()` nativos del navegador
@@ -468,12 +468,12 @@ resolviendo un override guardado en Mongo por encima del valor de `.env`. UI en 
 
 ## 14. Federación de instancias (multi-región)
 
-> 🚧 **Casi completo (AZ-049).** Enrollment por secreto compartido (sin mTLS ni puerto dedicado),
+> 🚧 **Casi completo.** Enrollment por secreto compartido (sin mTLS ni puerto dedicado),
 > sondeo periódico, vínculos de monitoreo y la vista "Por región/Combinado" del dashboard ya
 > existen en el código (`application/use-cases/federation/*`,
 > `infrastructure/http/routes/federation.routes.ts` y `federation-peer.routes.ts`) y fueron
 > verificados end-to-end con dos instancias reales. Solo falta la extensión opcional de Informes
-> Periódicos (AZ-045) para incluir desglose federado — ver el detalle en
+> Periódicos para incluir desglose federado — ver el detalle en
 > [`ISSUES.md`](../ISSUES.md), **AZ-049**.
 
 **Por qué existe esta decisión:** Azkin corre hoy como una única instancia con una única ubicación

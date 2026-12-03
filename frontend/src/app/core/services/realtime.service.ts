@@ -84,7 +84,7 @@ export class RealtimeService implements OnDestroy {
     // Escucha cuando terminan de crearse/actualizarse monitores o vínculos federados en segundo
     // plano (auto-vinculación, o un par que registró su vínculo recíproco) — sin esto, el usuario
     // tiene que recargar la página (F5) para ver los monitores importados o el gráfico Multi-Nodo
-    // recién aparecido (ver AZ-050). "federation:enrolled" no alcanza: se dispara al momento del
+    // recién aparecido. "federation:enrolled" no alcanza: se dispara al momento del
     // enrollment, antes de que la auto-vinculación (que corre después, en segundo plano) termine.
     this.socket.on('federation:links-updated', () => {
       this.federationService.loadInstances().subscribe();
@@ -95,7 +95,7 @@ export class RealtimeService implements OnDestroy {
     this.socket.on('disconnect', (reason: string) => {
       console.warn('[Realtime] Desconectado del servidor:', reason);
       this.wasDisconnected = true;
-      // "io server disconnect" = el backend cerró el socket a propósito (QA-017: la sesión dejó de
+      // "io server disconnect" = el backend cerró el socket a propósito (La sesión dejó de
       // ser válida, ej. contraseña cambiada o permisos recortados). socket.io no reintenta solo en
       // ese caso: se renueva la sesión y se reconecta con el token nuevo.
       if (reason === 'io server disconnect') this.renewAndReconnect();

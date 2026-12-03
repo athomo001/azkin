@@ -29,14 +29,14 @@ function makeMonitor(overrides: Partial<IMonitor> = {}): IMonitor {
   };
 }
 
-test("toMonitorResponse (AZ-062): un Admin ve las credenciales SNMP en texto plano", () => {
+test("toMonitorResponse: un Admin ve las credenciales SNMP en texto plano", () => {
   const dto = toMonitorResponse(makeMonitor(), "admin");
   assert.equal(dto.snmpCommunity, "public-secret");
   assert.equal(dto.snmpV3AuthKey, "auth-secret-key");
   assert.equal(dto.snmpV3PrivKey, "priv-secret-key");
 });
 
-test("toMonitorResponse (AZ-062): un Viewer recibe las credenciales SNMP enmascaradas", () => {
+test("toMonitorResponse: un Viewer recibe las credenciales SNMP enmascaradas", () => {
   const dto = toMonitorResponse(makeMonitor(), "viewer");
   assert.notEqual(dto.snmpCommunity, "public-secret");
   assert.ok(dto.snmpCommunity!.startsWith("••••"));
@@ -45,14 +45,14 @@ test("toMonitorResponse (AZ-062): un Viewer recibe las credenciales SNMP enmasca
   assert.notEqual(dto.snmpV3PrivKey, "priv-secret-key");
 });
 
-test("toMonitorResponse (AZ-062): un monitor sin credenciales SNMP configuradas no rompe con ningún rol", () => {
+test("toMonitorResponse: un monitor sin credenciales SNMP configuradas no rompe con ningún rol", () => {
   const dto = toMonitorResponse(makeMonitor({ snmpCommunity: undefined, snmpV3AuthKey: undefined, snmpV3PrivKey: undefined }), "viewer");
   assert.equal(dto.snmpCommunity, null);
   assert.equal(dto.snmpV3AuthKey, null);
   assert.equal(dto.snmpV3PrivKey, null);
 });
 
-test("toMonitorResponse (QA-019): un Viewer recibe headers enmascarados, sin pushToken ni credenciales en el target", () => {
+test("toMonitorResponse: un Viewer recibe headers enmascarados, sin pushToken ni credenciales en el target", () => {
   const monitor = makeMonitor({
     target: "https://usuario:secreto@api.interna.test/health",
     headers: { Authorization: "Bearer abcdefgh12345678" },
@@ -70,7 +70,7 @@ test("toMonitorResponse (QA-019): un Viewer recibe headers enmascarados, sin pus
   assert.equal(admin.pushToken, "push-token-secreto");
 });
 
-test("toMonitorResponse (QA-019): un target sin URL (IP de ping) queda intacto para un Viewer", () => {
+test("toMonitorResponse: un target sin URL (IP de ping) queda intacto para un Viewer", () => {
   const monitor = makeMonitor({ type: "ping", target: "192.168.1.50" });
   assert.equal(toMonitorResponse(monitor, "viewer").target, "192.168.1.50");
 });

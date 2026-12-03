@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
- * Integración contra un MongoDB real (QA-041 / QA-043): atomicidad de la rotación de sesiones y
+ * Integración contra un MongoDB real: atomicidad de la rotación de sesiones y
  * del consumo del token de recuperación, e índices. Se omite si no hay AZKIN_TEST_MONGO_URI.
  *
  *   docker run --rm -d -p 127.0.0.1:27099:27017 mongo:8

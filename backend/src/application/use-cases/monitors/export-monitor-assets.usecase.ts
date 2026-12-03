@@ -17,7 +17,7 @@ export class ExportMonitorAssetsUseCase {
   async execute() {
     const list = await this.monitors.findAll();
     return list.map((m) => {
-      // QA-036: el modo debug es un estado temporal de diagnóstico, no configuración del activo.
+      // El modo debug es un estado temporal de diagnóstico, no configuración del activo.
       const { id, userId, createdAt, updatedAt, notificationIds, pushToken, debugMode, debugUntil, debugStartedBy, ...asset } = m;
       return asset;
     });

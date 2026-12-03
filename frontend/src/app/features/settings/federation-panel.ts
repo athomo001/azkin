@@ -17,9 +17,9 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
- * Pestaña "Federación": enrollment con otras instancias Azkin (AZ-049), máximo 5 simultáneas por
- * decisión de alcance (ver ISSUES.md AZ-049) — el backend rechaza la sexta con un error claro.
- * No es una CA: la confianza es pinning por huella de certificado autofirmado.
+ * Pestaña "Federación": enrollment con otras instancias Azkin, máximo 5 simultáneas por
+ * decisión de alcance (ver docs/ARCHITECTURE.md §14) — el backend rechaza la sexta con un error
+ * claro. La confianza es un secreto compartido por par, generado en el enrollment.
  */
 @Component({
   selector: 'app-federation-panel',
@@ -31,7 +31,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl p-6 space-y-4">
         <div>
           <h3 class="text-sm font-bold text-white tracking-tight">Configuración de red de esta instancia</h3>
-          <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">Se configura una sola vez acá y se reutiliza automáticamente al invitar o unirte a una federación — no hace falta volver a escribirla. Corre sobre el mismo puerto que ya usás para entrar al dashboard, con o sin HTTPS nativo.</p>
+          <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">Se configura una sola vez aquí y se reutiliza automáticamente al invitar o unirte a una federación — no hace falta volver a escribirla. Corre sobre el mismo puerto que ya usas para entrar al dashboard, con o sin HTTPS nativo.</p>
         </div>
         <div class="space-y-2 max-w-md">
           <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Mi dirección pública</label>
@@ -49,7 +49,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl p-6 space-y-4">
         <div>
           <h3 class="text-sm font-bold text-white tracking-tight">Probar conectividad</h3>
-          <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">Antes de invitar o unirte, probá si tu servidor alcanza la dirección y el puerto que te haya pasado el otro Admin (por chat, etc.) — no necesitás ningún código para esto.</p>
+          <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">Antes de invitar o unirte, prueba si tu servidor alcanza la dirección y el puerto que te haya pasado el otro Admin (por chat, etc.) — no necesitas ningún código para esto.</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div class="md:col-span-2">
@@ -394,7 +394,7 @@ export class FederationPanelComponent {
           this.toast.show(`Se vincularon automáticamente ${res.linkedCount} monitores coincidentes con "${instance.label}".`);
           // El HTTP de auto-vincular ya refresca los vínculos (ver federation.service.ts), pero no
           // los monitores nuevos que haya creado — sin esto, quedaban invisibles en el sidebar
-          // hasta recargar la página (ver AZ-050).
+          // hasta recargar la página.
           this.monitorService.loadMonitors().subscribe();
         }
         if (res.failedCount > 0) {

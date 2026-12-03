@@ -93,7 +93,7 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
                     class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
                 </div>
               } @else {
-                <!-- QA-020: URL que el sistema externo debe llamar en cada ejecución. -->
+                <!-- URL que el sistema externo debe llamar en cada ejecución. -->
                 <div>
                   <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('monitor.modal.pushUrl') }}</label>
                   @if (pushUrl(); as url) {
@@ -128,7 +128,7 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
               </div>
             }
 
-            <!-- QA-036: modo debug — sin alertas, registra cada chequeo con el máximo detalle. -->
+            <!-- Modo debug — sin alertas, registra cada chequeo con el máximo detalle. -->
             @if (formModel.type !== 'push') {
               <div class="rounded-xl border px-3 py-3 space-y-2"
                 [class]="debugEnabled ? 'border-fuchsia-500/40 bg-fuchsia-500/10' : 'border-zinc-800 bg-zinc-950/40'">
@@ -480,7 +480,7 @@ export class MonitorFormComponent implements OnInit {
   /** `null` = modo creación; un monitor = modo edición. */
   readonly monitor = input<IMonitor | null>(null);
 
-  /** QA-020: URL pública de push del monitor que se está editando (solo existe una vez guardado). */
+  /** URL pública de push del monitor que se está editando (solo existe una vez guardado). */
   pushUrl(): string | null {
     const token = this.monitor()?.pushToken;
     return token ? `${window.location.origin}/api/v1/push/${token}` : null;
@@ -505,7 +505,7 @@ export class MonitorFormComponent implements OnInit {
 
   formModel = this.getEmptyForm();
 
-  // QA-036: modo debug. Se guarda aparte (POST /api/v1/debug/monitors/:id) después del monitor.
+  // Modo debug. Se guarda aparte (POST /api/v1/debug/monitors/:id) después del monitor.
   readonly debugDurations = DEBUG_DURATION_OPTIONS;
   debugEnabled = false;
   debugDuration: DebugDuration = '36h';

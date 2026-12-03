@@ -93,7 +93,7 @@ export class SnmpChecker implements ICheckStrategy {
     const result = await this.run(monitor);
     if (!options.debug) return result;
     rawLog?.log(`* Resultado SNMP: ok=${result.ok} ms=${result.ping ?? "?"} — ${result.msg ?? ""}`);
-    // QA-036: parámetros de la consulta para la traza (nunca la community ni las claves v3).
+    // Parámetros de la consulta para la traza (nunca la community ni las claves v3).
     return {
       ...result,
       detail: {

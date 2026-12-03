@@ -117,7 +117,7 @@ test("LoginUseCase registra LOGIN_FAILED con actorId nulo cuando el identificado
   assert.equal(calls[0].action, "LOGIN_FAILED");
   assert.equal(calls[0].actorId, null);
   assert.equal(calls[0].metadata?.reason, "unknown_identifier");
-  assert.equal(calls[0].metadata?.attemptedIdentifier, "na***@azkin.test", "QA-051: enmascarado, puede ser una contraseña mal puesta");
+  assert.equal(calls[0].metadata?.attemptedIdentifier, "na***@azkin.test", "Enmascarado, puede ser una contraseña mal puesta");
 });
 
 test("LoginUseCase registra LOGIN_FAILED con el actorId del usuario cuando la contraseña es incorrecta", async () => {
@@ -147,7 +147,7 @@ test("LoginUseCase registra LOGIN_BLOCKED cuando la cuenta está bloqueada", asy
   assert.equal(calls[0].actorId, viewer.id);
 });
 
-test("QA-028: con un identificador inexistente igual se ejecuta un compare de bcrypt (tiempo de respuesta parejo)", async () => {
+test("Con un identificador inexistente igual se ejecuta un compare de bcrypt (tiempo de respuesta parejo)", async () => {
   let compares = 0;
   const hasher: IPasswordHasher = {
     hash: async (plain: string) => `hashed:${plain}`,
@@ -164,7 +164,7 @@ test("QA-028: con un identificador inexistente igual se ejecuta un compare de bc
   assert.equal(compares, 1);
 });
 
-test("QA-046: tras 4 fallos la cuenta queda en espera aunque la contraseña sea correcta, y el éxito reinicia el contador", async () => {
+test("Tras 4 fallos la cuenta queda en espera aunque la contraseña sea correcta, y el éxito reinicia el contador", async () => {
   let now = new Date("2026-12-01T10:00:00Z");
   const viewer = makeViewer();
   let passwordOk = false;
@@ -193,7 +193,7 @@ test("QA-046: tras 4 fallos la cuenta queda en espera aunque la contraseña sea 
   await assert.rejects(useCase.execute({ identifier: "viewer@azkin.test", password: "x" }), InvalidCredentialsError);
 });
 
-test("QA-046: un identificador inexistente se limita igual (no revela si la cuenta existe)", async () => {
+test("Un identificador inexistente se limita igual (no revela si la cuenta existe)", async () => {
   const { tokens } = makeTokens();
   const { auditLog } = makeAuditLogSpy();
   const useCase = new LoginUseCase(makeUsers(null), makeHasher(false), tokens, auditLog, freshThrottle());

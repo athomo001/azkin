@@ -79,7 +79,7 @@ function makeController(usersRepo: IUserRepository, hasher: IPasswordHasher, aud
   );
 }
 
-test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin (AZ-053)", async () => {
+test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin", async () => {
   const viewer = makeUser({ id: "viewer-1", role: "viewer", adminId: "other-admin" });
   const usersRepo: IUserRepository = {
     findById: async () => viewer,
@@ -92,7 +92,7 @@ test("resetAdminPassword devuelve 404 si el id objetivo no es un Admin (AZ-053)"
   const req = { params: { id: "viewer-1" }, body: { newPassword: "nuevaPass123" }, userId: "admin-actor" } as unknown as Request;
   const res = makeRes();
 
-  // AZ-053 + fix de bug: el controller lanza NotFoundError (en vez de escribir la respuesta a
+  // el controller lanza NotFoundError (en vez de escribir la respuesta a
   // mano) para que errorHandler la traduzca al envelope real `{error:{code,message}}` — antes
   // devolvía `{error: "string"}`, que el frontend no sabía leer (mostraba siempre el mensaje
   // genérico de fallback, dando la sensación de que "no pasaba nada").
@@ -125,7 +125,7 @@ test("changeOwnPassword: el schema rechaza la petición sin currentPassword", ()
   assert.equal(result.success, false);
 });
 
-test("QA-050: un admin no puede fijarse una contraseña de menos de 12 caracteres", async () => {
+test("Un admin no puede fijarse una contraseña de menos de 12 caracteres", async () => {
   const admin = makeUser({ role: "admin" });
   const usersRepo: IUserRepository = { findById: async () => admin } as unknown as IUserRepository;
   const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => true };
@@ -136,7 +136,7 @@ test("QA-050: un admin no puede fijarse una contraseña de menos de 12 caractere
   assert.equal(calls.length, 0);
 });
 
-test("changeOwnPassword rechaza con currentPassword incorrecta (401, AZ-057)", async () => {
+test("changeOwnPassword rechaza con currentPassword incorrecta (401)", async () => {
   const user = makeUser();
   const usersRepo: IUserRepository = { findById: async () => user } as unknown as IUserRepository;
   const hasher: IPasswordHasher = { hash: async (p) => p, compare: async () => false };
@@ -173,7 +173,7 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   assert.equal(changedTo, "hashed:nuevaPass123");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].action, "OWN_PASSWORD_CHANGE");
-  // QA-004: el cambio invalida todas las sesiones; el controller reemite la sesión actual.
+  // El cambio invalida todas las sesiones; el controller reemite la sesión actual.
   assert.equal((res.body as { token?: string }).token, "fake-access");
 });
 

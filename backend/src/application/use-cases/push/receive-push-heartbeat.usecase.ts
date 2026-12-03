@@ -15,7 +15,7 @@ export interface ReceivePushHeartbeatInput {
 }
 
 /**
- * QA-020: monitoreo pasivo (spec/04-contratos-api.md §12). Un cronjob, script de backup o sistema
+ * Monitoreo pasivo (spec/04-contratos-api.md §12). Un cronjob, script de backup o sistema
  * externo llama a `GET /api/v1/push/:pushToken` cada vez que termina su tarea; si deja de llamar
  * durante más de `interval` segundos, el scheduler marca el monitor DOWN (`handlePushTimeout`).
  *

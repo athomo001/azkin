@@ -38,7 +38,7 @@ export interface IUserRepository {
   /** Cantidad total de cuentas con rol admin (usado para el auto-bootstrap de registro). */
   countAdmins(): Promise<number>;
   findAllAdmins(): Promise<IUser[]>;
-  /** QA-041: invalida todos los tokens emitidos para la cuenta (cerrar todas las sesiones). */
+  /** Invalida todos los tokens emitidos para la cuenta (cerrar todas las sesiones). */
   incrementTokenVersion(id: string): Promise<void>;
   /** Todos los viewers del sistema, sin filtrar por admin propietario (respaldo/exportación completa). */
   findAllViewersGlobal(): Promise<IUser[]>;
@@ -49,7 +49,7 @@ export interface IUserRepository {
   setPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
   /** Busca por el hash del token vigente (no expirado). Null si no existe o ya expiró. */
   /**
-   * QA-043: busca la cuenta con ese token vigente y lo invalida en la misma operación atómica.
+   * Busca la cuenta con ese token vigente y lo invalida en la misma operación atómica.
    * De dos peticiones simultáneas con el mismo token, solo una obtiene la cuenta.
    */
   consumePasswordResetToken(tokenHash: string): Promise<IUser | null>;

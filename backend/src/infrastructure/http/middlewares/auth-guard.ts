@@ -11,13 +11,13 @@ import { AuthSessionService } from "../../../application/services/auth-sessions"
  * Middleware para extraer, verificar e inyectar el contexto de seguridad del token JWT en la petición.
  * Sostiene los claims userId, userRole y adminId en req.
  *
- * AZ-054: además de validar la firma/expiración del JWT, confirma contra la base de datos que la
+ * Además de validar la firma/expiración del JWT, confirma contra la base de datos que la
  * cuenta sigue existiendo y no está bloqueada — sin esto, bloquear/eliminar un usuario no cortaba
  * el acceso hasta que su token expirara solo (hasta 1 año en sesiones TV/Kiosko).
  *
- * QA-004: rechaza tokens emitidos antes del último cambio de contraseña (`tokenVersion`).
- * QA-041: además exige que la sesión del token siga abierta.
- * QA-018: rol, adminId y permisos se toman de la cuenta recién leída de la BD, no de los claims del
+ * Rechaza tokens emitidos antes del último cambio de contraseña (`tokenVersion`).
+ * Además exige que la sesión del token siga abierta.
+ * Rol, adminId y permisos se toman de la cuenta recién leída de la BD, no de los claims del
  * token — recortarle permisos a un Viewer aplica en su siguiente request, no cuando expire el token.
  */
 export function makeAuthGuard(tokens: ITokenService, users: IUserRepository, sessions: AuthSessionService) {
@@ -33,8 +33,8 @@ export function makeAuthGuard(tokens: ITokenService, users: IUserRepository, ses
       if (!isSessionStillValid(user, tokenVersion)) {
         return next(new UnauthorizedError("Sesión inválida: cuenta bloqueada, eliminada o contraseña cambiada"));
       }
-      // QA-041: el access token muere con su sesión (logout, cierre de todas las sesiones, reuso
-      // del refresh). Un token sin sesión es previo a QA-041: el cliente renueva y obtiene una.
+      // El access token muere con su sesión (logout, cierre de todas las sesiones, reuso
+      // del refresh). Un token sin sesión es anterior a las sesiones en base de datos: el cliente renueva y obtiene una.
       if (!(await sessions.isActive(sessionId, user.id))) {
         return next(new UnauthorizedError("La sesión fue cerrada"));
       }

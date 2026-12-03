@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
- * Cálculo de la programación de informes periódicos (AZ-045 / QA-001).
+ * Cálculo de la programación de informes periódicos.
  *
- * Antes la hora configurada se comparaba contra `now.getHours()` — la hora LOCAL DEL PROCESO.
- * En Docker el proceso corre en UTC, así que un informe configurado a las 10:00 por un usuario en
- * UTC-5 llegaba a las 05:00 de su reloj. Ahora cada definición guarda su zona horaria IANA
- * (ej. "America/Lima") y la próxima ejecución se calcula como un instante absoluto (`nextRunAt`),
- * independiente de la zona del servidor.
+ * Cada definición guarda su zona horaria IANA (ej. "America/Lima") y la próxima ejecución se
+ * calcula como un instante absoluto (`nextRunAt`), independiente de la zona del servidor: en
+ * Docker el proceso corre en UTC y comparar contra `now.getHours()` desplazaría la hora elegida.
  *
  * Módulo puro y sin dependencias (solo `Intl`), para poder testearlo aislado.
  */

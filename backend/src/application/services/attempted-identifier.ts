@@ -4,7 +4,7 @@
 const MAX_LENGTH = 100;
 
 /**
- * Lo que se guarda en la auditoría de un login con un identificador que no existe (QA-051). A
+ * Lo que se guarda en la auditoría de un login con un identificador que no existe. A
  * veces lo escrito es la contraseña puesta en el campo equivocado, así que no se guarda entero:
  * de un email queda el inicio y el dominio (útil para ver ataques a un dominio); de otra cosa,
  * las dos primeras letras y el largo.

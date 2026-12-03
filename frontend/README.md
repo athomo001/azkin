@@ -24,7 +24,7 @@ src/app/
 
 `dashboard.ts` y `settings.ts` son orquestadores delgados que delegan a subcomponentes por
 dominio — ver [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) §3 para el detalle de la
-descomposición (AZ-016) y qué queda intencionalmente fuera (gráficos ECharts + panel de detalle
+descomposición y qué queda intencionalmente fuera (gráficos ECharts + panel de detalle
 del dashboard).
 
 ## Desarrollo

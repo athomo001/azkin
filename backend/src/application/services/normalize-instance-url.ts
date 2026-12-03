@@ -27,7 +27,7 @@ export function normalizeInstanceUrl(input: string): string {
 const DEV_HTTP_PORT_PATTERN = /:(3000|8000|8080|80|5000|8001|8081)\b/;
 
 /**
- * AZ-066: la federación soporta deliberadamente HTTP plano (ver AZ-049 slice 3 — funciona igual
+ * La federación soporta deliberadamente HTTP plano (funciona igual
  * con o sin TLS nativo), así que esta función NO bloquea `http://`. Sirve solo para que el
  * llamador decida si vale la pena advertir: una URL ya normalizada que sigue siendo `http://` y
  * no es localhost/un puerto de desarrollo típico implica que el secreto compartido de federación

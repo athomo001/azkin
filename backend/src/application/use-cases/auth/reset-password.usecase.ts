@@ -26,7 +26,7 @@ export class ResetPasswordUseCase {
 
   async execute(input: ResetPasswordInput): Promise<void> {
     const tokenHash = sha256Hex(input.token);
-    // La política depende del rol (QA-050). Se valida antes de consumir el token: una contraseña
+    // La política depende del rol. Se valida antes de consumir el token: una contraseña
     // rechazada no debe gastar el enlace.
     const role = await this.users.findRoleByValidResetToken(tokenHash);
     if (!role) {

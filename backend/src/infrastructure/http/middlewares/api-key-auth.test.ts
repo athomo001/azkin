@@ -96,7 +96,7 @@ test("apiKeyAuth puebla el contexto de request y continúa con una key válida d
   assert.deepEqual(req.permissions, []);
 });
 
-test("QA-023: apiKeyAuth rechaza una key cuyo Admin dueño fue bloqueado", async () => {
+test("ApiKeyAuth rechaza una key cuyo Admin dueño fue bloqueado", async () => {
   const apiKey = makeApiKey({ scopes: ["read", "write"] });
   const middleware = makeApiKeyAuth(makeRepo(apiKey), makeUsers({ id: "admin-1", role: "admin", isBlocked: true }));
   let calledWith: unknown;
@@ -106,7 +106,7 @@ test("QA-023: apiKeyAuth rechaza una key cuyo Admin dueño fue bloqueado", async
   assert.ok(calledWith instanceof UnauthorizedError);
 });
 
-test("QA-023: apiKeyAuth rechaza una key cuyo Admin dueño fue eliminado", async () => {
+test("ApiKeyAuth rechaza una key cuyo Admin dueño fue eliminado", async () => {
   const apiKey = makeApiKey({ scopes: ["read"] });
   const middleware = makeApiKeyAuth(makeRepo(apiKey), makeUsers(null));
   let calledWith: unknown;

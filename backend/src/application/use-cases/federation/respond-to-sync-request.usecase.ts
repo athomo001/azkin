@@ -4,10 +4,10 @@ import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-reposit
 import { SyncedHeartbeat } from "../../ports/services/federation-client";
 
 /**
- * Lado que **responde** a `GET /federation/sync` en el listener mTLS (AZ-049, slice 2): el
+ * Lado que **responde** a `GET /federation/peer/sync`: el
  * `monitorId` recibido es un id de monitor LOCAL de esta instancia (desde la perspectiva del
  * peer que pregunta, es su "remoteMonitorId"). Responde a cualquier par ya enrolado, sin ACL
- * granular adicional (ver modelo de confianza en ISSUES.md AZ-049).
+ * granular adicional (ver modelo de confianza en docs/ARCHITECTURE.md §14).
  */
 /**
  * Máximo de latidos por respuesta. El par guarda el último timestamp recibido y en el siguiente

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-/** Integración contra MongoDB real (QA-046). Se omite si no hay AZKIN_TEST_MONGO_URI. */
+/** Integración contra MongoDB real. Se omite si no hay AZKIN_TEST_MONGO_URI. */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";

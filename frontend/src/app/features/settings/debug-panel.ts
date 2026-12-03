@@ -23,7 +23,7 @@ import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '..
 import { TooltipParam } from '../../shared/charts/tooltip-params';
 
 /**
- * QA-036: Ajustes → Debug. Lista los monitores en modo debug (y los que conservan trazas) con sus
+ * Ajustes → Debug. Lista los monitores en modo debug (y los que conservan trazas) con sus
  * estadísticas, y abre la vista de análisis de cada uno: línea de tiempo, tiempos por etapa,
  * errores agrupados, resumen automático, recomendaciones, trazas con su detalle, exportación y
  * borrado. Solo Admin (la pestaña vive dentro de /settings, que ya es exclusiva de Admin).

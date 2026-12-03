@@ -10,7 +10,7 @@ export const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, "Identificad
 
 export const objectIdListSchema = z.array(objectIdSchema).min(1).max(MAX_BULK_ITEMS);
 
-/** Contraseña nueva según la política del rol (QA-050). */
+/** Contraseña nueva según la política del rol. */
 export function newPasswordSchema(role: PasswordRole) {
   return z.string().superRefine((value, ctx) => {
     const error = passwordPolicyError(value, role);

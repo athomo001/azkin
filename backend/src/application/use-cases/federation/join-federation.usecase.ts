@@ -25,7 +25,7 @@ export interface JoinFederationOutput {
 }
 
 /**
- * Lado que **inicia** el enrollment (AZ-049): decodifica el código pegado por el Admin, genera un
+ * Lado que **inicia** el enrollment: decodifica el código pegado por el Admin, genera un
  * secreto compartido nuevo para este par, llama de salida a la instancia remota con el token y el
  * secreto, y si acepta, persiste el registro simétrico local con el secreto cifrado en reposo.
  * Caso borde aceptado (no se resuelve con 2PC — sería sobreingeniería a 5 instancias máximo): si

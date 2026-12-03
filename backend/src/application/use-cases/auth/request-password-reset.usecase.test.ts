@@ -50,7 +50,7 @@ test("RequestPasswordResetUseCase no envía correo ni falla si el email no exist
   assert.equal(mailSent, false);
 });
 
-test("QA-003: si el correo de recuperación no sale, queda registrado en la auditoría (sin fallar la request)", async () => {
+test("Si el correo de recuperación no sale, queda registrado en la auditoría (sin fallar la request)", async () => {
   const user = { id: "user-1", email: "admin@azkin.test", role: "admin" };
   const users = {
     findByEmail: async () => user,
@@ -76,7 +76,7 @@ test("QA-003: si el correo de recuperación no sale, queda registrado en la audi
   assert.deepEqual(actions, ["PASSWORD_RESET_EMAIL_FAILED"]);
 });
 
-test("QA-046: un segundo pedido de recuperación al mismo correo dentro de 2 minutos no manda otro correo", async () => {
+test("Un segundo pedido de recuperación al mismo correo dentro de 2 minutos no manda otro correo", async () => {
   let sent = 0;
   const users = {
     findByEmail: async () => ({ id: "user-1", email: "admin@azkin.test", role: "admin" }),

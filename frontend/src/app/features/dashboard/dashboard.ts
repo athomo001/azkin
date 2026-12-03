@@ -356,7 +356,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // Porcentaje operativo real de `uptimeBlocks()` — antes esta etiqueta era un "100% Operativo"
   // fijo en el template, sin relación alguna con los bloques mostrados debajo (ver ISSUES.md).
   // MAINTENANCE y los bloques sin dato (PENDING, relleno cuando hay menos de 30 chequeos) quedan
-  // fuera del cálculo, igual criterio que `uptime24h` en el backend (AZ-040).
+  // fuera del cálculo, igual criterio que `uptime24h` en el backend.
   readonly uptimeBlocksPercent = computed(() => {
     const counted = this.uptimeBlocks().filter((b) => !b.isLocalNetworkDown && b.status !== 'PENDING' && b.status !== 'MAINTENANCE');
     if (counted.length === 0) return null;
@@ -383,7 +383,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly activeCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode).length;
   readonly downCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'DOWN').length;
   readonly pendingCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'PENDING').length;
-  /** QA-035: filtro de la tabla de eventos por tipo de fallo ('' = todos, '__failures' = solo fallos). */
+  /** Filtro de la tabla de eventos por tipo de fallo ('' = todos, '__failures' = solo fallos). */
   readonly eventErrorFilter = signal<string>('');
   readonly eventErrorCodes = computed(() =>
     Array.from(new Set(this.eventsTableRows().map((e) => e.errorCode).filter((c): c is string => !!c))).sort(),
@@ -396,12 +396,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return rows.filter((e) => e.errorCode === filter);
   });
 
-  /** QA-035: monitor sobre el que se abrió "Probar ahora" (null = modal cerrado). */
+  /** Monitor sobre el que se abrió "Probar ahora" (null = modal cerrado). */
   readonly checkNowMonitor = signal<IMonitor | null>(null);
-  /** QA-035: resumen de caídas cortas (24 h) del monitor seleccionado. */
+  /** Resumen de caídas cortas (24 h) del monitor seleccionado. */
   readonly monitorFlapping = signal<MonitorFlappingSummary | null>(null);
   readonly isLoadingFlapping = signal(false);
-  /** QA-036: monitores en modo debug (sin alertas). */
+  /** Monitores en modo debug (sin alertas). */
   readonly debugMonitorsCount = computed(() => this.monitorService.monitors().filter((m) => m.debugMode).length);
 
   errorHint(code: string | null | undefined): string {
@@ -416,7 +416,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const severityOrder: Record<string, number> = { DOWN: 0, DEGRADED: 1, PENDING: 2 };
 
     return monitors
-      // QA-036: los monitores en modo debug se diagnostican aparte y no disparan incidencias/alertas del grupo.
+      // Los monitores en modo debug se diagnostican aparte y no disparan incidencias/alertas del grupo.
       .filter((m) => m.isActive && !m.debugMode && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
       .sort((left, right) => {
         const severityDiff = (severityOrder[left.status] ?? 99) - (severityOrder[right.status] ?? 99);
@@ -757,7 +757,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       // silencio — y `uptimeBlocks()` interpreta "sin puntos" como "repetir el status actual del
       // monitor en los 30 bloques", fabricando un heatmap que parece datos reales pero no lo es.
       error: () => {
-        this.toast.show('No se pudo cargar el historial de latencia. Reintentá recargando la página.');
+        this.toast.show('No se pudo cargar el historial de latencia. Recarga la página para reintentar.');
         setTimeout(() => this.initChart(), 50);
       },
     });
@@ -897,7 +897,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   /**
    * Consolida estado, latencia promedio y uptime 24 h de un grupo excluyendo monitores pausados y
-   * monitores en modo debug (QA-036: se diagnostican aparte y no contaminan alertas ni uptime).
+   * monitores en modo debug (Se diagnostican aparte y no contaminan alertas ni uptime).
    */
   private summarizeGroupMonitors(monitors: IMonitor[]): {
     uptime: number;
@@ -1024,7 +1024,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private downloadEventsCsv(rows: MonitorEvent[], label: string): void {
-    // AZ-059: neutraliza el prefijo de inyección de fórmulas (=, +, -, @) anteponiendo un `'`
+    // Neutraliza el prefijo de inyección de fórmulas (=, +, -, @) anteponiendo un `'`
     // antes de aplicar el escape de comillas/comas ya existente — sin esto, un monitor nombrado
     // p.ej. `=HYPERLINK(...)` se abre como fórmula ejecutable en Excel/Sheets al abrir el CSV.
     const neutralizeFormulaPrefix = (value: string): string => (/^[=+\-@]/.test(value) ? `'${value}` : value);

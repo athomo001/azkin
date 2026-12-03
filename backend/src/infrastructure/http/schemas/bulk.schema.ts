@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-/** Schemas de las rutas de operaciones masivas, respaldos, debug y federación entre pares (QA-049). */
+/** Schemas de las rutas de operaciones masivas, respaldos, debug y federación entre pares. */
 import { z } from "zod";
 import { MAX_BULK_ITEMS, objectIdListSchema, objectIdSchema, presentedPasswordSchema } from "./common.schema";
 import { DEBUG_DURATIONS } from "../../../application/services/debug-mode";

@@ -38,7 +38,7 @@ function newJti(): string {
 }
 
 /**
- * Ciclo de vida de las sesiones (QA-041): login, rotación del refresh token con detección de
+ * Ciclo de vida de las sesiones: login, rotación del refresh token con detección de
  * reuso, canje único de refresh tokens anteriores a las sesiones, y cierre.
  */
 export class AuthSessionService {

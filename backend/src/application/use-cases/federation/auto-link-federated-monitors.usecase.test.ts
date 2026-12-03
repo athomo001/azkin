@@ -108,7 +108,7 @@ test("AutoLinkFederatedMonitorsUseCase importa monitores nuevos e inicializa su 
   assert.equal(savedHeartbeats.length, 1);
   assert.equal(savedHeartbeats[0].monitorId, "local-anime");
   // Debe ser el enum numérico real (MonitorStatus.UP = 1), no el string "UP": el schema de Mongo
-  // define `status` como Number — guardar un string revienta con CastError en producción (AZ-050).
+  // define `status` como Number — guardar un string revienta con CastError en producción.
   assert.equal(savedHeartbeats[0].status, 1);
   assert.equal(typeof savedHeartbeats[0].status, "number");
   assert.equal(savedHeartbeats[0].ping, 1122);
@@ -175,7 +175,7 @@ test("AutoLinkFederatedMonitorsUseCase inicializa el heartbeat aunque el remoto 
   assert.equal(savedHeartbeats[0].status, 0);
 });
 
-test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monitor remoto falle (AZ-050: 3 remotos, 1 inválido -> se importan los otros 2)", async () => {
+test("AutoLinkFederatedMonitorsUseCase importa el resto del lote aunque un monitor remoto falle (3 remotos, 1 inválido -> se importan los otros 2)", async () => {
   const createdMonitors: CreateMonitorData[] = [];
   const createdLinks: CreateFederatedMonitorLinkData[] = [];
 
@@ -312,7 +312,7 @@ test("AutoLinkFederatedMonitorsUseCase propaga el puerto remoto para poder crear
   assert.equal(createdMonitors[0].port, 3306);
 });
 
-test("AutoLinkFederatedMonitorsUseCase avisa por Socket.IO cuando crea vínculos nuevos, para refrescar el dashboard sin F5 (AZ-050)", async () => {
+test("AutoLinkFederatedMonitorsUseCase avisa por Socket.IO cuando crea vínculos nuevos, para refrescar el dashboard sin F5", async () => {
   const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],
@@ -438,7 +438,7 @@ test("AutoLinkFederatedMonitorsUseCase no avisa por Socket.IO si no se creó nin
   assert.deepEqual(publishCalls, []);
 });
 
-test("AutoLinkFederatedMonitorsUseCase registra el vínculo recíproco en el par (AZ-050: sin esto el gráfico Multi-Nodo solo aparecía del lado que importó)", async () => {
+test("AutoLinkFederatedMonitorsUseCase registra el vínculo recíproco en el par (Sin esto el gráfico Multi-Nodo solo aparecía del lado que importó)", async () => {
   const federatedInstances = stub<IFederatedInstanceRepository>({
     findById: async () => makeInstance(),
     findAll: async () => [],

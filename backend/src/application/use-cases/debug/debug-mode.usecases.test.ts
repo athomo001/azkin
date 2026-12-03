@@ -71,7 +71,7 @@ function setup(initial: IMonitor[]) {
   return { store, audit, rescheduled, monitors, scheduler, auditLog, traces, saved, deleted: () => deletedTraces };
 }
 
-test("QA-036: activar debug fija el vencimiento (36 h por defecto), reprograma y audita MONITOR_DEBUG_ON", async () => {
+test("Activar debug fija el vencimiento (36 h por defecto), reprograma y audita MONITOR_DEBUG_ON", async () => {
   const env = setup([makeMonitor()]);
   const before = Date.now();
   const [m] = await new SetMonitorDebugUseCase(env.monitors, env.scheduler, env.auditLog, env.traces).execute({ actorId: "admin-1", monitorIds: ["m1"], enabled: true });
@@ -82,7 +82,7 @@ test("QA-036: activar debug fija el vencimiento (36 h por defecto), reprograma y
   assert.equal(env.audit[0].action, "MONITOR_DEBUG_ON");
 });
 
-test("QA-036: 'unlimited' deja el debug sin vencimiento; desactivar con deleteTraces borra y audita", async () => {
+test("'unlimited' deja el debug sin vencimiento; desactivar con deleteTraces borra y audita", async () => {
   const env = setup([makeMonitor()]);
   const uc = new SetMonitorDebugUseCase(env.monitors, env.scheduler, env.auditLog, env.traces);
   const [on] = await uc.execute({ actorId: "a", monitorIds: ["m1"], enabled: true, duration: "unlimited" });
@@ -93,13 +93,13 @@ test("QA-036: 'unlimited' deja el debug sin vencimiento; desactivar con deleteTr
   assert.deepEqual(env.audit.map((a) => a.action), ["MONITOR_DEBUG_ON", "MONITOR_DEBUG_OFF", "MONITOR_DEBUG_TRACES_DELETED"]);
 });
 
-test("QA-036: la acción masiva por grupo activa debug en todos los monitores del grupo", async () => {
+test("La acción masiva por grupo activa debug en todos los monitores del grupo", async () => {
   const env = setup([makeMonitor({ id: "m1" }), makeMonitor({ id: "m2" }), makeMonitor({ id: "m3", group: "Otro" })]);
   const updated = await new SetMonitorDebugUseCase(env.monitors, env.scheduler, env.auditLog, env.traces).execute({ actorId: "a", group: "Casinos", enabled: true, duration: "1h" });
   assert.deepEqual(updated.map((m) => m.id).sort(), ["m1", "m2"]);
 });
 
-test("QA-036: el cron apaga solo los debug vencidos y deja MONITOR_DEBUG_EXPIRED", async () => {
+test("El cron apaga solo los debug vencidos y deja MONITOR_DEBUG_EXPIRED", async () => {
   const env = setup([
     makeMonitor({ id: "vencido", debugMode: true, debugUntil: new Date(Date.now() - 60_000) }),
     makeMonitor({ id: "vigente", debugMode: true, debugUntil: new Date(Date.now() + 60_000) }),
@@ -113,7 +113,7 @@ test("QA-036: el cron apaga solo los debug vencidos y deja MONITOR_DEBUG_EXPIRED
   assert.deepEqual(env.audit.map((a) => a.action), ["MONITOR_DEBUG_EXPIRED"]);
 });
 
-test("QA-035: 'Probar ahora' devuelve la traza con errorCode y sugerencia, sin alertar; la guarda solo si el monitor está en debug", async () => {
+test("'Probar ahora' devuelve la traza con errorCode y sugerencia, sin alertar; la guarda solo si el monitor está en debug", async () => {
   const registry: ICheckerRegistry = {
     resolve: () => ({ type: "http", check: async () => ({ ok: false, ping: null, msg: "self-signed certificate", detail: { systemCode: "DEPTH_ZERO_SELF_SIGNED_CERT" } }) }),
   };

@@ -39,7 +39,7 @@ export class RegisterUseCase {
     const passwordHash = await this.hasher.hash(input.password);
     const user = await this.users.create({ email: input.email, passwordHash });
 
-    // QA-042: dos registros simultáneos pasan ambos el conteo de arriba. Se resuelve después de
+    // Dos registros simultáneos pasan ambos el conteo de arriba. Se resuelve después de
     // crear: queda el admin más antiguo (menor id) y el resto se borra antes de emitir sesión.
     const admins = await this.users.findAllAdmins();
     const first = admins.reduce<string | null>((min, admin) => (min === null || admin.id < min ? admin.id : min), null);

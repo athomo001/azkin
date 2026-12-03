@@ -65,7 +65,7 @@ function num(value: unknown): number | null {
 }
 
 /**
- * QA-036: análisis incremental de las trazas de un monitor. Se alimenta traza por traza (en orden
+ * Análisis incremental de las trazas de un monitor. Se alimenta traza por traza (en orden
  * cronológico) para no cargar 100.000 documentos en memoria, y al final produce estadísticas,
  * errores agrupados, una serie temporal reducida para el gráfico, frases de resumen automático y
  * recomendaciones aplicables.
@@ -138,7 +138,7 @@ export class DebugAnalyzer {
       this.connFailCount++;
     }
 
-    // Primer chequeo de cada día (el sondeo SSL/WHOIS se renueva cada 24 h, QA-033).
+    // Primer chequeo de cada día (el sondeo SSL/WHOIS se renueva cada 24 h).
     const day = ts.toISOString().slice(0, 10);
     if (day !== this.lastDay) {
       this.lastDay = day;
@@ -215,7 +215,7 @@ export class DebugAnalyzer {
       insights.push(
         `El ${pct(reset + timeout)} de los fallos son cortes de conexión o timeouts` +
           (avgConn !== null ? ` con ${avgConn.toFixed(1)} conexiones abiertas en promedio hacia el host` : "") +
-          ": probable saturación del equipo (QA-031). Sube el intervalo y los reintentos.",
+          ": probable saturación del equipo. Sube el intervalo y los reintentos.",
       );
     }
     if (s.ispOutageFailures > 0) {
@@ -228,7 +228,7 @@ export class DebugAnalyzer {
     if (latency > 0) {
       insights.push(
         this.slowFirstChecks > 0 && this.slowFirstChecks >= latency * 0.5
-          ? `La latencia supera el umbral sobre todo en el primer chequeo del día (${this.slowFirstChecks} de ${latency}): coincide con la renovación diaria del sondeo SSL (QA-033).`
+          ? `La latencia supera el umbral sobre todo en el primer chequeo del día (${this.slowFirstChecks} de ${latency}): coincide con la renovación diaria del sondeo SSL.`
           : `${latency} chequeos superaron el umbral de latencia (DEGRADED). p95 = ${s.latency.p95 ?? "?"} ms.`,
       );
     }

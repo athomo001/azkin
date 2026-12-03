@@ -5,7 +5,7 @@ import { IFederationClient, RemoteMonitorSummary } from "../../ports/services/fe
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 /**
- * Lado que **inicia** la exploración (AZ-049, slice 2): un Admin, desde `/settings`, pide ver los
+ * Lado que **inicia** la exploración: un Admin, desde `/settings`, pide ver los
  * monitores de una instancia ya federada, para decidir cuál vincular con un monitor local.
  */
 export class ListRemoteMonitorsUseCase {

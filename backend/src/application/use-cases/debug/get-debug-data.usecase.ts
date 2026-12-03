@@ -27,7 +27,7 @@ export interface DebugMonitorOverview {
 }
 
 /**
- * QA-036: lecturas del apartado "Monitores en debug": la lista con estadísticas, las trazas de un
+ * Lecturas del apartado "Monitores en debug": la lista con estadísticas, las trazas de un
  * monitor (paginadas) y el análisis completo (estadísticas, serie, resumen y recomendaciones).
  */
 export class GetDebugDataUseCase {

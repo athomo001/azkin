@@ -10,7 +10,7 @@ export interface TestAddressConnectionInput {
 /**
  * Prueba de conectividad de red pura (TCP, sin autenticar nada) contra una dirección+puerto que
  * el Admin escribe a mano — independiente de cualquier código de enrollment, para poder probar
- * "¿llegamos?" antes de siquiera generar o pedir un código (ver ISSUES.md AZ-049). `host` tolera
+ * "¿llegamos?" antes de siquiera generar o pedir un código. `host` tolera
  * tanto una IP/dominio simple como una URL completa (se extrae el hostname en ese caso).
  */
 export class TestAddressConnectionUseCase {

@@ -103,7 +103,7 @@ export const createMonitorSchema = z
   });
 
 /**
- * QA-029: para ping/puerto/DNS/SNMP, `target` (y el `dnsResolver` del monitor DNS) deben ser una IP
+ * Para ping/puerto/DNS/SNMP, `target` (y el `dnsResolver` del monitor DNS) deben ser una IP
  * o un hostname válido. En una actualización sin `type`, al menos se rechaza un valor que empiece
  * con "-" (nunca es válido para ningún tipo, ni siquiera una URL).
  */

@@ -14,7 +14,7 @@ export interface RefreshInput {
 }
 
 /**
- * Renueva la sesión a partir del refresh token (QA-041). Cada renovación rota el token: si llega
+ * Renueva la sesión a partir del refresh token. Cada renovación rota el token: si llega
  * uno ya reemplazado (fuera del margen de pestañas simultáneas), se asume robado, se revoca la
  * sesión y queda registrado en la auditoría.
  */
@@ -37,7 +37,7 @@ export class RefreshUseCase {
     const user = await this.users.findById(decoded.userId);
     if (!user) throw new UnauthorizedError("Usuario inexistente o eliminado");
     if (user.isBlocked) throw new AccountBlockedError();
-    // QA-004: la contraseña cambió (o se cerraron todas las sesiones) después de emitir este token.
+    // La contraseña cambió (o se cerraron todas las sesiones) después de emitir este token.
     if (!isSessionStillValid(user, decoded.tokenVersion)) {
       throw new UnauthorizedError("La sesión fue cerrada por un cambio de contraseña");
     }

@@ -8,7 +8,7 @@ import { constantTimeEqual } from "../../../application/services/hashing";
 /**
  * Middleware de autenticación entre pares de federación: lee el header `X-Federation-Secret` y lo
  * compara contra el secreto compartido (descifrado) de cada instancia federada activa. Máximo 5
- * pares por decisión de alcance (ver ISSUES.md AZ-049), así que descifrar y comparar cada una en
+ * pares por decisión de alcance (ver docs/ARCHITECTURE.md §14), así que descifrar y comparar cada una en
  * memoria en cada pedido es más simple que mantener un índice — y, a diferencia de un hash, hace
  * falta poder recuperar el secreto en texto plano porque este mismo backend también lo presenta
  * cuando es él quien inicia el sondeo hacia el par (el sondeo es bidireccional).

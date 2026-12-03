@@ -5,7 +5,7 @@ import { INotificationRepository } from "../ports/repositories/notification-repo
 import { EmailConfig } from "../../domain/entities/notification";
 
 /**
- * Resuelve el "correo global de alertas" para `recipientMode: "default_alert_email"` (AZ-045).
+ * Resuelve el "correo global de alertas" para `recipientMode: "default_alert_email"`.
  * No existe un concepto de destinatario global único en el sistema — los destinatarios viven por
  * canal de notificación. Se reutiliza el mismo canal ya referenciado por `IAppSmtpSettings`
  * (Settings → Sistema → "SMTP de Aplicación"), tomando el/los destinatario(s) configurados en

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitor } from "../../domain/entities/monitor";
 
-/** Duraciones ofrecidas al activar el modo debug (QA-036). `unlimited` = hasta desactivarlo. */
+/** Duraciones ofrecidas al activar el modo debug. `unlimited` = hasta desactivarlo. */
 export const DEBUG_DURATIONS = {
   "1h": 60 * 60 * 1000,
   "36h": 36 * 60 * 60 * 1000,

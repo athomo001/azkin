@@ -3,7 +3,7 @@
 import { Request, Response } from "express";
 import { ReceivePushHeartbeatUseCase } from "../../../application/use-cases/push/receive-push-heartbeat.usecase";
 
-/** QA-020: endpoint público de monitoreo pasivo (spec/04-contratos-api.md §12). */
+/** Endpoint público de monitoreo pasivo (spec/04-contratos-api.md §12). */
 export class PushController {
   constructor(private readonly receivePushHeartbeat: ReceivePushHeartbeatUseCase) {}
 

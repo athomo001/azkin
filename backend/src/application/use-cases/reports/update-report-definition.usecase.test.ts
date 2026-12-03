@@ -74,7 +74,7 @@ test("UpdateReportDefinitionUseCase lanza NotFoundError si no existe", async () 
   await assert.rejects(() => useCase.execute("admin-1", "no-existe", {}), NotFoundError);
 });
 
-test("UpdateReportDefinitionUseCase recalcula nextRunAt en la zona horaria de la definicion (QA-001)", async () => {
+test("UpdateReportDefinitionUseCase recalcula nextRunAt en la zona horaria de la definicion", async () => {
   const definition = makeDefinition();
   let saved: Record<string, unknown> = {};
   const repo = makeRepo({

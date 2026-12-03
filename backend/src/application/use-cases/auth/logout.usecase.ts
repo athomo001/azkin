@@ -11,7 +11,7 @@ export interface LogoutInput {
 }
 
 /**
- * Cierra la sesión en el servidor (QA-041): al borrarla dejan de valer su refresh token y los
+ * Cierra la sesión en el servidor: al borrarla dejan de valer su refresh token y los
  * access tokens ya emitidos. Basta con uno de los dos tokens; si ninguno es válido no hay nada que
  * cerrar.
  */

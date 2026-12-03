@@ -11,7 +11,7 @@ export interface DownloadedReportPdf {
 }
 
 /**
- * "Descargar PDF de hoy/esta semana" (AZ-045): genera el PDF bajo demanda sin enviar correo.
+ * "Descargar PDF de hoy/esta semana": genera el PDF bajo demanda sin enviar correo.
  */
 export class DownloadReportPdfUseCase {
   constructor(

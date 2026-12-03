@@ -63,7 +63,7 @@ test("makeAuthGuard deja pasar un token válido de una cuenta no bloqueada", asy
   assert.equal(req.userRole, "admin");
 });
 
-test("makeAuthGuard rechaza un token de una cuenta bloqueada (AZ-054)", async () => {
+test("makeAuthGuard rechaza un token de una cuenta bloqueada", async () => {
   const guard = makeAuthGuard(
     makeTokens({ userId: "user-1", role: "admin" }),
     makeUsers(makeUser({ isBlocked: true })), makeSessions());
@@ -101,7 +101,7 @@ test("makeAuthGuard rechaza una request sin header Authorization", async () => {
   assert.ok(nextError instanceof UnauthorizedError);
 });
 
-test("QA-004: makeAuthGuard rechaza un token emitido antes del último cambio de contraseña", async () => {
+test("MakeAuthGuard rechaza un token emitido antes del último cambio de contraseña", async () => {
   const guard = makeAuthGuard(
     makeTokens({ userId: "user-1", role: "admin", tokenVersion: 0 }),
     makeUsers(makeUser({ tokenVersion: 1 })), makeSessions());
@@ -115,7 +115,7 @@ test("QA-004: makeAuthGuard rechaza un token emitido antes del último cambio de
   assert.ok(nextError instanceof UnauthorizedError);
 });
 
-test("QA-018: makeAuthGuard toma rol y permisos de la BD, no de los claims del token", async () => {
+test("MakeAuthGuard toma rol y permisos de la BD, no de los claims del token", async () => {
   // El token dice "all", pero el Admin ya le recortó el acceso al viewer a un solo grupo.
   const guard = makeAuthGuard(
     makeTokens({ userId: "viewer-1", role: "viewer", adminId: "admin-1", permissions: [{ type: "all" }] }),
@@ -133,7 +133,7 @@ test("QA-018: makeAuthGuard toma rol y permisos de la BD, no de los claims del t
   assert.deepEqual(req.permissions, [{ type: "group", value: "Netics" }]);
 });
 
-test("QA-041: makeAuthGuard rechaza un access token cuya sesión fue cerrada", async () => {
+test("MakeAuthGuard rechaza un access token cuya sesión fue cerrada", async () => {
   const guard = makeAuthGuard(makeTokens({ userId: "user-1", role: "admin" }), makeUsers(makeUser()), makeSessions(false));
   let nextError: unknown;
   await guard(makeReq("Bearer valid-token"), {} as Response, (err?: unknown) => {

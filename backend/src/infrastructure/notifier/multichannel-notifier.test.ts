@@ -350,7 +350,7 @@ test("MultichannelNotifier registra en auditoría el monitor y el evento de cada
   }
 });
 
-test("MultichannelNotifier (AZ-058): un nombre de monitor con comillas no rompe el JSON del webhook", async () => {
+test("MultichannelNotifier: un nombre de monitor con comillas no rompe el JSON del webhook", async () => {
   const channel = makeChannel({ events: ["DOWN"] });
   const repo = stub<INotificationRepository>({
     create: async () => channel,
@@ -383,7 +383,7 @@ test("MultichannelNotifier (AZ-058): un nombre de monitor con comillas no rompe 
   }
 });
 
-test("MultichannelNotifier (AZ-066): escapa caracteres especiales de Markdown en Telegram", async () => {
+test("MultichannelNotifier: escapa caracteres especiales de Markdown en Telegram", async () => {
   const channel = makeChannel({
     type: "telegram",
     config: { botToken: "123:ABC", chatId: "chat-1" },

@@ -6,7 +6,7 @@ import { ValidationError } from "../../domain/errors/domain-error";
  * Política de contraseña única para todo el sistema (registro, recuperación, cambio propio y
  * ajeno). Solo valida valores nuevos; las contraseñas ya guardadas siguen sirviendo.
  *
- * - Mínimo 8 caracteres con letra y número; 12 para administradores (QA-050), que controlan todo.
+ * - Mínimo 8 caracteres con letra y número; 12 para administradores, que controlan todo.
  * - Máximo 72 bytes en UTF-8: bcrypt ignora lo que sigue, así que dos contraseñas largas con el
  *   mismo comienzo serían equivalentes sin que nadie lo sepa. Mejor rechazarlas y decirlo.
  */

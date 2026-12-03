@@ -15,7 +15,7 @@ import { PropagateSponsorUnlockUseCase } from "../../../application/use-cases/sy
 import { generateBase62InstanceId } from "../../../application/services/sponsor-unlock";
 
 /**
- * Controller de endpoints peer-to-peer de federación (AZ-049 / AZ-050). Cada handler asume que
+ * Controller de endpoints peer-to-peer de federación. Cada handler asume que
  * `verifyPeerSecret` ya corrió antes (adjunta `req.federatedInstance`).
  */
 export class FederationPeerController {

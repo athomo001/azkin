@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { Injectable, signal, effect } from '@angular/core';
 
-// Diccionario a nivel de módulo (antes se reconstruía en cada llamada a t()).
+// Diccionario a nivel de módulo para no reconstruirlo en cada llamada a t().
 // `TranslationKey` deriva de sus propias claves: un typo en `lang.t('clave.inexistente')`
-// ahora es un error de compilación en vez de devolver silenciosamente la clave cruda en runtime.
+// es un error de compilación en vez de devolver silenciosamente la clave cruda en runtime.
 const TRANSLATIONS = {
       'app.title': { es: 'Azkin', en: 'Azkin' },
       'nav.dashboard': { es: 'Dashboard', en: 'Dashboard' },
@@ -115,7 +115,7 @@ const TRANSLATIONS = {
       'auth.forgotPassword.btnLoading': { es: 'Enviando...', en: 'Sending...' },
       'auth.forgotPassword.sent': { es: 'Si el correo existe en el sistema, recibirás instrucciones para recuperar tu contraseña en breve.', en: 'If the email exists in the system, you will receive recovery instructions shortly.' },
       'auth.forgotPassword.haveTokenBtn': { es: 'Ya tengo el código del correo →', en: 'I already have the code from the email →' },
-      'auth.forgotPassword.haveToken': { es: '¿Ya tenés un código?', en: 'Already have a code?' },
+      'auth.forgotPassword.haveToken': { es: '¿Ya tienes un código?', en: 'Already have a code?' },
       'auth.forgotPassword.unavailable': { es: 'La recuperación por correo no está habilitada en este servidor (no hay SMTP configurado). Pide a un administrador que restablezca tu contraseña.', en: 'Email recovery is not enabled on this server (no SMTP configured). Ask an administrator to reset your password.' },
       'auth.forgotPassword.noEmail': { es: '¿Tu cuenta no tiene correo (solo nombre de usuario)? Pide a tu administrador que restablezca tu contraseña desde Ajustes → Viewers.', en: 'Does your account have no email (username only)? Ask your administrator to reset your password from Settings → Viewers.' },
       'auth.forgotPassword.backToLogin': { es: 'Volver al inicio de sesión', en: 'Back to login' },
@@ -334,7 +334,7 @@ const TRANSLATIONS = {
       'dnsTool.records': { es: 'Registros encontrados', en: 'Records found' },
       'dnsTool.hostnames': { es: 'Hosts encontrados', en: 'Hosts found' },
 
-      // Patrocinio e identidad de instancia (QA-039)
+      // Patrocinio e identidad de instancia
       'sponsor.cta': { es: 'Patrocinar proyecto', en: 'Sponsor project' },
       'sponsor.tooltip': { es: 'Patrocinar el proyecto en GitHub Sponsors', en: 'Sponsor the project on GitHub Sponsors' },
       'sponsor.loginBannerTitle': { es: '¿Te resulta útil Azkin?', en: 'Find Azkin useful?' },

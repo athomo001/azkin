@@ -1,7 +1,7 @@
 {
   "info": {
     "_postman_id": "e609866a-9f4a-4a8e-9cf8-24aaba4d5e06",
-    "name": "Azkin — API Pública (AZ-029)",
+    "name": "Azkin — API Pública",
     "description": "Colección para integrar sistemas externos con Azkin usando autenticación por API Key (`X-API-Key`), sin sesión de usuario. Ver `docs/api-publica.md` para el detalle completo de scopes y códigos de error.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -126,7 +126,7 @@
               "host": ["{{base_url}}"],
               "path": ["api", "public", "v1", "monitors", "bulk-import"]
             },
-            "description": "Requiere scope `write` (ver AZ-028). El CSV se envía como texto plano (no multipart); una fila inválida no aborta el resto del lote."
+            "description": "Requiere scope `write`. El CSV se envía como texto plano (no multipart); una fila inválida no aborta el resto del lote."
           }
         }
       ]

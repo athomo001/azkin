@@ -4,7 +4,7 @@ import { FieldCipher } from "../../security/field-cipher";
 import { SENSITIVE_NOTIFICATION_CONFIG_KEYS } from "../../../application/services/notification-secrets";
 import { SENSITIVE_MONITOR_FIELDS } from "../../../application/services/monitor-secrets";
 
-/** Qué se cifra en reposo y cómo (QA-044). Sin cifrador, todo pasa tal cual (tests). */
+/** Qué se cifra en reposo y cómo. Sin cifrador, todo pasa tal cual (tests). */
 
 type Transform = (value: string) => string;
 

@@ -23,8 +23,8 @@ export interface ScheduledReportRunResult {
 
 /**
  * Invocado por el tick del cron (cada minuto, ver composition-root.ts). Para cada definición
- * habilitada (QA-001):
- *  - sin `nextRunAt` (dato anterior a QA-001): solo se calcula y guarda, no se envía;
+ * habilitada:
+ *  - sin `nextRunAt` (definición antigua, sin programación calculada): solo se calcula y guarda, no se envía;
  *  - con `nextRunAt` futuro: nada;
  *  - con `nextRunAt` vencido: se reclama atómicamente (`claimRun`) reprogramando al siguiente
  *    instante ANTES de enviar — así un fallo de SMTP no provoca reintentos en cada tick ni envíos

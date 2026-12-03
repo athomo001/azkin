@@ -185,7 +185,7 @@ function buildDetailTable(rows: ReportMonitorRow[]) {
 }
 
 /**
- * Genera el PDF ejecutivo de un informe de disponibilidad (AZ-045) con `pdfmake`, sin
+ * Genera el PDF ejecutivo de un informe de disponibilidad con `pdfmake`, sin
  * Puppeteer/Chromium ni el paquete nativo `canvas`: los gráficos se dibujan con las primitivas
  * vectoriales propias de pdfmake (rectángulos), y el texto usa las fuentes estándar de PDFKit
  * (Helvetica), sin archivos de fuente externos.

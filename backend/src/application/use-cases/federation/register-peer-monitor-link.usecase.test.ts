@@ -77,7 +77,7 @@ test("RegisterPeerMonitorLinkUseCase crea el vinculo reciproco con la etiqueta p
   assert.equal(createdLinks[0].createdById, caller.createdById);
 });
 
-test("RegisterPeerMonitorLinkUseCase avisa por Socket.IO al Admin de este lado (AZ-050: esta llamada la origina el par, no un request del propio Admin)", async () => {
+test("RegisterPeerMonitorLinkUseCase avisa por Socket.IO al Admin de este lado (Esta llamada la origina el par, no un request del propio Admin)", async () => {
   const links: IFederatedMonitorLinkRepository = {
     create: async (data) => ({ id: "link-1", ...data } as IFederatedMonitorLink),
     findAll: async () => [],

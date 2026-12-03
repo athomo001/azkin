@@ -175,7 +175,7 @@ import { DebugPanelComponent } from './debug-panel';
             <app-audit-log-panel />
           }
 
-          <!-- ================= PESTAÑA: MODO DEBUG (QA-036) ================= -->
+          <!-- ================= PESTAÑA: MODO DEBUG ================= -->
           @if (activeTab() === 'debug') {
             <app-debug-panel />
           }

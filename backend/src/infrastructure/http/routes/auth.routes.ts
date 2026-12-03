@@ -9,7 +9,7 @@ import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema 
 
 export function authRoutes(controller: AuthController): Router {
   const router = Router();
-  // AZ-066: instancia propia de rate limiter por endpoint — antes una única instancia
+  // Instancia propia de rate limiter por endpoint — antes una única instancia
   // compartida entre los 4 hacía que agotar el cupo en uno (ej. /login) bloqueara también a los
   // otros 3 para esa misma IP.
   router.post("/register", makeAuthRateLimiter(10, 15), validateBody(registerSchema), asyncHandler(controller.register));
@@ -28,7 +28,7 @@ export function authRoutes(controller: AuthController): Router {
     asyncHandler(controller.resetPassword),
   );
   // Renovación de sesión vía cookie HttpOnly de refresh; logout limpia esa cookie.
-  // AZ-055/066: antes sin ningún límite — un refresh token filtrado permitía martillar este
+  // Antes sin ningún límite — un refresh token filtrado permitía martillar este
   // endpoint sin restricción. Cupo más amplio que login/reset porque el uso legítimo (refresco
   // silencioso de sesión) es más frecuente.
   router.post("/refresh", makeAuthRateLimiter(30, 15), asyncHandler(controller.refresh));

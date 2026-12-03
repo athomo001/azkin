@@ -6,7 +6,7 @@ import { Writable } from "stream";
 import zlib from "zlib";
 import { ZipStreamWriter } from "./zip-stream-writer";
 
-test("QA-036: ZipStreamWriter genera un ZIP válido con varios archivos (central directory + datos deflate)", async () => {
+test("ZipStreamWriter genera un ZIP válido con varios archivos (central directory + datos deflate)", async () => {
   const chunks: Buffer[] = [];
   const out = new Writable({
     write(chunk, _enc, cb) {

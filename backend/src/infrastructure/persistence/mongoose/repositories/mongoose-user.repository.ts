@@ -52,7 +52,7 @@ export class MongooseUserRepository implements IUserRepository {
     if (!Types.ObjectId.isValid(id)) return false;
     const result = await UserModel.updateOne(
       { _id: id },
-      // QA-004: incrementar tokenVersion invalida todos los tokens ya emitidos para esta cuenta.
+      // Incrementar tokenVersion invalida todos los tokens ya emitidos para esta cuenta.
       { $set: { passwordHash: newPasswordHash }, $inc: { tokenVersion: 1 } }
     );
     return result.modifiedCount > 0;

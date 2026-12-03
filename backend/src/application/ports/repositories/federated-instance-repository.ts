@@ -31,7 +31,7 @@ export interface IFederatedInstanceRepository {
 }
 
 /**
- * Puerto acotado para la rotación/re-cifrado de secretos de federación (QA-027).
+ * Puerto acotado para la rotación/re-cifrado de secretos de federación.
  * Separado de `IFederatedInstanceRepository` para no acoplar los mocks de casos de uso regulares.
  */
 export interface IFederationSecretReencryptionRepository {

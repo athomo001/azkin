@@ -19,7 +19,7 @@ export function makeAuthRateLimiter(maxAttempts: number, windowMinutes: number) 
 }
 
 /**
- * QA-023: límite por credencial para la API pública (X-API-Key) y los endpoints entre pares de
+ * Límite por credencial para la API pública (X-API-Key) y los endpoints entre pares de
  * federación (X-Federation-Secret). La clave del contador es un hash de la credencial — así una
  * integración abusiva no agota el cupo de las demás — y, si no viene credencial, la IP.
  * Va ANTES de la autenticación, así también frena el tanteo de keys inválidas.
@@ -41,7 +41,7 @@ export function makeCredentialRateLimiter(headerName: string, maxRequests: numbe
 }
 
 /**
- * QA-020: el endpoint push es público. Dos límites: por IP (frena el tanteo de tokens desde un
+ * El endpoint push es público. Dos límites: por IP (frena el tanteo de tokens desde un
  * mismo origen) y por token (un monitor mal configurado que llama en bucle no satura el backend).
  * Un monitor push legítimo late como mucho una vez cada pocos segundos.
  */
@@ -67,7 +67,7 @@ export function makePushRateLimiters() {
 
 /**
  * Límite por usuario autenticado (va DESPUÉS de authGuard, que puebla `req.userId`). Sin usuario
- * cae a la IP. Usado por las herramientas de diagnóstico (QA-024).
+ * cae a la IP. Usado por las herramientas de diagnóstico.
  */
 export function makeUserRateLimiter(maxRequests: number, windowMinutes: number) {
   return rateLimit({

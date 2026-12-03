@@ -6,7 +6,7 @@ import { DnsReverseLookupUseCase } from "../../../application/use-cases/tools/dn
 import { ForbiddenError } from "../../../domain/errors/domain-error";
 
 /**
- * QA-024: elegir el servidor DNS a consultar permite usar el backend para sondear la red interna
+ * Elegir el servidor DNS a consultar permite usar el backend para sondear la red interna
  * (qué hosts responden DNS, qué nombres internos existen). Solo un Admin puede elegir resolver;
  * un Viewer consulta siempre contra el resolver del sistema.
  */

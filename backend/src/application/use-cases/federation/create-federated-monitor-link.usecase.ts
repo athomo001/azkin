@@ -16,10 +16,10 @@ export interface CreateFederatedMonitorLinkInput {
 }
 
 /**
- * Crea el vínculo "este monitor local = ese monitor remoto" (AZ-049, slice 2). No requiere avisar
+ * Crea el vínculo "este monitor local = ese monitor remoto". No requiere avisar
  * al peer — el sondeo posterior simplemente pide heartbeats de `remoteMonitorId` por id, y el
  * peer responde a cualquier instancia federada que se lo pida (ver modelo de confianza en
- * ISSUES.md AZ-049).
+ * docs/ARCHITECTURE.md §14).
  */
 export class CreateFederatedMonitorLinkUseCase {
   constructor(

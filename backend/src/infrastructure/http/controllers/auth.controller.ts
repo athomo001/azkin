@@ -52,7 +52,7 @@ export class AuthController {
     respondWithSession(req, res, 200, result);
   };
 
-  /** Cierra la sesión en el servidor (QA-041) y borra la cookie de refresh. */
+  /** Cierra la sesión en el servidor y borra la cookie de refresh. */
   logout = async (req: Request, res: Response): Promise<void> => {
     await this.logoutUseCase.execute({ refreshToken: req.cookies?.[REFRESH_COOKIE_NAME], accessToken: bearerToken(req) });
     res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
@@ -62,7 +62,7 @@ export class AuthController {
   // El frontend consulta este endpoint público para decidir si mostrar el CTA de registro.
   bootstrapStatus = async (_req: Request, res: Response): Promise<void> => {
     const adminCount = await this.users.countAdmins();
-    // QA-003: sin SMTP la recuperación por correo no puede funcionar — se avisa en /forgot-password
+    // Sin SMTP la recuperación por correo no puede funcionar — se avisa en /forgot-password
     // en vez de responder "te enviamos instrucciones" a un correo que nunca va a salir. Es un
     // booleano: no expone host, usuario ni ningún otro detalle del SMTP.
     const passwordRecoveryAvailable = isSmtpConfigured(await this.smtpConfigResolver.resolve());
@@ -70,9 +70,9 @@ export class AuthController {
   };
 
   forgotPassword = async (req: Request, res: Response): Promise<void> => {
-    // QA-028: no se espera el resultado — generar el token y enviar el correo solo ocurre si la
+    // No se espera el resultado — generar el token y enviar el correo solo ocurre si la
     // cuenta existe, así que esperar hacía que el tiempo de respuesta revelara si el correo existe.
-    // Los fallos de envío quedan en la auditoría (QA-003) y en el log.
+    // Los fallos de envío quedan en la auditoría y en el log.
     void this.requestPasswordResetUseCase.execute({ email: req.body.email, appUrl: this.appUrl }).catch((err: unknown) => {
       logger.error(`[Auth] Fallo al procesar la recuperación de contraseña: ${getErrorMessage(err)}`);
     });

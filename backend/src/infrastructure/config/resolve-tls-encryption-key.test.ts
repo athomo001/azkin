@@ -7,7 +7,7 @@ import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
 const VALID_KEY = "a".repeat(64);
 const HEX_64_REGEX = /^[0-9a-fA-F]{64}$/;
 
-test("resolveTlsEncryptionKey: sin valor configurado, deriva una clave válida de AZKIN_JWT_SECRET y avisa en el arranque (QA-027)", () => {
+test("resolveTlsEncryptionKey: sin valor configurado, deriva una clave válida de AZKIN_JWT_SECRET y avisa en el arranque", () => {
   const result = resolveTlsEncryptionKey(undefined, "un-jwt-secret-cualquiera");
   assert.match(result.value ?? "", HEX_64_REGEX);
   assert.match(result.warning ?? "", /AZKIN_TLS_ENCRYPTION_KEY está vacía/);

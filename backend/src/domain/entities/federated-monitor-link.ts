@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
- * Vínculo entre un monitor local y su equivalente en una instancia federada (AZ-049, slice 2).
+ * Vínculo entre un monitor local y su equivalente en una instancia federada.
  * Modelado como pares anclados en el monitor local (no como un "grupo" con id sincronizado entre
  * instancias, que exigiría coordinación sin autoridad compartida) — un monitor local puede tener
  * N vínculos, uno por cada peer con el que se comparó, logrando el mismo resultado visual

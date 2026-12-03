@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
- * QA-032: decide si el objetivo de un monitor está en la red local (o es el propio servidor).
+ * Decide si el objetivo de un monitor está en la red local (o es el propio servidor).
  * Para estos objetivos el estado de la salida a Internet es irrelevante: un fallo NO debe
  * atribuirse a un "ISP Outage" ni suprimir la alerta por esa razón.
  */

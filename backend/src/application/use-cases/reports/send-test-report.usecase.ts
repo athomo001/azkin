@@ -6,7 +6,7 @@ import { IAuditLogRepository } from "../../ports/repositories/audit-log-reposito
 import { NotFoundError } from "../../../domain/errors/domain-error";
 
 /**
- * "Enviar prueba" (AZ-045): envía el informe de una definición existente de inmediato, sin
+ * "Enviar prueba": envía el informe de una definición existente de inmediato, sin
  * esperar al cron y sin marcar `lastSentAt` (no debe interferir con el próximo envío programado).
  */
 export class SendTestReportUseCase {

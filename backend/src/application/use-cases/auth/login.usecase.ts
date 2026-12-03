@@ -33,14 +33,14 @@ export class LoginUseCase {
 
   async execute(input: LoginInput): Promise<AuthOutput> {
     const user = await this.users.findByIdentifier(input.identifier);
-    // Límite por cuenta (QA-046), además del límite por IP de la ruta. Un identificador que no
+    // Límite por cuenta, además del límite por IP de la ruta. Un identificador que no
     // existe se limita igual, para que la respuesta no revele si la cuenta existe.
     const attemptKey = user ? throttleKey("login-user", user.id) : throttleKey("login-identifier", input.identifier);
     await this.throttle.consume(attemptKey);
 
     // Mensaje genérico: no revela si el identificador existe (anti-enumeración).
     if (!user) {
-      // QA-028: se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
+      // Se compara igual contra un hash ficticio para que la respuesta tarde lo mismo que
       // con una cuenta existente — sin esto, el tiempo de respuesta revelaba si la cuenta existe.
       this.dummyHash ??= this.hasher.hash("azkin-timing-equalizer-not-a-password");
       await this.hasher.compare(input.password, await this.dummyHash);

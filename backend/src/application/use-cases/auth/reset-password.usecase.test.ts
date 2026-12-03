@@ -40,7 +40,7 @@ test("ResetPasswordUseCase cambia la contraseña con un token vigente", async ()
   assert.deepEqual(changes, ["hashed:NuevaClave123"]);
 });
 
-test("QA-043: el token de recuperación sirve una sola vez, aun con peticiones simultáneas", async () => {
+test("El token de recuperación sirve una sola vez, aun con peticiones simultáneas", async () => {
   const { users, changes } = makeUsers();
   const useCase = new ResetPasswordUseCase(users, hasher, auditLog);
 
@@ -54,7 +54,7 @@ test("QA-043: el token de recuperación sirve una sola vez, aun con peticiones s
   assert.equal(changes.length, 1);
 });
 
-test("QA-050: la contraseña nueva de un admin exige 12 caracteres y, si no cumple, el enlace sigue sirviendo", async () => {
+test("La contraseña nueva de un admin exige 12 caracteres y, si no cumple, el enlace sigue sirviendo", async () => {
   const { users, changes } = makeUsers("admin");
   const useCase = new ResetPasswordUseCase(users, hasher, auditLog);
   await assert.rejects(useCase.execute({ token: TOKEN, newPassword: "Corta123" }), /12 caracteres/);

@@ -33,7 +33,7 @@ function deriveFromJwtSecret(jwtSecret: string): string {
 }
 
 /**
- * Resuelve `AZKIN_TLS_ENCRYPTION_KEY` sin poder tumbar el arranque del backend (AZ-041): a
+ * Resuelve `AZKIN_TLS_ENCRYPTION_KEY` sin poder tumbar el arranque del backend: a
  * diferencia del resto del schema de `env.ts` (que sí falla rápido con `process.exit(1)`), un
  * valor explícito mal formado debe deshabilitar el cifrado en reposo con una advertencia, no
  * tumbar el resto de la aplicación (auth, monitoreo, todo). Si la variable no está configurada en
@@ -42,7 +42,7 @@ function deriveFromJwtSecret(jwtSecret: string): string {
  * (ni una derivación) esta función nunca estuvo disponible.
  */
 export function resolveTlsEncryptionKey(raw: string | undefined, jwtSecret: string): ResolvedTlsEncryptionKey {
-  // QA-027: la derivación sigue funcionando sola, pero ahora avisa en el arranque: un único secreto
+  // La derivación sigue funcionando sola, pero ahora avisa en el arranque: un único secreto
   // filtrado compromete a la vez las sesiones y los datos cifrados, y rotar AZKIN_JWT_SECRET (lo
   // normal tras un incidente) deja ilegibles los secretos de federación ya guardados.
   if (!raw) return { value: deriveFromJwtSecret(jwtSecret), warning: DERIVED_KEY_WARNING };

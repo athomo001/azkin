@@ -1,4 +1,4 @@
-# API Pública de Azkin (AZ-029)
+# API Pública de Azkin
 
 La API pública permite integrar sistemas externos (dashboards, scripts, CI/CD) con Azkin sin usar
 una sesión de usuario. Se autentica con una **API Key** en vez del JWT de sesión.
@@ -48,7 +48,7 @@ Prefijo base: `/api/public/v1`
 | `PUT` | `/monitors/:id` | `write` | Actualiza un monitor |
 | `DELETE` | `/monitors/:id` | `write` | Elimina un monitor |
 | `POST` | `/monitors/bulk-delete` | `write` | Elimina varios monitores por `id` |
-| `POST` | `/monitors/bulk-import` | `write` | Importación masiva vía CSV (ver `AZ-028`) |
+| `POST` | `/monitors/bulk-import` | `write` | Importación masiva vía CSV  |
 
 El cuerpo de petición/respuesta de cada endpoint es idéntico al de la API de sesión
 (`/api/v1/monitors`, ver `spec/04-contratos-api.md`) — la única diferencia es el mecanismo de

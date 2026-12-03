@@ -12,7 +12,7 @@ import { IMonitor } from "../../../domain/entities/monitor";
 import { IUser } from "../../../domain/entities/user";
 import { stub } from "../../../test-support/stub";
 
-// AZ-053: los schemas de import ahora exigen que passwordHash tenga forma de hash bcrypt real.
+// Los schemas de import ahora exigen que passwordHash tenga forma de hash bcrypt real.
 const FAKE_BCRYPT_HASH_A = "$2b$10$" + "a".repeat(53);
 const FAKE_BCRYPT_HASH_B = "$2b$10$" + "b".repeat(53);
 
@@ -246,7 +246,7 @@ test("ImportBackupUseCase acumula un error por viewer cuyo adminIdentifier no co
   assert.equal(result.viewers.errors[0].index, 0);
 });
 
-test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo email, pero NUNCA sobrescribe su passwordHash (AZ-053)", async () => {
+test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo email, pero NUNCA sobrescribe su passwordHash", async () => {
   const existingAdmin: IUser = {
     id: "admin-1",
     email: "admin@azkin.test",
@@ -276,7 +276,7 @@ test("ImportBackupUseCase actualiza (no duplica) un admin existente con el mismo
   assert.equal(admins[0].passwordHash, "hash-viejo", "un import no debe poder pisar la contraseña de una cuenta ya existente");
 });
 
-test("ImportBackupUseCase rechaza un passwordHash que no tiene forma de hash bcrypt (AZ-053)", async () => {
+test("ImportBackupUseCase rechaza un passwordHash que no tiene forma de hash bcrypt", async () => {
   const { repo: users } = makeUsersRepo();
   const { repo: notifications } = makeNotificationsRepo();
   const monitors = makeMonitorsRepo([]);
@@ -372,7 +372,7 @@ function makeAdmin(id: string, email: string, isBlocked = false): IUser {
   };
 }
 
-test("QA-022: importar un backup nunca bloquea a quien importa, aunque el JSON lo marque bloqueado", async () => {
+test("Importar un backup nunca bloquea a quien importa, aunque el JSON lo marque bloqueado", async () => {
   const { repo: users, admins } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test")]);
   const { repo: notifications } = makeNotificationsRepo();
   const actions: string[] = [];
@@ -393,7 +393,7 @@ test("QA-022: importar un backup nunca bloquea a quien importa, aunque el JSON l
   assert.deepEqual(actions.filter((a) => a === "ADMIN_BLOCKED_SET").length, 1, "cada cambio de bloqueo queda auditado");
 });
 
-test("QA-022: importar no toca ni audita un bloqueo que no cambia", async () => {
+test("Importar no toca ni audita un bloqueo que no cambia", async () => {
   const { repo: users } = makeUsersRepo([makeAdmin("importer-1", "yo@azkin.test"), makeAdmin("admin-2", "otro@azkin.test", true)]);
   const { repo: notifications } = makeNotificationsRepo();
   const actions: string[] = [];

@@ -39,7 +39,7 @@ interface AssetImportResult {
 interface ImportSectionResult {
   createdCount: number;
   updatedCount: number;
-  /** Cuentas ya existentes cuya contraseña NO se sobrescribió durante el import (AZ-053). */
+  /** Cuentas ya existentes cuya contraseña NO se sobrescribió durante el import. */
   passwordsSkipped?: number;
   errors: { index: number; message: string }[];
 }
@@ -321,7 +321,7 @@ interface PurgeResult {
               <div class="flex flex-col sm:flex-row gap-2">
                 <input type="text" [ngModel]="purgeConfirmText()" (ngModelChange)="purgeConfirmText.set($event)" placeholder="Escribe PURGAR para habilitar el botón"
                   class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
-                <!-- QA-021: reautenticación obligatoria antes de vaciar la instancia. -->
+                <!-- Reautenticación obligatoria antes de vaciar la instancia. -->
                 <input type="password" autocomplete="current-password" [ngModel]="purgePassword()" (ngModelChange)="purgePassword.set($event)" placeholder="Tu contraseña actual"
                   class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-rose-500">
                 <button (click)="purgeInstance()" [disabled]="purgeConfirmText() !== 'PURGAR' || !purgePassword() || isPurging()"
@@ -448,7 +448,7 @@ export class BackupsPanelComponent {
       '# http = HTTP / HTTPS | ping = Ping (ICMP) | port = Puerto TCP (generico) | dns = DNS Resolution',
       '# snmp = SNMP Agent | push = Push (Pasivo)',
       '# target es obligatorio salvo si type=push | port es obligatorio si type=port',
-      '# el CSV siempre crea monitores de puerto en TCP - para UDP, editalos despues en la UI',
+      '# el CSV siempre crea monitores de puerto en TCP - para UDP, edítalos después en la UI',
       '# dns y snmp solo traen los campos basicos por CSV: configura resolver/OID despues editando el monitor en la UI',
       '# ignoreTls es opcional y solo aplica a type=http: true/false/1/0 (vacio o ausente = false,',
       '# osea SI valida el certificado TLS, igual que crear un monitor a mano). Ponlo en true solo',

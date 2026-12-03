@@ -13,7 +13,7 @@ import { logger } from "../../../infrastructure/logger";
 
 /**
  * Caso de uso para eliminar permanentemente una instancia federada y sus vínculos de monitoreo
- * (AZ-050). También: (1) borra en cascada los monitores que se auto-importaron por causa de esta
+ *. También: (1) borra en cascada los monitores que se auto-importaron por causa de esta
  * federación (nunca los que el Admin ya tenía manualmente y solo coincidieron por nombre/target,
  * ver `importedFromFederatedInstanceId`), incluyendo cualquier otro vínculo que ese monitor tuviera
  * con OTRAS instancias federadas (topología de 3+ nodos: un monitor puede pertenecer al mismo grupo
@@ -22,10 +22,9 @@ import { logger } from "../../../infrastructure/logger";
  * borre por completo su propia copia — no solo la revoque (ver
  * `HandlePeerFederationDeletedUseCase`, que ejecuta esta misma clase del lado receptor sin volver a
  * notificar, para no generar un ping-pong infinito). El resto de federaciones de esta instancia con
- * otros pares (nodo 3, nodo 4, ...) no se tocan, cada enrollment es independiente. Antes, borrar de
- * un lado solo revocaba al otro (dejaba una instancia "zombie": ni sondeaba ni se podía re-vincular
- * de verdad, y "Reactivar" no tenía ningún efecto útil porque el par ya no la reconocía) — ahora
- * borra por completo en ambos lados, simétrico.
+ * otros pares (nodo 3, nodo 4, ...) no se tocan, cada enrollment es independiente. El borrado es
+ * simétrico: si el otro lado solo quedara revocado, sería una instancia "zombie" que no sondea, no
+ * se puede re-vincular y que "Reactivar" no recupera porque el par ya no la reconoce.
  */
 export class DeleteFederatedInstanceUseCase {
   constructor(
@@ -38,7 +37,7 @@ export class DeleteFederatedInstanceUseCase {
     private readonly decryptSecret?: (encrypted: string, key: string) => string,
     private readonly encryptionKey?: string,
     // Avisa por Socket.IO al Admin de ESTE lado cuando el borrado lo dispara un par remoto (ver
-    // AZ-050): sin esto, la instancia/monitores desaparecen de la base pero la UI abierta no se
+    //): sin esto, la instancia/monitores desaparecen de la base pero la UI abierta no se
     // entera hasta F5.
     private readonly realtimePublisher?: IRealtimePublisher,
   ) {}
@@ -87,7 +86,7 @@ export class DeleteFederatedInstanceUseCase {
     }
 
     // Avisar por Socket.IO a ESTE lado (relevante sobre todo cuando este método corre porque un
-    // par remoto notificó su propio borrado — ver AZ-050, "sin F5").
+    // par remoto notificó su propio borrado).
     this.realtimePublisher?.publishFederationLinksUpdated(actorId);
 
     await this.auditLog.record({

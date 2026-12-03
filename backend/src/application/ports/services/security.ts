@@ -4,7 +4,7 @@ import { IUserPermission } from "../../../domain/entities/user";
 
 /** Distingue un token de acceso (corta vida, autoriza requests normales) de uno de refresco
  * (larga vida, solo sirve para pedir un access token nuevo) — evita que uno se use en lugar del
- * otro si se filtra (AZ-054). */
+ * otro si se filtra. */
 export type TokenType = "access" | "refresh";
 
 export interface TokenClaims {
@@ -15,11 +15,11 @@ export interface TokenClaims {
   permissions?: IUserPermission[];
   /** Sobrescribe la duración por defecto (AZKIN_JWT_EXPIRES_IN). */
   expiresInSeconds?: number;
-  /** QA-004: versión de credenciales del usuario (IUser.tokenVersion) al momento de emitir. */
+  /** Versión de credenciales del usuario (IUser.tokenVersion) al momento de emitir. */
   tokenVersion?: number;
-  /** QA-041: sesión a la que pertenece el token (access y refresh). */
+  /** Sesión a la que pertenece el token (access y refresh). */
   sessionId?: string;
-  /** QA-041: identificador único del refresh token, para rotación y detección de reuso. */
+  /** Identificador único del refresh token, para rotación y detección de reuso. */
   jti?: string;
 }
 
@@ -34,9 +34,9 @@ export interface VerifiedToken {
   role: string;
   adminId?: string;
   permissions?: IUserPermission[];
-  /** Versión de credenciales con la que se emitió el token (0 si es un token previo a QA-004). */
+  /** Versión de credenciales con la que se emitió el token (0 en tokens emitidos antes de que existiera). */
   tokenVersion: number;
-  /** Ausente en tokens emitidos antes de QA-041. */
+  /** Ausente en tokens emitidos antes de las sesiones en base de datos. */
   sessionId?: string;
   jti?: string;
 }

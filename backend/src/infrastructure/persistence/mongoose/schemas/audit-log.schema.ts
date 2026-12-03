@@ -23,7 +23,7 @@ const auditLogSchema = new Schema<AuditLogDoc>(
   { timestamps: { createdAt: true, updatedAt: false }, versionKey: false },
 );
 
-// Purga por antigüedad (QA-051).
+// Purga por antigüedad.
 auditLogSchema.index({ createdAt: 1 });
 
 // Consulta del notificador: último aviso de incidente de un monitor en un canal (findLastIncidentAlert).

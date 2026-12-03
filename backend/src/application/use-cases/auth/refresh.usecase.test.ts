@@ -65,7 +65,7 @@ test("RefreshUseCase rota el refresh token y conserva la sesión", async () => {
   assert.equal(result.user.username, "admin", "el refresh devuelve el mismo usuario que el login");
 });
 
-test("QA-041: reusar un refresh token ya rotado revoca la sesión y queda en la auditoría", async () => {
+test("Reusar un refresh token ya rotado revoca la sesión y queda en la auditoría", async () => {
   const { useCase, sessions, repo, audit, advance } = setup();
   const login = await sessions.start(makeUser());
   const rotated = await useCase.execute({ token: login.refreshToken });
@@ -78,7 +78,7 @@ test("QA-041: reusar un refresh token ya rotado revoca la sesión y queda en la 
   await assert.rejects(() => useCase.execute({ token: rotated.refreshToken }), UnauthorizedError, "el token vigente también muere");
 });
 
-test("QA-041: dentro del margen, el token anterior sirve (pestañas que renuevan a la vez)", async () => {
+test("Dentro del margen, el token anterior sirve (pestañas que renuevan a la vez)", async () => {
   const { useCase, sessions, repo, tokens } = setup();
   const login = await sessions.start(makeUser());
   const first = await useCase.execute({ token: login.refreshToken });
@@ -89,14 +89,14 @@ test("QA-041: dentro del margen, el token anterior sirve (pestañas que renuevan
   assert.equal(tokens.verify(second.refreshToken, "refresh").jti, tokens.verify(first.refreshToken, "refresh").jti);
 });
 
-test("QA-041: tras el logout, el refresh token ya no renueva", async () => {
+test("Tras el logout, el refresh token ya no renueva", async () => {
   const { useCase, sessions, tokens } = setup();
   const login = await sessions.start(makeUser());
   await sessions.end(tokens.verify(login.refreshToken, "refresh").sessionId!);
   await assert.rejects(() => useCase.execute({ token: login.refreshToken }), UnauthorizedError);
 });
 
-test("QA-041: un refresh token anterior a las sesiones se canjea una sola vez", async () => {
+test("Un refresh token anterior a las sesiones se canjea una sola vez", async () => {
   const { useCase, repo, audit, advance } = setup();
   const legacy = jwt.sign({ sub: "user-1", role: "admin", typ: "refresh", tv: 0 }, SECRET, { algorithm: "HS256", expiresIn: 3600 });
 
@@ -125,7 +125,7 @@ test("RefreshUseCase lanza UnauthorizedError si el usuario ya no existe", async 
   await assert.rejects(() => useCase.execute({ token: login.refreshToken }), UnauthorizedError);
 });
 
-test("QA-004: RefreshUseCase rechaza un refresh token emitido antes de un cambio de contraseña", async () => {
+test("RefreshUseCase rechaza un refresh token emitido antes de un cambio de contraseña", async () => {
   const { useCase, sessions } = setup(makeUser({ tokenVersion: 2 }));
   const login = await sessions.start(makeUser({ tokenVersion: 1 }));
   await assert.rejects(() => useCase.execute({ token: login.refreshToken }), UnauthorizedError);
@@ -136,7 +136,7 @@ test("RefreshUseCase rechaza un token inválido", async () => {
   await assert.rejects(() => useCase.execute({ token: "no-es-un-jwt" }), UnauthorizedError);
 });
 
-test("QA-018: una sesión TV emite el access token con la duración normal y solo el refresh dura 1 año", async () => {
+test("Una sesión TV emite el access token con la duración normal y solo el refresh dura 1 año", async () => {
   const user = makeUser({ isTvSessionEnabled: true });
   const { useCase, sessions } = setup(user);
   const login = await sessions.start(user);

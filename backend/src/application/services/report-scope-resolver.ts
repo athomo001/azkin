@@ -6,7 +6,7 @@ import { IReportScope } from "../../domain/entities/report-definition";
  * A diferencia de `findActiveMaintenanceForMonitor` (maintenance-scope-policy.ts), que solo
  * responde "¿este monitor cae en el alcance?", un informe necesita la lista completa de monitores
  * dentro de su `scope` para agregarlos — resolución en bloque, no por monitor.
- * Mismo criterio de alcance granular `all`/`group`/`monitor` que Mantenimiento (AZ-040) y los
+ * Mismo criterio de alcance granular `all`/`group`/`monitor` que Mantenimiento y los
  * permisos de Viewer.
  */
 export function resolveReportScopeMonitors<T extends { id: string; group: string | null }>(

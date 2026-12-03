@@ -24,13 +24,12 @@ interface RangeOption {
   durationMs: number;
 }
 
-/** Frecuencia de refresco automático mientras el panel está montado — evita que el gráfico se vea
- * "congelado" con el snapshot del primer fetch (ver AZ-050): antes solo se pedía una vez al abrir
- * el monitor y nunca se volvía a actualizar. */
+/** Frecuencia de refresco automático mientras el panel está montado, para que el gráfico no quede
+ * congelado con el snapshot del primer fetch. */
 const AUTO_REFRESH_MS = 30 * 1000;
 
 /**
- * Componente de Comparación Visual Multi-Nodo (AZ-049 / AZ-050).
+ * Componente de Comparación Visual Multi-Nodo.
  * Muestra el gráfico comparativo en tiempo real con las curvas de latencia de cada nodo federado
  * simultáneamente en el mismo eje de tiempo.
  */
@@ -168,7 +167,7 @@ export class FederatedComparisonComponent implements OnDestroy {
     });
 
     // El fetch inicial trae un snapshot; sin refresco periódico el gráfico queda "congelado" con
-    // ese snapshot para siempre mientras el panel sigue montado (ver AZ-050).
+    // ese snapshot para siempre mientras el panel sigue montado.
     this.refreshTimer = setInterval(() => this.fetchComparison(this.monitorId()), AUTO_REFRESH_MS);
   }
 

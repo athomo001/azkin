@@ -13,7 +13,7 @@ export const REFRESH_COOKIE_PATH = "/api/v1/auth";
 
 /**
  * Persiste el refresh token como cookie HttpOnly y devuelve solo `{ token, user }` al cliente.
- * Compartido por /auth (login, registro, refresh) y por el cambio de la propia contraseña (QA-004),
+ * Compartido por /auth (login, registro, refresh) y por el cambio de la propia contraseña,
  * que reemite la sesión actual después de invalidar todas las demás.
  */
 export function respondWithSession(req: Request, res: Response, status: number, result: AuthOutput): void {
@@ -24,13 +24,13 @@ export function respondWithSession(req: Request, res: Response, status: number, 
     secure: req.secure,
     sameSite: "lax",
     path: REFRESH_COOKIE_PATH,
-    // TV/Kiosko: la cookie vive lo mismo que su refresh token (1 año), no 7 días (QA-018).
+    // TV/Kiosko: la cookie vive lo mismo que su refresh token (1 año), no 7 días.
     maxAge: (result.user.isTvSessionEnabled ? TV_SESSION_EXPIRES_IN_SECONDS : REFRESH_TOKEN_EXPIRES_IN_SECONDS) * 1000,
   });
   res.status(status).json({ token: result.token, user: result.user });
 }
 
-/** Datos del dispositivo que se guardan con la sesión (QA-041). */
+/** Datos del dispositivo que se guardan con la sesión. */
 export function sessionMeta(req: Request): SessionMeta {
   return { userAgent: req.get("user-agent") ?? null, ip: req.ip ?? null };
 }

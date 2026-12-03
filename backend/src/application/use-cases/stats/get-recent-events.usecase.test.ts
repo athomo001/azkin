@@ -102,7 +102,7 @@ test("GetRecentEventsUseCase devuelve vacío sin consultar heartbeats si el view
   assert.equal(heartbeatsQueried, false);
 });
 
-test("QA-036: GetRecentEventsUseCase excluye monitores actualmente en modo debug de la bitácora global", async () => {
+test("GetRecentEventsUseCase excluye monitores actualmente en modo debug de la bitácora global", async () => {
   const mNormal = makeMonitor("m1");
   const mDebug = { ...makeMonitor("m2"), debugMode: true, debugUntil: new Date(Date.now() + 60_000) };
   const events: RecentEventRecord[] = [

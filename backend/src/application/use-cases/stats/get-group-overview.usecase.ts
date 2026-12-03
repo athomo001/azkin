@@ -93,7 +93,7 @@ export class GetGroupOverviewUseCase {
 
     const history = await Promise.all(historyPromises);
 
-    // Se filtran únicamente los monitores activos y fuera de modo debug (QA-036) para no
+    // Se filtran únicamente los monitores activos y fuera de modo debug para no
     // penalizar el estado consolidado del grupo con monitores pausados o en diagnóstico.
     const activeMonitors = monitorsWithStatus.filter((m) => m.isActive && !isDebugActive(m));
     const overallStatus = activeMonitors.length === 0
@@ -110,7 +110,7 @@ export class GetGroupOverviewUseCase {
   }
 
   private averagePing(monitors: (IMonitor & HeartbeatSummary)[]): number | null {
-    // Excluye monitores en pausa o en modo debug (QA-036).
+    // Excluye monitores en pausa o en modo debug.
     const pings = monitors
       .filter((m) => m.isActive && !isDebugActive(m))
       .map((m) => m.lastPing)

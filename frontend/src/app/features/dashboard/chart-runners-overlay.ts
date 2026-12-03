@@ -84,7 +84,7 @@ export function sampleCurveAt(points: readonly RunnerPoint[], ts: number): numbe
 }
 
 /**
- * QA-038: capa de corredores temáticos animada fuera de Angular (`NgZone.runOutsideAngular`).
+ * Capa de corredores temáticos animada fuera de Angular (`NgZone.runOutsideAngular`).
  * Desacopla los GIFs del último punto fijo de ECharts para que recorran sus curvas reales en
  * bucle suave y se adelanten entre sí sin re-renderizar ECharts ni disparar change detection.
  */

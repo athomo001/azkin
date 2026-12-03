@@ -4,7 +4,7 @@
 export type DebugTraceTrigger = "scheduled" | "check-now";
 
 /**
- * QA-036: traza de UN chequeo de un monitor en modo debug (o de un "Probar ahora", QA-035).
+ * Traza de UN chequeo de un monitor en modo debug (o de un "Probar ahora").
  * Herramienta de diagnóstico interno: se guarda en su propia colección (`monitor_debug_traces`,
  * TTL 15 días), nunca en `heartbeats`, y no se incluye en los respaldos.
  *

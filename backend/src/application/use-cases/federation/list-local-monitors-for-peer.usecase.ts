@@ -3,10 +3,10 @@ import { RemoteMonitorSummary } from "../../ports/services/federation-client";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
 
 /**
- * Lado que **responde** a `GET /federation/monitors` en el listener mTLS (AZ-049, slice 2):
- * cualquier instancia ya enrolada (validada por `verifyPeerCertificate` antes de llegar acá)
- * puede explorar el catálogo de monitores locales — mismo nivel de confianza "todo o nada" del
- * enrollment, sin una ACL granular por monitor (ver Descripción de AZ-049 en ISSUES.md).
+ * Lado que **responde** a `GET /federation/peer/monitors`: cualquier instancia ya enrolada
+ * (validada por `makeVerifyPeerSecret` antes de llegar aquí) puede explorar el catálogo de monitores
+ * locales — mismo nivel de confianza "todo o nada" del enrollment, sin una ACL granular por
+ * monitor (ver docs/ARCHITECTURE.md §14).
  */
 export class ListLocalMonitorsForPeerUseCase {
   constructor(

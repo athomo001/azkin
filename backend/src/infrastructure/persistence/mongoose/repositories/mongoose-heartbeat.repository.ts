@@ -131,10 +131,10 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       const lastBeat = await HeartbeatModel.findOne({ monitorId: mId }).sort({ timestamp: -1 });
 
       // 2. Obtener agregados de las últimas 24h para el cálculo del uptime porcentual.
-      // Los heartbeats en MAINTENANCE quedan fuera del cálculo (ni suman ni restan, AZ-040):
+      // Los heartbeats en MAINTENANCE quedan fuera del cálculo (ni suman ni restan):
       // una caída planificada no debe ensuciar el uptime real del monitor. DEGRADED sí cuenta
       // en el denominador, con crédito parcial (0.5) en vez de pleno (1) o nulo (0).
-      // QA-034: PENDING (fallo en período de reintento, aún no confirmado) también queda fuera:
+      // PENDING (fallo en período de reintento, aún no confirmado) también queda fuera:
       // antes contaba como 0 y un fallo transitorio recuperado en el reintento bajaba el uptime
       // sin que hubiera ninguna caída real. Si el reintento confirma la caída, los beats DOWN ya
       // la reflejan. Coherente con computeAvailabilityStats (informes), que nunca trató PENDING
@@ -145,7 +145,7 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
             monitorId: mId,
             timestamp: { $gte: since },
             status: { $nin: [MonitorStatus.MAINTENANCE, MonitorStatus.PENDING] },
-            // QA-036: los beats de un monitor en modo debug no cuentan en el uptime.
+            // Los beats de un monitor en modo debug no cuentan en el uptime.
             debug: { $ne: true },
           },
         },
@@ -231,7 +231,7 @@ export class MongooseHeartbeatRepository implements IHeartbeatRepository {
       const docs = await HeartbeatModel.find({
         monitorId: mId,
         timestamp: { $gte: from, $lt: to },
-        // QA-036: los beats en modo debug no cuentan en los informes.
+        // Los beats en modo debug no cuentan en los informes.
         debug: { $ne: true },
       })
         .sort({ timestamp: 1 })

@@ -51,7 +51,7 @@ const schema = z.object({
   // Intervalo de chequeo (segundos) mientras un monitor está DOWN o DEGRADED — permite
   // registrar la curva de recuperación sin esperar el intervalo normal configurado.
   AZKIN_ACCELERATED_INTERVAL_SECONDS: z.coerce.number().int().positive().default(15),
-  // Guarda anti-flapping (AZ-071): más de este número de transiciones UP/DOWN/DEGRADADO
+  // Guarda anti-flapping: más de este número de transiciones UP/DOWN/DEGRADADO
   // confirmadas dentro de AZKIN_FLAP_WINDOW_SECONDS suprime nuevas alertas (el heartbeat sigue
   // guardándose) hasta que el monitor se estabiliza por una ventana completa. Pensado para
   // sitios detrás de un CDN/WAF (Cloudflare, Vercel) cuyo borde puede oscilar por ruido propio
@@ -76,7 +76,7 @@ const schema = z.object({
   // si se deja vacía, se deriva automáticamente de AZKIN_JWT_SECRET (ver resolve-tls-encryption-key.ts)
   // para que el cifrado en reposo funcione en cada nodo sin ningún paso manual. Fijarla solo si
   // se quiere una clave independiente del JWT secret. Sin restricción de formato aquí a propósito
-  // (AZ-041): un valor explícito mal formado no debe poder tumbar el arranque completo del
+  //: un valor explícito mal formado no debe poder tumbar el arranque completo del
   // backend — se valida por separado más abajo, con una advertencia en vez de `process.exit(1)`.
   AZKIN_TLS_ENCRYPTION_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   // SMTP a nivel de aplicación para correos transaccionales (recuperación de contraseña).
@@ -93,8 +93,8 @@ const schema = z.object({
   // Default relativo al working dir del proceso backend; en Docker se fija como ruta absoluta
   // vía compose (AZKIN_THEME_MODES_PATH=/app/assets/huevo).
   AZKIN_THEME_MODES_PATH: z.string().min(1).default("../assets/huevo"),
-  // Zona horaria IANA por defecto de los informes programados (QA-001), ej. "America/Lima".
-  // Solo aplica a informes sin zona propia (creados antes de QA-002 o vía API sin `timezone`).
+  // Zona horaria IANA por defecto de los informes programados, ej. "America/Lima".
+  // Solo aplica a informes sin zona propia (definidos sin zona horaria, p. ej. vía API sin `timezone`).
   // Si se omite: la zona del proceso (TZ), y si tampoco hay, UTC.
   AZKIN_TIMEZONE: z.string().optional(),
   // Política de conexiones salientes (checkers, webhooks, federación). La metadata de la nube y
@@ -108,7 +108,7 @@ const schema = z.object({
   ),
   AZKIN_EGRESS_BLOCK_PRIVATE: envBoolean(false),
   AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
-  // Días que se guarda la auditoría (QA-051). 0 = sin límite.
+  // Días que se guarda la auditoría. 0 = sin límite.
   AZKIN_AUDIT_RETENTION_DAYS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(3650).default(180)),
 });
 
@@ -121,7 +121,7 @@ if (!parsed.success) {
 
 const raw = parsed.data;
 
-// AZ-041: validación no fatal de AZKIN_TLS_ENCRYPTION_KEY — ver resolve-tls-encryption-key.ts.
+// Validación no fatal de AZKIN_TLS_ENCRYPTION_KEY — ver resolve-tls-encryption-key.ts.
 // Si no está configurada, se deriva de AZKIN_JWT_SECRET (siempre presente, ver schema arriba).
 const { value: tlsEncryptionKey, warning: tlsEncryptionKeyWarning } = resolveTlsEncryptionKey(
   raw.AZKIN_TLS_ENCRYPTION_KEY,
@@ -243,7 +243,7 @@ if (!(env.smtp.host && env.smtp.user && env.smtp.password)) {
   );
 }
 
-// AZ-064: credenciales de ejemplo de .env.example son placeholders con forma de contraseña real
+// Credenciales de ejemplo de .env.example son placeholders con forma de contraseña real
 // (no un valor obviamente falso como "CHANGE_ME"), así que un despliegue que las copie sin
 // cambiarlas no lo nota a simple vista. Se detectan por comparación literal contra los valores
 // exactos documentados en .env.example/backend/.env.example y se advierte fuerte al arrancar.

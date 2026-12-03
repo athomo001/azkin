@@ -84,7 +84,7 @@ function buildTokenAction(token: string): string {
       <span style="font-family:'Courier New',monospace; font-size:13px; font-weight:bold; color:#09090b; letter-spacing:0.3px; word-break:break-all;">${safeToken}</span>
     </div>
     <p style="color:#71717a; font-size:12px; line-height:1.6;">
-      En Azkin, andá a <b>"¿Olvidaste tu contraseña?"</b> → <b>"Ya tengo el código"</b>, y pegá el código de arriba junto con tu nueva contraseña.
+      En Azkin, ve a <b>"¿Olvidaste tu contraseña?"</b> → <b>"Ya tengo el código"</b>, y pega el código de arriba junto con tu nueva contraseña.
     </p>
   `;
 }
@@ -113,7 +113,7 @@ export class RequestPasswordResetUseCase {
     private readonly users: IUserRepository,
     private readonly mailer: IMailer,
     private readonly auditLog: IAuditLogRepository,
-    /** Un correo cada pocos minutos por dirección (QA-046): sin esto, varias IPs podían llenar de
+    /** Un correo cada pocos minutos por dirección: sin esto, varias IPs podían llenar de
      * correos la bandeja de una persona. */
     private readonly throttle: AttemptThrottle,
     /** Logo inline (cid) para el correo HTML; si no se inyecta, el correo HTML sigue enviándose
@@ -145,7 +145,7 @@ export class RequestPasswordResetUseCase {
       subject: "Recuperación de contraseña — Azkin",
       text: resetLink
         ? `Solicitaste recuperar tu contraseña. Este enlace vence en 30 minutos:\n${resetLink}\n\nSi no fuiste tú, ignora este mensaje.`
-        : `Solicitaste recuperar tu contraseña en Azkin. Andá a la sección "Restablecer contraseña" (/reset-password) y pegá este código en el campo "Token de recuperación" (vence en 30 minutos):\n${token}\n\nSi no fuiste tú, ignora este mensaje.`,
+        : `Solicitaste recuperar tu contraseña en Azkin. Ve a la sección "Restablecer contraseña" (/reset-password) y pega este código en el campo "Token de recuperación" (vence en 30 minutos):\n${token}\n\nSi no fuiste tú, ignora este mensaje.`,
       html: buildResetHtml({ resetLink, token }),
       attachments: this.logo
         ? [{ filename: "logo-azkin.png", content: this.logo, contentType: "image/png", cid: LOGO_CID }]
@@ -154,7 +154,7 @@ export class RequestPasswordResetUseCase {
       mailError = err;
     });
 
-    // QA-003: antes, sin SMTP (o con el envío fallando) el correo caía a "modo mock" en silencio y
+    // Antes, sin SMTP (o con el envío fallando) el correo caía a "modo mock" en silencio y
     // nadie se enteraba de por qué el usuario nunca lo recibió. La respuesta al usuario sigue siendo
     // genérica (anti-enumeración), pero el fallo queda en la auditoría para el Admin.
     if (mailError) {

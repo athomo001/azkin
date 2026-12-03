@@ -185,7 +185,7 @@ test("RunFederationSyncUseCase persiste heartbeats, marca sincronizacion exitosa
   assert.match(sent[0].subject, /recuperada/i);
 });
 
-test("RunFederationSyncUseCase guarda el heartbeat local con el status numerico real y marca el link como sincronizado (AZ-050: antes se guardaba un string y el CastError de Mongo abortaba silenciosamente el sondeo)", async () => {
+test("RunFederationSyncUseCase guarda el heartbeat local con el status numerico real y marca el link como sincronizado (Antes se guardaba un string y el CastError de Mongo abortaba silenciosamente el sondeo)", async () => {
   const instance = makeInstance();
   const link = makeLink();
   const markSyncedCalls: string[] = [];

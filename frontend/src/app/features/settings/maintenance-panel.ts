@@ -11,7 +11,7 @@ import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
- * Pestaña "Mantenimiento": crea/edita ventanas de silenciado de alertas (AZ-040), con alcance
+ * Pestaña "Mantenimiento": crea/edita ventanas de silenciado de alertas, con alcance
  * granular (todo/grupo/monitor — mismo selector que los permisos de Viewer) y modo inmediato o
  * programado. La UI de gestión es exclusiva de Admin; el efecto (badge "En mantenimiento") lo ven
  * todos los roles a través del estado normal del monitor.

@@ -7,7 +7,7 @@ import { NotFoundError, QuotaExceededError } from "../../../domain/errors/domain
 import { MAX_FEDERATED_INSTANCES } from "./federation-limits";
 
 /**
- * Caso de uso para reactivar (des-revocar) una instancia federada (AZ-050).
+ * Caso de uso para reactivar (des-revocar) una instancia federada.
  * Cambia el estado de la instancia de "revoked" a "enrolled", verificando previamente que
  * no se supere el límite de 5 instancias federadas activas simultáneas.
  */

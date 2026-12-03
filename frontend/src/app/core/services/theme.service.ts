@@ -4,10 +4,8 @@ import { Injectable, signal } from '@angular/core';
 
 /**
  * Estado y aplicación del tema claro/oscuro, centralizado para toda la app.
- * Antes solo DashboardComponent aplicaba la clase 'light-theme' a <body>,
- * así que refrescar en /settings o /profile dejaba la UI en oscuro pese a que
- * localStorage decía 'light'. Ahora se aplica desde el componente raíz (app.ts),
- * sin importar la ruta de entrada.
+ * Se aplica desde el componente raíz (app.ts) para que la clase 'light-theme' de <body>
+ * respete localStorage sin importar la ruta de entrada (/settings, /profile, …).
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {

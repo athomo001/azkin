@@ -21,7 +21,7 @@ export interface ImportBackupInput {
 export interface ImportSectionResult {
   createdCount: number;
   updatedCount: number;
-  /** AZ-053: cuentas ya existentes cuya contraseña NO se sobrescribió durante el import (ver nota
+  /** Cuentas ya existentes cuya contraseña NO se sobrescribió durante el import (ver nota
    * en `importAdmins`) — solo aplica a la sección de admins. */
   passwordsSkipped?: number;
   errors: { index: number; message: string }[];
@@ -35,7 +35,7 @@ export interface ImportBackupOutput {
   notifications: ImportSectionResult;
 }
 
-// AZ-053: passwordHash debe tener forma de hash bcrypt real (el formato que produce
+// PasswordHash debe tener forma de hash bcrypt real (el formato que produce
 // bcrypt-password-hasher.ts) — sin esto, un backup podía plantar cualquier string arbitrario como
 // si fuera el hash de una cuenta nueva.
 const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
@@ -140,7 +140,7 @@ export class ImportBackupUseCase {
       blockedById.set(a.id, a.isBlocked ?? false);
     }
 
-    // QA-022: el estado de bloqueo del backup se aplica con las mismas reglas que
+    // El estado de bloqueo del backup se aplica con las mismas reglas que
     // SetAdminBlockedUseCase — nunca a la cuenta que importa (así la instancia nunca queda sin
     // ningún Admin con acceso: quien importa es Admin y sigue desbloqueado), solo si realmente
     // cambia, y cada cambio queda en la auditoría como ADMIN_BLOCKED_SET.
@@ -169,7 +169,7 @@ export class ImportBackupUseCase {
       try {
         const existingId = identifierToId.get(key);
         if (existingId) {
-          // AZ-053: nunca sobrescribir el passwordHash de una cuenta ya existente durante un
+          // Nunca sobrescribir el passwordHash de una cuenta ya existente durante un
           // import — un backup no trae ninguna firma que pruebe que salió de esta misma
           // instancia, así que restaurar la contraseña "en silencio" permitía tomar el control de
           // cualquier Admin subiendo un backup con un passwordHash elegido a mano. El resto de

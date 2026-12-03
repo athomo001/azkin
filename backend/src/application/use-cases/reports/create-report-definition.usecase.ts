@@ -13,8 +13,8 @@ import { getErrorMessage } from "../../services/get-error-message";
 export type CreateReportDefinitionInput = Omit<CreateReportDefinitionData, "nextRunAt">;
 
 /**
- * Caso de uso para crear una definición de informe periódico de disponibilidad (AZ-045).
- * Calcula `nextRunAt` en la zona horaria de la definición (QA-001).
+ * Caso de uso para crear una definición de informe periódico de disponibilidad.
+ * Calcula `nextRunAt` en la zona horaria de la definición.
  */
 export class CreateReportDefinitionUseCase {
   constructor(

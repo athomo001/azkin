@@ -48,7 +48,7 @@
   },
   "pinData": {},
   "meta": {
-    "description": "Workflow de ejemplo: cada 5 minutos consulta la API pública de Azkin (AZ-029) y trae el estado de todos los monitores. Configura las variables de entorno de n8n AZKIN_BASE_URL (ej. https://tu-dominio.com) y AZKIN_API_KEY (una key generada en /settings → API, scope 'read' basta) antes de activar el workflow."
+    "description": "Workflow de ejemplo: cada 5 minutos consulta la API pública de Azkin y trae el estado de todos los monitores. Configura las variables de entorno de n8n AZKIN_BASE_URL (ej. https://tu-dominio.com) y AZKIN_API_KEY (una key generada en /settings → API, scope 'read' basta) antes de activar el workflow."
   },
   "settings": {
     "executionOrder": "v1"

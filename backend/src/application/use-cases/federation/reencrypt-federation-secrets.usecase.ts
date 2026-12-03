@@ -28,7 +28,7 @@ export interface ReencryptFederationSecretsResult {
 }
 
 /**
- * QA-027: re-cifra en reposo los secretos compartidos de las instancias federadas al fijar una
+ * Re-cifra en reposo los secretos compartidos de las instancias federadas al fijar una
  * `AZKIN_TLS_ENCRYPTION_KEY` independiente, rotarla o rotar `AZKIN_JWT_SECRET` (cuando antes
  * se derivaba de él). Idempotente: si un registro ya se descifra con la clave nueva, no lo falla.
  */

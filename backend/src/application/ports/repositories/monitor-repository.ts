@@ -103,9 +103,9 @@ export interface IMonitorRepository {
   /** Todos los monitores del sistema (pool global, sin filtro de propietario). */
   findAll(): Promise<IMonitor[]>;
   findById(id: string): Promise<IMonitor | null>;
-  /** QA-020: monitor pasivo (`type: "push"`) dueño de ese token, o null. */
+  /** Monitor pasivo (`type: "push"`) dueño de ese token, o null. */
   findByPushToken(pushToken: string): Promise<IMonitor | null>;
-  /** QA-036: monitores con el modo debug activo (vencidos incluidos: los desactiva el cron). */
+  /** Monitores con el modo debug activo (vencidos incluidos: los desactiva el cron). */
   findInDebug(): Promise<IMonitor[]>;
   update(id: string, data: UpdateMonitorData): Promise<IMonitor | null>;
   delete(id: string): Promise<boolean>;

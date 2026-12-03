@@ -112,7 +112,7 @@ test("un 500 sin headers de Cloudflare/Vercel se reporta como caída normal", as
   assert.equal(result.ok, false);
 });
 
-test("QA-031: discardResponseBody cancela el body para liberar la conexion", async () => {
+test("DiscardResponseBody cancela el body para liberar la conexion", async () => {
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
@@ -126,20 +126,20 @@ test("QA-031: discardResponseBody cancela el body para liberar la conexion", asy
   assert.equal(cancelled, true);
 });
 
-test("QA-031: discardResponseBody tolera body nulo o ya cerrado", async () => {
+test("DiscardResponseBody tolera body nulo o ya cerrado", async () => {
   await discardResponseBody({ body: null });
   const body = new ReadableStream<Uint8Array>({ start: (c) => c.close() });
   await body.getReader().read();
   await discardResponseBody({ body });
 });
 
-test("QA-031: un 200 sin keyword sigue siendo UP tras liberar el body", async () => {
+test("Un 200 sin keyword sigue siendo UP tras liberar el body", async () => {
   const result = await withMockedResponse(200, {}, () => new HttpChecker(undefined, getGlobalDispatcher).check(makeMonitor()));
   assert.equal(result.ok, true);
   assert.equal(result.msg, "200 OK");
 });
 
-test("QA-036 verbose: HttpChecker en modo debug registra TCP, redirecciones, headers en bruto y enmascara secretos", async () => {
+test("HttpChecker en modo debug registra TCP, redirecciones, headers en bruto y enmascara secretos", async () => {
   const server = http.createServer((req, res) => {
     if (req.url === "/start") {
       res.writeHead(302, { Location: "/final", "X-Debug-Hop": "hop1" });
@@ -181,13 +181,13 @@ test("QA-036 verbose: HttpChecker en modo debug registra TCP, redirecciones, hea
   }
 });
 
-test("QA-040: un monitor contra la metadata de la nube falla sin salir a la red", async () => {
+test("Un monitor contra la metadata de la nube falla sin salir a la red", async () => {
   const result = await new HttpChecker().check(makeMonitor({ target: "http://169.254.169.254/latest/meta-data/" }));
   assert.equal(result.ok, false);
   assert.match(result.msg ?? "", /destino bloqueado/);
 });
 
-test("QA-045: con keyword el body se lee con tope; lo que viene después no se carga", async () => {
+test("Con keyword el body se lee con tope; lo que viene después no se carga", async () => {
   const filler = Buffer.alloc(1024 * 1024, 0x61);
   const server = http.createServer((_req, res) => {
     res.writeHead(200, { "Content-Type": "text/plain" });

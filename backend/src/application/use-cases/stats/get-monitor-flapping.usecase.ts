@@ -59,7 +59,7 @@ export function summarizeFlapping(beats: IHeartbeat[], windowHours: number): Mon
 }
 
 /**
- * QA-035 (punto 4): resumen de "caídas cortas" (flapping) de un monitor en las últimas 24 h —
+ * Resumen de "caídas cortas" (flapping) de un monitor en las últimas 24 h —
  * cuántos cambios de estado hubo y cuál fue el motivo de fallo más frecuente. Disponible para
  * cualquier monitor (no requiere modo debug); respeta los permisos del Viewer.
  */

@@ -9,7 +9,7 @@ import { requireObjectIdParam } from "../middlewares/validate-params";
 import { applyRecommendationsSchema, bulkSetDebugSchema, exportDebugSchema, setMonitorDebugSchema } from "../schemas/bulk.schema";
 
 /**
- * QA-035/036: modo debug y "Probar ahora" — exclusivo de Admin (los Viewers solo ven la etiqueta
+ * Modo debug y "Probar ahora" — exclusivo de Admin (los Viewers solo ven la etiqueta
  * DEBUG en el dashboard). Router propio: no se monta en la API pública de API keys.
  */
 export function debugRoutes(controller: DebugController): Router {

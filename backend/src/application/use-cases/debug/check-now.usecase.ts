@@ -17,7 +17,7 @@ export interface CheckNowOutput {
 }
 
 /**
- * QA-035: "Probar ahora". Ejecuta el chequeo del monitor una sola vez con el detalle por etapa
+ * "Probar ahora". Ejecuta el chequeo del monitor una sola vez con el detalle por etapa
  * (DNS, conexión, TLS, HTTP, keyword…) y devuelve la traza. Es solo diagnóstico: no guarda
  * heartbeat, no toca el estado del scheduler ni envía alertas. Si el monitor está en modo debug,
  * la traza además se guarda junto a las demás (trigger "check-now").

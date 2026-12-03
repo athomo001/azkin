@@ -121,7 +121,7 @@ export class AuthService {
 
   /**
    * Toma la sesión devuelta por el backend (login, refresh o cambio de la propia contraseña, que
-   * reemite la sesión después de cerrar todas las demás — QA-004).
+   * reemite la sesión después de cerrar todas las demás).
    */
   adoptSession(res: AuthResponse | null | undefined): void {
     if (res && res.user) {

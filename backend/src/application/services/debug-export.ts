@@ -61,7 +61,7 @@ export const CSV_COLUMNS = [
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   let text = String(value);
-  // Misma defensa que el export de eventos (AZ-059): una celda no puede empezar como fórmula.
+  // Misma defensa que el export de eventos: una celda no puede empezar como fórmula.
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

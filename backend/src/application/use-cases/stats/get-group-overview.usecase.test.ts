@@ -29,7 +29,7 @@ function makeMonitor(id: string, overrides: Partial<IMonitor> = {}): IMonitor {
   };
 }
 
-test("QA-036: GetGroupOverviewUseCase excluye monitores en modo debug del estado y latencia consolidada del grupo", async () => {
+test("GetGroupOverviewUseCase excluye monitores en modo debug del estado y latencia consolidada del grupo", async () => {
   const mUp = makeMonitor("m1");
   const mDebugDown = makeMonitor("m2", { debugMode: true, debugUntil: new Date(Date.now() + 60_000) });
 

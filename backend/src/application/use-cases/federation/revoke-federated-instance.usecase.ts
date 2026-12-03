@@ -8,7 +8,7 @@ import { NotFoundError } from "../../../domain/errors/domain-error";
 
 /**
  * Revoca una instancia federada: cambia su estado a "revoked" de inmediato e intenta notificar
- * al par remoto vía P2P para que también actualice su estado (AZ-049 / AZ-050).
+ * al par remoto vía P2P para que también actualice su estado.
  */
 export class RevokeFederatedInstanceUseCase {
   constructor(

@@ -6,7 +6,7 @@ import { IMonitorRepository } from "../../ports/repositories/monitor-repository"
 import { NotFoundError, ValidationError } from "../../../domain/errors/domain-error";
 
 /**
- * QA-036: borrado manual de trazas — de un monitor (completo o por rango de fechas) o de todos.
+ * Borrado manual de trazas — de un monitor (completo o por rango de fechas) o de todos.
  * No cambia el estado del modo debug. Siempre queda registrado (MONITOR_DEBUG_TRACES_DELETED):
  * las trazas se borran, el registro de que se borraron no.
  */

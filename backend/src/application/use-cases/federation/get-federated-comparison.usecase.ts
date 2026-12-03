@@ -34,7 +34,7 @@ export interface FederatedComparisonResult {
 
 /**
  * Junta, para un monitor local, su propio estado y el de cada instancia federada vinculada
- * (AZ-049, slice 2) — vista "Por región" siempre disponible, más el combinado bajo la misma
+ * — vista "Por región" siempre disponible, más el combinado bajo la misma
  * jerarquía de severidad que ya usa `GetGroupOverviewUseCase`.
  */
 export class GetFederatedComparisonUseCase {
@@ -50,8 +50,8 @@ export class GetFederatedComparisonUseCase {
     role: string,
     permissions: { type: string; value?: string }[],
     localMonitorId: string,
-    /** Ventana del historial (ms) — mismo selector 5m/30m/1h/.../30d que ya usa el gráfico
-     * principal de latencia (AZ-050: antes era una ventana fija de 30 min sin selector). */
+    /** Ventana del historial (ms) — mismo selector 5m/30m/1h/.../30d que el gráfico
+     * principal de latencia. */
     rangeMs: number = 30 * 60 * 1000,
   ): Promise<FederatedComparisonResult> {
     const monitor = await this.monitors.findById(localMonitorId);
@@ -72,7 +72,7 @@ export class GetFederatedComparisonUseCase {
     for (const link of links) {
       const instance = await this.federatedInstances.findById(link.federatedInstanceId);
       // Una federación revocada no debe seguir apareciendo en la vista "Por región"/"Combinado"
-      // con datos que ya dejaron de refrescarse (ver AZ-050, observación adjunta al punto 4).
+      // con datos que ya dejaron de refrescarse.
       if (!instance || instance.status !== "enrolled") continue;
       const latest = await this.federatedHeartbeats.findLatest(link.id);
       const historyBeats = await this.federatedHeartbeats.findHistory(link.id, rangeMs);

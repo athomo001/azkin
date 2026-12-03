@@ -7,7 +7,7 @@ import { sha256Hex } from "./hashing";
 const MINUTE = 60_000;
 
 /**
- * Login (QA-046): 4 intentos libres; desde el 5.º, 1 min de espera que se duplica hasta 15 min.
+ * Login: 4 intentos libres; desde el 5.º, 1 min de espera que se duplica hasta 15 min.
  * Limita la fuerza bruta distribuida (muchas IPs contra una cuenta) que el límite por IP no ve.
  * El tope de 15 min acota cuánto puede un atacante dejar afuera al dueño de la cuenta.
  */

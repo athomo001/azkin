@@ -59,7 +59,7 @@ type DnsToolTab = 'lookup' | 'reverse';
                   class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-orange-500 text-white placeholder-zinc-700">
               </div>
               <div class="grid grid-cols-2 gap-3">
-                <!-- QA-024: solo un Admin elige el servidor DNS; un Viewer usa el del sistema. -->
+                <!-- Solo un Admin elige el servidor DNS; un Viewer usa el del sistema. -->
                 @if (isAdmin()) {
                 <div>
                   <label class="block text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-1">{{ lang.t('dnsTool.resolver') }}</label>

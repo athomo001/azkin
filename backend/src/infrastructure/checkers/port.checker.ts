@@ -31,7 +31,7 @@ export class PortChecker implements ICheckStrategy {
     rawLog?.log(
       `* Resultado ${protocol.toUpperCase()} ${monitor.target}:${port} en ${ms} ms: ok=${result.ok}${result.code ? ` [${result.code}]` : ""} — ${result.msg}`,
     );
-    // QA-036: detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
+    // Detalle para la traza de debug (protocolo, tiempo de conexión, código de sistema).
     const detail: CheckDetail | undefined = options.debug
       ? {
           systemCode: result.code ?? null,

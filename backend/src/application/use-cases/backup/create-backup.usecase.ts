@@ -35,7 +35,7 @@ export class CreateBackupUseCase {
   async execute(input: CreateBackupInput): Promise<CreateBackupOutput> {
     const monitorList = await this.monitors.findAll();
     const mappedMonitors = monitorList.map((m) => {
-      // QA-036: el modo debug (y sus trazas) no forman parte del respaldo.
+      // El modo debug (y sus trazas) no forman parte del respaldo.
       const { id, userId: _userId, createdAt, updatedAt, debugMode: _d, debugUntil: _du, debugStartedBy: _ds, ...rest } = m;
       return rest;
     });

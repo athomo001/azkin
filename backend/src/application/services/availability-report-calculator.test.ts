@@ -127,7 +127,7 @@ test("computeAvailabilityStats no atribuye un hueco largo del historial (motor d
   );
   assert.equal(stats.downtimeSeconds, 1800, "el downtime del DOWN inicial se acota a 30 minutos, no a las 20h del hueco");
   // 1800s de downtime confirmado + 1800s de "estado desconocido tras el hueco" contado como
-  // ventana sin datos = 3600s totales conocidos, mitad abajo — ya no ~17%, pero tampoco un falso
+  // ventana sin datos = 3600s totales conocidos, mitad abajo — ni ~17%, ni un falso
   // ~100% que asuma que las 20h de silencio fueron uptime real.
   assert.equal(stats.uptimeRatio, 0.5);
 });

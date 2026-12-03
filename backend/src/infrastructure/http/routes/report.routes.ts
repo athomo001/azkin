@@ -9,7 +9,7 @@ import { createReportDefinitionSchema, updateReportDefinitionSchema } from "../s
 import { requireObjectIdParam } from "../middlewares/validate-params";
 
 /**
- * Gestión de informes periódicos de disponibilidad (AZ-045): exclusiva de Admin, mismo criterio
+ * Gestión de informes periódicos de disponibilidad: exclusiva de Admin, mismo criterio
  * que Mantenimiento — un Viewer no tiene acceso a ninguna parte de este módulo, ni de solo lectura.
  */
 export function reportRoutes(controller: ReportController): Router {

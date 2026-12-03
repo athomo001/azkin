@@ -34,7 +34,7 @@ const baseFields = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de inicio debe tener formato YYYY-MM-DD")
     .optional(),
-  // Opcional por compatibilidad con clientes de la API anteriores a QA-002: si se omite, el
+  // Opcional por compatibilidad con clientes de la API que no envían la zona horaria: si se omite, el
   // controller usa la zona por defecto de la instancia (AZKIN_TIMEZONE).
   timezone: z
     .string()

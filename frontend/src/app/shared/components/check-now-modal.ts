@@ -7,7 +7,7 @@ import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '..
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
- * QA-035: "Probar ahora". Ejecuta el chequeo del monitor una vez y muestra el detalle por etapa,
+ * "Probar ahora". Ejecuta el chequeo del monitor una vez y muestra el detalle por etapa,
  * el código de error y la sugerencia. No guarda heartbeat ni envía alertas.
  */
 @Component({

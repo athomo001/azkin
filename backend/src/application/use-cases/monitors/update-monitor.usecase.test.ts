@@ -53,7 +53,7 @@ function makeAuditLogSpy(): { auditLog: IAuditLogRepository; calls: RecordAuditL
   return { auditLog, calls };
 }
 
-test("UpdateMonitorUseCase (AZ-062) enmascara snmpCommunity en el diff del audit log", async () => {
+test("UpdateMonitorUseCase enmascara snmpCommunity en el diff del audit log", async () => {
   const before = makeMonitor();
   const after = makeMonitor({ snmpCommunity: "new-community" });
   const monitors: IMonitorRepository = {

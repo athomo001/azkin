@@ -99,7 +99,7 @@ export interface DebugRange {
   to?: string;
 }
 
-/** QA-035/036: cliente de `/api/v1/debug` (solo Admin). */
+/** Cliente de `/api/v1/debug` (solo Admin). */
 @Injectable({ providedIn: 'root' })
 export class DebugService {
   private readonly http = inject(HttpClient);

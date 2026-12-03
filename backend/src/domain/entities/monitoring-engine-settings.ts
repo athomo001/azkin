@@ -9,7 +9,7 @@ export interface IMonitoringEngineSettings {
   id: string;
   degradedLatencyMs: number | null;
   acceleratedIntervalSeconds: number | null;
-  // Guarda anti-flapping (AZ-071): ver ExecuteCheckUseCase.
+  // Guarda anti-flapping: ver ExecuteCheckUseCase.
   flapThreshold: number | null;
   flapWindowSeconds: number | null;
   updatedAt: Date;

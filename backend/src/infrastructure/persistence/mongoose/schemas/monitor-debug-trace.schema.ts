@@ -16,7 +16,7 @@ export interface MonitorDebugTraceDoc {
 }
 
 /**
- * QA-036: colección propia del modo debug (nunca `heartbeats`). TTL de 15 días sobre `timestamp`;
+ * Colección propia del modo debug (nunca `heartbeats`). TTL de 15 días sobre `timestamp`;
  * el tope de 100.000 trazas por monitor lo aplica el repositorio.
  */
 const monitorDebugTraceSchema = new Schema<MonitorDebugTraceDoc>(

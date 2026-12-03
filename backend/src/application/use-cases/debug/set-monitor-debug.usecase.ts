@@ -14,14 +14,14 @@ export interface SetMonitorDebugInput {
   monitorIds?: string[];
   group?: string;
   enabled: boolean;
-  /** Al activar o extender. Por defecto 36 h (decidido en spec/08 QA-036). */
+  /** Al activar o extender. Por defecto 36 h . */
   duration?: DebugDuration;
   /** Al desactivar: borrar también las trazas guardadas. */
   deleteTraces?: boolean;
 }
 
 /**
- * QA-036: activa, extiende o desactiva el modo debug de uno o varios monitores. Activar con un
+ * Activa, extiende o desactiva el modo debug de uno o varios monitores. Activar con un
  * monitor ya en debug equivale a extender: el vencimiento se recalcula desde ahora.
  * Cada cambio queda en la auditoría (MONITOR_DEBUG_ON / MONITOR_DEBUG_OFF).
  */

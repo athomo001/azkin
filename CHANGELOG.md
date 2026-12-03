@@ -39,6 +39,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Frontend: ESLint con angular-eslint (`pnpm lint`, también sobre las plantillas), sin `any` (tipos para el historial, el resumen de grupo, los eventos en vivo, las trazas de debug y los gráficos), salidas `close`/`cancel` renombradas a `closed`/`cancelled` para no chocar con eventos nativos del DOM, y la plantilla del dashboard en su propio archivo (QA-058).
 - Frontend: `pnpm test` ahora corre (Vitest; antes `ng test` no arrancaba) con tests de sesión, interceptor, guards, política de contraseñas y formulario de monitores (QA-056).
 - Tiempo real: cada heartbeat se emite una sola vez a rooms por monitor, grupo o «todos», en vez de recorrer cada socket conectado para decidir a quién enviarlo. Mismo resultado de permisos, verificado contra Socket.IO real (QA-057).
+- Textos de la interfaz, correos, `compose.yaml`, `.env.example` y documentación unificados a «tú» (antes mezclaban voseo y tuteo) (QA-059).
+- Código: cabecera de licencia SPDX en cada archivo en lugar de la línea de autor; comentarios reducidos al porqué actual, sin IDs de tickets ni historia de cambios (QA-059).
 
 ### Fixed
 

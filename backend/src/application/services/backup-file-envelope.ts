@@ -43,7 +43,7 @@ export function assertBackupPassphrase(passphrase: unknown): asserts passphrase 
 }
 
 /**
- * Cifra un respaldo para descargarlo (QA-044): AES-256-GCM con una clave derivada por scrypt de
+ * Cifra un respaldo para descargarlo: AES-256-GCM con una clave derivada por scrypt de
  * una contraseña que elige el Admin. El archivo no se puede abrir sin ella, ni siquiera con acceso
  * al servidor: así un respaldo perdido o compartido por error no expone cuentas ni credenciales.
  */

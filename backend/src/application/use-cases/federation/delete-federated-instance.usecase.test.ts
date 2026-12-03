@@ -166,7 +166,7 @@ test("DeleteFederatedInstanceUseCase limpia vinculos huerfanos en OTRAS federaci
   assert.deepEqual(deletedLinkIds, ["link-to-node3"], "el vinculo huerfano hacia el nodo 3 debe limpiarse antes de borrar el monitor");
 });
 
-test("DeleteFederatedInstanceUseCase avisa por Socket.IO y NO intenta notificar al par cuando se construye sin cliente de federación (AZ-050: instancia usada por el lado receptor de notify-deletion, evita ping-pong)", async () => {
+test("DeleteFederatedInstanceUseCase avisa por Socket.IO y NO intenta notificar al par cuando se construye sin cliente de federación (Instancia usada por el lado receptor de notify-deletion, evita ping-pong)", async () => {
   const instance = makeInstance();
 
   const fakeInstancesRepo = {

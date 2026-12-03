@@ -34,7 +34,7 @@ function averageUptime(ratios: number[]): number {
 }
 
 /**
- * Genera el DTO de datos de un informe de disponibilidad (AZ-045): resuelve el alcance, agrega
+ * Genera el DTO de datos de un informe de disponibilidad: resuelve el alcance, agrega
  * métricas del periodo actual y del periodo anterior equivalente (para la comparación de
  * tendencia), y arma Top de indisponibilidad + servicios sin incidentes + KPIs. Sin I/O de
  * PDF/correo — reutilizable tanto por el envío programado como por la descarga bajo demanda.

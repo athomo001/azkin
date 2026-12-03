@@ -162,7 +162,7 @@ export class ProfileComponent {
     }
     this.http.put<AuthResponse>('/api/v1/users/profile/password', { currentPassword, newPassword }).subscribe({
       next: (res) => {
-        // QA-004: el cambio cerró todas las sesiones de la cuenta; el backend reemite esta.
+        // El cambio cerró todas las sesiones de la cuenta; el backend reemite esta.
         this.authService.adoptSession(res);
         this.profileForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
         this.showToastFeedback('Contraseña actualizada exitosamente.');
@@ -173,7 +173,7 @@ export class ProfileComponent {
     });
   }
 
-  /** QA-041: cierra la sesión en todos los dispositivos; el backend abre una nueva para este. */
+  /** Cierra la sesión en todos los dispositivos; el backend abre una nueva para este. */
   onLogoutAll(): void {
     this.loggingOutAll.set(true);
     this.http.post<AuthResponse>('/api/v1/users/profile/logout-all', {}).subscribe({

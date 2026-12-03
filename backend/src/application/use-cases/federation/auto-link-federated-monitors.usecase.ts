@@ -19,7 +19,7 @@ import { isMonitorType } from "../../../domain/value-objects/monitor-type";
 /**
  * Traduce el `lastStatus` del catálogo remoto (numérico `MonitorStatus` o, por compatibilidad,
  * las etiquetas de texto que ya usa el sondeo periódico) al enum numérico real que exige el
- * schema de heartbeats (`status: { type: Number, enum: [0,1,2,3,4] }`, ver AZ-050). Antes de este
+ * schema de heartbeats (`status: { type: Number, enum: [0,1,2,3,4] }`). Antes de este
  * fix se guardaba el string literal "UP"/"DOWN"/"DEGRADED" tal cual, lo que Mongoose no puede
  * castear a Number — `heartbeats.save()` fallaba siempre con un CastError y el monitor recién
  * importado quedaba sin heartbeat inicial (PENDING) pese a que el fix ya estaba "aplicado".
@@ -39,8 +39,8 @@ export interface AutoLinkFailure {
 export interface AutoLinkResult {
   linkedCount: number;
   links: IFederatedMonitorLink[];
-  /** Monitores remotos que no se pudieron importar/vincular (ver AZ-050): un fallo individual
-   * (ej. un monitor tipo "port" sin puerto informado) ya no aborta el resto del lote. */
+  /** Monitores remotos que no se pudieron importar/vincular: un fallo individual
+   * (ej. un monitor tipo "port" sin puerto informado) no aborta el resto del lote. */
   failedCount: number;
   failures: AutoLinkFailure[];
 }
@@ -60,13 +60,13 @@ export class AutoLinkFederatedMonitorsUseCase {
     private readonly listRemoteMonitors: ListRemoteMonitorsUseCase,
     private readonly auditLog: IAuditLogRepository,
     private readonly heartbeats?: IHeartbeatRepository,
-    // Necesarios para avisarle al par que registre el vínculo recíproco (ver AZ-050): sin esto, el
+    // Necesarios para avisarle al par que registre el vínculo recíproco: sin esto, el
     // gráfico "Multi-Nodo" solo aparece del lado que importó el monitor, no del lado de origen.
     private readonly client?: IFederationClient,
     private readonly decryptSecret?: (encrypted: string, key: string) => string,
     private readonly encryptionKey?: string,
     // Avisa por Socket.IO cuando terminan de crearse monitores/vínculos reales, para que el
-    // dashboard se refresque solo sin F5 (ver AZ-050) — necesario sobre todo del lado que auto-
+    // dashboard se refresque solo sin F5 — necesario sobre todo del lado que auto-
     // vincula en segundo plano (el callback silencioso tras aceptar un enrollment).
     private readonly realtimePublisher?: IRealtimePublisher,
   ) {}
@@ -98,7 +98,7 @@ export class AutoLinkFederatedMonitorsUseCase {
 
       // Cada monitor remoto se procesa de forma aislada (mismo patrón que RunFederationSyncUseCase):
       // que uno falle (ej. tipo "port" con datos incompletos) no debe abortar el resto del lote — ver
-      // AZ-050, bug reportado en QA real ("tengo 3 monitores y solo se cargó 1").
+      // Un monitor remoto que falla no debe impedir importar el resto del lote.
       for (const remote of remoteMonitors) {
         try {
           // Buscar coincidencia en monitores locales por nombre o target
@@ -126,7 +126,7 @@ export class AutoLinkFederatedMonitorsUseCase {
                 // Requerido por el schema para type "port" (TCP) — sin esto, crear el monitor
                 // remoto lanzaba ValidationError y abortaba (antes) el resto del lote.
                 port: remote.port ?? undefined,
-                // Marca de origen (ver AZ-050): permite que al eliminar la instancia federada se
+                // Marca de origen: permite que al eliminar la instancia federada se
                 // borren también los monitores que se auto-importaron por su causa, sin tocar
                 // monitores que el Admin ya tenía manualmente y que solo coincidieron por nombre.
                 importedFromFederatedInstanceId: federatedInstanceId,
@@ -212,7 +212,7 @@ export class AutoLinkFederatedMonitorsUseCase {
         });
       }
 
-      // Avisar al dashboard de ESTE lado (sin F5 — ver AZ-050): imprescindible cuando este método
+      // Avisar al dashboard de ESTE lado (sin F5): imprescindible cuando este método
       // corre en segundo plano tras aceptar un enrollment (el admin nunca hizo un request HTTP que
       // pudiera refrescar su propia UI al responder).
       if (createdLinks.length > 0 && this.realtimePublisher) {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 
 /**
- * QA-035: tipo de fallo estructurado de un chequeo, además del mensaje libre. Permite agrupar,
+ * Tipo de fallo estructurado de un chequeo, además del mensaje libre. Permite agrupar,
  * filtrar y sugerir una acción concreta en la UI en vez de obligar a interpretar el texto.
  */
 export type CheckErrorCode =

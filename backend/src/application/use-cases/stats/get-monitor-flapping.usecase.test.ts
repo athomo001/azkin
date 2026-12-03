@@ -15,7 +15,7 @@ const beat = (status: MonitorStatus, errorCode: string | null = null): IHeartbea
   errorCode,
 });
 
-test("QA-035: el resumen de flapping cuenta transiciones confirmadas, reintentos recuperados y el motivo más frecuente", () => {
+test("El resumen de flapping cuenta transiciones confirmadas, reintentos recuperados y el motivo más frecuente", () => {
   const s = summarizeFlapping(
     [
       beat(MonitorStatus.UP),

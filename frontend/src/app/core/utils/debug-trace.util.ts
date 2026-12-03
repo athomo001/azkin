@@ -11,7 +11,7 @@ export const TRACE_STATUS_COLORS: Record<string, string> = {
 };
 
 /**
- * QA-035/036: convierte el detalle de una traza (DNS, conexión, TLS, HTTP, ping…) en filas
+ * Convierte el detalle de una traza (DNS, conexión, TLS, HTTP, ping…) en filas
  * "etapa → valor" legibles. Compartido por el panel de debug y el modal de "Probar ahora".
  */
 export function describeTraceStages(d: DebugTrace): { label: string; value: string }[] {
@@ -62,7 +62,7 @@ export function extractRawDebugLog(d: DebugTrace): string {
   return lines.map((line) => String(line)).join('\n');
 }
 
-/** QA-035: sugerencia por código de error (espejo de backend/src/application/services/check-error-code.ts). */
+/** Sugerencia por código de error (espejo de backend/src/application/services/check-error-code.ts). */
 export const ERROR_CODE_HINTS: Record<string, string> = {
   DNS: 'El nombre no resuelve desde el servidor de Azkin. Revisa el hostname o el DNS que usa el contenedor.',
   CONN_REFUSED: 'El host responde pero el puerto rechaza la conexión: el servicio está detenido o escucha en otro puerto.',

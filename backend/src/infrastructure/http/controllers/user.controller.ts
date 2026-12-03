@@ -143,7 +143,7 @@ export class UserController {
   resetAdminPassword = async (req: Request, res: Response): Promise<void> => {
     const id = req.params.id as string;
     const { newPassword } = req.body;
-    // AZ-053: sin este chequeo, este endpoint (pensado solo para resetear la contraseña de OTRO
+    // Sin este chequeo, este endpoint (pensado solo para resetear la contraseña de OTRO
     // ADMIN) aceptaba igual el id de un Viewer — incluso de un Admin distinto — porque
     // `changePassword` no filtra por rol. Se verifica explícitamente que el id objetivo sea un
     // Admin antes de tocar su contraseña.
@@ -187,7 +187,7 @@ export class UserController {
 
   changeOwnPassword = async (req: Request, res: Response): Promise<void> => {
     const userId = req.userId!;
-    // AZ-057: el schema exige la contraseña actual; sin ella, un token de acceso expuesto
+    // El schema exige la contraseña actual; sin ella, un token de acceso expuesto
     // brevemente alcanzaba para tomar control permanente de la cuenta.
     const { currentPassword, newPassword } = req.body;
     const user = await this.usersRepo.findById(userId);
@@ -209,7 +209,7 @@ export class UserController {
       targetType: "user",
       targetIds: [userId],
     });
-    // QA-004: changePassword incrementó tokenVersion, así que TODAS las sesiones de la cuenta
+    // ChangePassword incrementó tokenVersion, así que TODAS las sesiones de la cuenta
     // (otros equipos, TVs, un atacante con un token robado) quedaron invalidadas — incluida esta.
     // Se reemite la sesión actual para que quien cambió la contraseña no sea expulsado.
     const updated = await this.usersRepo.findById(userId);
@@ -223,7 +223,7 @@ export class UserController {
   };
 
   /**
-   * QA-041: cierra la sesión en todos los dispositivos de la cuenta (incluidos tokens anteriores a
+   * Cierra la sesión en todos los dispositivos de la cuenta (incluidos tokens anteriores a
    * las sesiones, vía tokenVersion) y abre una nueva solo para quien lo pidió.
    */
   logoutAll = async (req: Request, res: Response): Promise<void> => {

@@ -16,7 +16,7 @@ import { NotFoundError, ValidationError } from "../../../domain/errors/domain-er
 import { IPasswordHasher } from "../../ports/services/security";
 import { stub } from "../../../test-support/stub";
 
-// QA-021: la purga exige la contraseña actual de quien la ejecuta.
+// La purga exige la contraseña actual de quien la ejecuta.
 const ACTOR: IUser = {
   id: "actor-1",
   email: "actor@azkin.test",
@@ -210,7 +210,7 @@ test("PurgeInstanceUseCase cancela la purga si el admin de AZKIN_FIRST_ADMIN_EMA
   assert.equal(monitorsDeleted, false);
 });
 
-test("QA-021: PurgeInstanceUseCase rechaza la purga con una contraseña incorrecta, sin borrar nada", async () => {
+test("PurgeInstanceUseCase rechaza la purga con una contraseña incorrecta, sin borrar nada", async () => {
   const users = makeUsersRepo(makeSeedAdmin());
   const { monitors, notifications, apiKeys, auditLog, backups, scheduler } = makeDeps({ users });
   let monitorsDeleted = false;
@@ -227,7 +227,7 @@ test("QA-021: PurgeInstanceUseCase rechaza la purga con una contraseña incorrec
   assert.equal(monitorsDeleted, false);
 });
 
-test("QA-021: PurgeInstanceUseCase deja un registro INSTANCE_PURGED con actor e IP DESPUÉS de vaciar la auditoría", async () => {
+test("PurgeInstanceUseCase deja un registro INSTANCE_PURGED con actor e IP DESPUÉS de vaciar la auditoría", async () => {
   const users = makeUsersRepo(makeSeedAdmin());
   const events: string[] = [];
   let purgedMetadata: Record<string, unknown> | undefined;

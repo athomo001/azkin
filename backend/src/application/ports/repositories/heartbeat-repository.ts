@@ -35,7 +35,7 @@ export interface IHeartbeatRepository {
   findLast24h(monitorId: string): Promise<IHeartbeat[]>;
   /** Obtener el historial filtrado por una duración de tiempo en milisegundos. */
   findHistory(monitorId: string, durationMs: number): Promise<IHeartbeat[]>;
-  /** Heartbeats desde un cursor absoluto (AZ-049: responder de `/federation/sync`), orden
+  /** Heartbeats desde un cursor absoluto (Responder de `/federation/sync`), orden
    * ascendente. `since: null` trae todo el historial disponible dentro del TTL. */
   /** Del más viejo al más nuevo; `limit` corta la lista para que el llamador pagine por `since`. */
   findSince(monitorId: string, since: Date | null, limit?: number): Promise<IHeartbeat[]>;
@@ -51,7 +51,7 @@ export interface IHeartbeatRepository {
   /** Últimos N eventos (heartbeats) entre un conjunto de monitores, orden descendente por timestamp. */
   findLastEventsForMonitors(monitorIds: string[], limit: number): Promise<RecentEventRecord[]>;
   /**
-   * Incidentes/downtime/uptime de cada monitor dentro de `[from, to)` (AZ-045, informes
+   * Incidentes/downtime/uptime de cada monitor dentro de `[from, to)` (informes
    * periódicos). Se llama dos veces por definición de reporte — una para el periodo actual y otra
    * para el periodo anterior equivalente — reutilizando el mismo método con otro rango.
    * `maxIntervalSeconds` acota cuánto se le puede atribuir a un solo heartbeat (ver

@@ -63,7 +63,7 @@ export class SmtpMailer implements IMailer {
   }
 }
 
-// AZ-056: en modo mock (sin SMTP configurado) el cuerpo completo del correo va al log —
+// En modo mock (sin SMTP configurado) el cuerpo completo del correo va al log —
 // incluido, para el flujo de recuperación de contraseña, el token/link válido en texto plano.
 // Se redacta cualquier `token=<hex>` de query string y cualquier token hexadecimal suelto
 // (formato usado por request-password-reset.usecase.ts) antes de loguear.

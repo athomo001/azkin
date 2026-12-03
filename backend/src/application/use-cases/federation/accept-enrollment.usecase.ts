@@ -18,7 +18,7 @@ export interface AcceptEnrollmentInput {
 }
 
 /**
- * Lado que **recibe** una solicitud de enrollment (AZ-049): la llama el backend de la instancia
+ * Lado que **recibe** una solicitud de enrollment: la llama el backend de la instancia
  * remota que se está uniendo, nunca un usuario con sesión — su única prueba de autorización es
  * el token de un solo uso, igual nivel de protección que `/auth/reset-password`. Por eso NO
  * recibe `actorId` de una sesión: el "actor" de la auditoría es quien generó el token
@@ -71,7 +71,7 @@ export class AcceptEnrollmentUseCase {
 
     // Ejecutar el callback de auto-vinculación en segundo plano — no bloquea la respuesta HTTP al
     // que llama, pero un fallo inesperado (ej. el par no responde a /monitors) queda registrado en
-    // vez de desaparecer en silencio (ver AZ-050).
+    // vez de desaparecer en silencio.
     if (this.onEnrolledCallback) {
       this.onEnrolledCallback(instance.id, consumed.createdById).catch((err) => {
         logger.error(`[Federation] Fallo en auto-vinculación en segundo plano tras enrollment: ${getErrorMessage(err)}`);

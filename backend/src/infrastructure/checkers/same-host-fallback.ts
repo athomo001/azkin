@@ -39,7 +39,7 @@ export function isConnectionLevelError(code: string | undefined): boolean {
  * true si corresponde reintentar vía HOST_GATEWAY_HOSTNAME antes de declarar el monitor
  * caído: el fallo debe ser de conexión (nunca ante una respuesta real del servicio, HTTP
  * o de otro tipo) y, además, el monitor debe tener `sameHostAsAzkin` marcado: el usuario
- * declaró que el objetivo es el propio servidor de Azkin. Nunca se infiere por la IP (QA-016).
+ * declaró que el objetivo es el propio servidor de Azkin. Nunca se infiere por la IP.
  */
 export function shouldAttemptHostGatewayFallback(
   target: string,
@@ -47,7 +47,7 @@ export function shouldAttemptHostGatewayFallback(
   errorCode: string | undefined,
 ): boolean {
   if (!isConnectionLevelError(errorCode)) return false;
-  // QA-016: solo si el usuario declaró explícitamente que el objetivo es este mismo servidor.
+  // Solo si el usuario declaró explícitamente que el objetivo es este mismo servidor.
   // Antes también se aplicaba a CUALQUIER IP privada: un equipo caído de la LAN (ej.
   // 192.168.1.50) se reintentaba contra host.docker.internal — el servidor Docker, no el
   // objetivo — y quedaba UP si el servidor respondía (en HTTP, incluso el propio nginx de Azkin).

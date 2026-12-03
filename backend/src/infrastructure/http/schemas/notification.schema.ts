@@ -7,7 +7,7 @@ import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../appli
 import { SECRET_MASK_PREFIX } from "../../../application/services/notification-secrets";
 
 /**
- * QA-040: el webhook debe ser una URL http(s) y no apuntar a un destino bloqueado siempre. Un valor
+ * El webhook debe ser una URL http(s) y no apuntar a un destino bloqueado siempre. Un valor
  * enmascarado (`••••abcd`) significa "sin cambios" al editar y se deja pasar.
  */
 function validateWebhookUrl(config: Record<string, unknown> | undefined, ctx: z.RefinementCtx): void {

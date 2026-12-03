@@ -26,7 +26,7 @@ interface CachedEntry<T> {
 interface SslExpiryInfo {
   days: number | null;
   expiresAt: Date | null;
-  /** QA-036: datos del certificado para la traza de debug (mismo sondeo diario, sin conexión extra). */
+  /** Datos del certificado para la traza de debug (mismo sondeo diario, sin conexión extra). */
   cert?: TlsCertSummary | null;
 }
 
@@ -288,7 +288,7 @@ async function getCachedDomainExpiry(hostname: string): Promise<DomainExpiryInfo
 }
 
 /**
- * Agent compartido para monitores con `ignoreTls` (QA-031). Un solo pool para todo el proceso:
+ * Agent compartido para monitores con `ignoreTls`. Un solo pool para todo el proceso:
  * reutiliza conexiones keep-alive y limita las simultáneas por origen, para no saturar equipos
  * con pocas conexiones HTTPS disponibles (BMCs, paneles de hipervisores).
  */
@@ -298,7 +298,7 @@ const INSECURE_TLS_AGENT = createSafeAgent({
   connections: 2,
 });
 
-/** Libera el body de una respuesta que no se va a leer (QA-031). Nunca lanza. */
+/** Libera el body de una respuesta que no se va a leer. Nunca lanza. */
 export async function discardResponseBody(res: { body: ReadableStream<Uint8Array> | null }): Promise<void> {
   try {
     await res.body?.cancel();
@@ -375,7 +375,7 @@ function describeErrorChain(error: unknown): { message: string; code: string | n
   return chain;
 }
 
-/** Sockets abiertos/ocupados hacia el origen del objetivo, según el pool de undici (QA-031). */
+/** Sockets abiertos/ocupados hacia el origen del objetivo, según el pool de undici. */
 function snapshotConnections(dispatcher: Dispatcher, origin: string): Record<string, number> | null {
   try {
     const stats = (dispatcher as unknown as { stats?: Record<string, Record<string, number>> }).stats;
@@ -424,11 +424,11 @@ export class HttpChecker implements ICheckStrategy {
       ...monitor.headers,
     };
 
-    // QA-031: un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
+    // Un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
     // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
     const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : this.defaultDispatcher();
 
-    // QA-036: detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
+    // Detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
     // conexión contra el equipo) y se toma una foto de los sockets ya abiertos hacia ese origen.
     const rawLog = debug ? new RawDebugLogger() : undefined;
     const detail: CheckDetail | undefined = debug ? { stages: {}, rawLog: rawLog!.entries() } : undefined;
@@ -452,7 +452,7 @@ export class HttpChecker implements ICheckStrategy {
       };
     }
 
-    // QA-033: el timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
+    // El timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
     // del sondeo SSL/RDAP (hasta 4 s + 8 s en cada miss de caché), lo que inflaba el `ping`
     // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
     const start = performance.now();
@@ -470,7 +470,7 @@ export class HttpChecker implements ICheckStrategy {
     }
 
     // Metadata SSL/WHOIS DESPUÉS de la petición (no en paralelo ni antes): así nunca se abre una
-    // segunda conexión contra el equipo mientras se lo está chequeando (QA-031/033).
+    // segunda conexión contra el equipo mientras se lo está chequeando.
     const { cert, ...metadata } = await collectHttpMetadata(monitor.target);
     if (detail) {
       detail.tls = cert;
@@ -694,7 +694,7 @@ export class HttpChecker implements ICheckStrategy {
           return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"` };
         }
       } else {
-        // QA-031: sin keyword el body no se necesita, pero hay que liberarlo: un body sin
+        // Sin keyword el body no se necesita, pero hay que liberarlo: un body sin
         // consumir retiene la conexión hasta el GC, y en equipos con pocas conexiones HTTPS
         // simultáneas (iLO/XCC/iDRAC, Proxmox) eso termina en timeouts/ECONNRESET intermitentes.
         await this.finishBody(res, detail, start, rawLog);
@@ -724,7 +724,7 @@ export class HttpChecker implements ICheckStrategy {
     }
   }
 
-  /** Sin debug descarta el body (QA-031); en debug guarda hasta 2 KB y libera el resto. */
+  /** Sin debug descarta el body; en debug guarda hasta 2 KB y libera el resto. */
   private async finishBody(
     res: { body: ReadableStream<Uint8Array> | null },
     detail: CheckDetail | undefined,

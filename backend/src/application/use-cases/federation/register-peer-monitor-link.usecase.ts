@@ -19,7 +19,7 @@ export interface RegisterPeerMonitorLinkInput {
 }
 
 /**
- * Lado que **recibe** el registro recíproco de un vínculo (AZ-050): cuando el par ya se auto-vinculó
+ * Lado que **recibe** el registro recíproco de un vínculo: cuando el par ya se auto-vinculó
  * con un monitor nuestro (nos lo pidió vía `/federation/peer/monitors`), nos avisa acá para que
  * nosotros también tengamos nuestro propio `FederatedMonitorLink` apuntando de vuelta — así la vista
  * "Por región/Combinado" aparece en ambos lados sin depender de que nuestro propio ciclo de
@@ -32,7 +32,7 @@ export class RegisterPeerMonitorLinkUseCase {
     private readonly links: IFederatedMonitorLinkRepository,
     private readonly monitors: IMonitorRepository,
     private readonly auditLog: IAuditLogRepository,
-    // Avisa por Socket.IO al Admin de ESTE lado que apareció un vínculo nuevo (ver AZ-050): esta
+    // Avisa por Socket.IO al Admin de ESTE lado que apareció un vínculo nuevo: esta
     // llamada la origina el par, nunca un request HTTP del propio Admin, así que sin esto su
     // dashboard nunca se entera hasta que recargue manualmente.
     private readonly realtimePublisher?: IRealtimePublisher,

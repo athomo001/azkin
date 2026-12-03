@@ -25,7 +25,7 @@ export class SetFederationOwnUrlUseCase {
 
   async execute(input: SetFederationOwnUrlInput): Promise<IFederationSettings> {
     const ownUrl = normalizeInstanceUrl(input.ownUrl);
-    // AZ-066: HTTP plano es una opción deliberadamente soportada (no se bloquea), pero el Admin
+    // HTTP plano es una opción deliberadamente soportada (no se bloquea), pero el Admin
     // debe saber que el secreto compartido de federación viaja sin cifrar hacia esa dirección.
     if (isInsecureFederationUrl(ownUrl)) {
       logger.warn(

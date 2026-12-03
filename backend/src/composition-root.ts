@@ -61,7 +61,7 @@ import { DnsChecker } from "./infrastructure/checkers/dns.checker";
 import { SnmpChecker } from "./infrastructure/checkers/snmp.checker";
 import { InMemoryScheduler } from "./infrastructure/scheduler/in-memory-scheduler";
 // encryptPrivateKey/decryptPrivateKey: cifrado AES-256-GCM compartido, usado por la federación de
-// instancias (AZ-049) para cifrar en reposo el secreto compartido entre pares — no queda nada más
+// instancias para cifrar en reposo el secreto compartido entre pares — no queda nada más
 // que lo use desde que se eliminó el listener HTTPS nativo del backend.
 import { encryptPrivateKey, decryptPrivateKey } from "./infrastructure/security/tls-key-cipher";
 import { SmtpMailer } from "./infrastructure/notifier/smtp-mailer";
@@ -165,7 +165,7 @@ import { ListAuditLogUseCase } from "./application/use-cases/audit-log/list-audi
 import { DnsLookupUseCase } from "./application/use-cases/tools/dns-lookup.usecase";
 import { DnsReverseLookupUseCase } from "./application/use-cases/tools/dns-reverse-lookup.usecase";
 
-// Use cases de Federación de instancias (AZ-049, slice 1: enrollment)
+// Use cases de Federación de instancias
 import { CreateEnrollmentTokenUseCase } from "./application/use-cases/federation/create-enrollment-token.usecase";
 import { JoinFederationUseCase } from "./application/use-cases/federation/join-federation.usecase";
 import { AcceptEnrollmentUseCase } from "./application/use-cases/federation/accept-enrollment.usecase";
@@ -249,7 +249,7 @@ const packageVersion: string = require("../package.json").version;
 const appVersion: string =
   process.env.AZKIN_APP_VERSION && process.env.AZKIN_APP_VERSION !== "local" ? process.env.AZKIN_APP_VERSION : packageVersion;
 
-/** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */
+/** Tope de body para las rutas de importación (ver el express.json de esas rutas). */
 const IMPORT_BODY_LIMIT = "10mb";
 
 export interface AppContainer {
@@ -264,7 +264,7 @@ export interface AppContainer {
  * El orden respeta la regla: io necesita el server; el resto se construye después
  * y las rutas se montan sobre el app ya creado.
  */
-/** Fija la política de conexiones salientes (QA-040) antes de construir cualquier checker. */
+/** Fija la política de conexiones salientes antes de construir cualquier checker. */
 function applyEgressPolicy(env: Env): void {
   const blockInternal = env.egress.blockInternal === "auto" ? isRunningInContainer() : env.egress.blockInternal;
   const internalCidrs = blockInternal ? localInterfaceCidrs() : [];
@@ -289,7 +289,7 @@ export function buildContainer(env: Env): AppContainer {
   // cliente desde X-Forwarded-For — requerido para que express-rate-limit limite
   // por IP de cliente real y no por la IP interna del proxy.
   app.set("trust proxy", 1);
-  // AZ-065: cabeceras de seguridad básicas. El backend solo sirve JSON (nunca HTML), así que una
+  // Cabeceras de seguridad básicas. El backend solo sirve JSON (nunca HTML), así que una
   // CSP `default-src 'none'` es segura de aplicar sin romper nada; `frameAncestors: 'none'` cubre
   // clickjacking. HSTS queda con el default de helmet (inofensivo sobre HTTP plano, solo tiene
   // efecto si el cliente llega por HTTPS).
@@ -301,7 +301,7 @@ export function buildContainer(env: Env): AppContainer {
     }),
   );
   app.use(cors({ origin: env.corsOrigin }));
-  // QA-025: las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
+  // Las importaciones (respaldo completo, CSV de monitores, JSON de activos) superan con
   // facilidad los 100 KB por defecto y fallaban con 413. Solo esas rutas aceptan hasta 10 MB; el
   // resto de la API mantiene el límite chico. Al quedar el body ya parseado, el express.json()
   // global de abajo no lo vuelve a procesar.
@@ -331,7 +331,7 @@ export function buildContainer(env: Env): AppContainer {
   const tokens = new JwtTokenService(env.jwtSecret, env.jwtExpiresInSeconds);
   const hasher = new BcryptPasswordHasher(env.bcryptCost);
 
-  // Repositorios. Los secretos de canales, monitores y respaldos se cifran en reposo (QA-044).
+  // Repositorios. Los secretos de canales, monitores y respaldos se cifran en reposo.
   const storedSecrets = new StoredSecrets(env.tlsEncryptionKey ? new FieldCipher(env.tlsEncryptionKey) : null);
   const users = new MongooseUserRepository();
   const monitors = new MongooseMonitorRepository(storedSecrets);
@@ -355,7 +355,7 @@ export function buildContainer(env: Env): AppContainer {
   // reutiliza al invitar y al unirse, en vez de pedirla a mano en cada una. `null` si todavía no
   // se configuró (los use-cases que la necesitan lanzan un error claro pidiendo configurarla).
   const resolveOwnUrl = async (): Promise<string | null> => (await federationSettingsRepo.getActive())?.ownUrl ?? null;
-  // Federación de instancias (AZ-049): el secreto compartido de cada par se cifra en reposo con
+  // Federación de instancias: el secreto compartido de cada par se cifra en reposo con
   // AZKIN_TLS_ENCRYPTION_KEY (derivada sola de AZKIN_JWT_SECRET si no se configuró explícita) —
   // reutiliza tls-key-cipher.ts tal cual.
   const federationEncryptionKey = env.tlsEncryptionKey ?? "";
@@ -368,7 +368,7 @@ export function buildContainer(env: Env): AppContainer {
   // "email" reutilizado si el admin eligió uno (ver ResolveAppSmtpConfig).
   const smtpConfigResolver = new ResolveAppSmtpConfig(appSmtpSettingsRepo, notifications, env.smtp);
   const mailer = new SmtpMailer(smtpConfigResolver);
-  // "Correo de alertas global" para informes (AZ-045): reutiliza el mismo canal ya elegido como
+  // "Correo de alertas global" para informes: reutiliza el mismo canal ya elegido como
   // SMTP de Aplicación, tomando su destinatario configurado (ver ResolveDefaultAlertRecipients).
   const defaultAlertRecipients = new ResolveDefaultAlertRecipients(appSmtpSettingsRepo, notifications);
   const reportPdfRenderer = new PdfmakeReportRenderer();
@@ -396,7 +396,7 @@ export function buildContainer(env: Env): AppContainer {
   );
 
   // Motor de monitoreo
-  // QA-036: trazas del modo debug (colección propia, TTL 15 días).
+  // Trazas del modo debug (colección propia, TTL 15 días).
   const debugTracesRepo = new MongooseMonitorDebugTraceRepository();
   const executeCheck = new ExecuteCheckUseCase(
     registry,
@@ -425,7 +425,7 @@ export function buildContainer(env: Env): AppContainer {
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
   const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog);
-  // QA-035/036: modo debug y "Probar ahora".
+  // Modo debug y "Probar ahora".
   const expireDebugModes = new ExpireDebugModesUseCase(monitors, scheduler, auditLog);
   const debugController = new DebugController(
     new SetMonitorDebugUseCase(monitors, scheduler, auditLog, debugTracesRepo),
@@ -457,7 +457,7 @@ export function buildContainer(env: Env): AppContainer {
   const endMaintenanceWindow = new EndMaintenanceWindowUseCase(maintenanceRepo, auditLog);
   const deleteMaintenanceWindow = new DeleteMaintenanceWindowUseCase(maintenanceRepo, auditLog);
 
-  // Informes periódicos de disponibilidad (AZ-045)
+  // Informes periódicos de disponibilidad
   const createReportDefinition = new CreateReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
   const listReportDefinitions = new ListReportDefinitionsUseCase(reportDefinitionsRepo);
   const updateReportDefinition = new UpdateReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
@@ -613,7 +613,7 @@ export function buildContainer(env: Env): AppContainer {
   const dnsReverseLookup = new DnsReverseLookupUseCase();
   const toolsController = new ToolsController(dnsLookup, dnsReverseLookup);
 
-  // Instanciación de Use cases de Federación de instancias (AZ-049, slice 1: enrollment)
+  // Instanciación de Use cases de Federación de instancias
   const createEnrollmentToken = new CreateEnrollmentTokenUseCase(federationTokensRepo, auditLog, resolveOwnUrl);
   const joinFederation = new JoinFederationUseCase(
     federatedInstancesRepo,
@@ -658,7 +658,7 @@ export function buildContainer(env: Env): AppContainer {
   );
   // Misma cascada de borrado, pero SIN cliente/clave de federación: la usa el endpoint que recibe
   // el aviso de un par que se borró de su lado, así se limpia la copia local sin volver a notificar
-  // hacia afuera (evita un ping-pong infinito entre ambas instancias, ver AZ-050).
+  // hacia afuera (evita un ping-pong infinito entre ambas instancias).
   const handlePeerFederationDeleted = new DeleteFederatedInstanceUseCase(
     federatedInstancesRepo,
     federatedMonitorLinksRepo,
@@ -782,7 +782,7 @@ export function buildContainer(env: Env): AppContainer {
   // Rutas
   const authGuard = makeAuthGuard(tokens, users, authSessions);
   const apiKeyAuth = makeApiKeyAuth(apiKeysRepo, users);
-  // QA-023: límites por credencial (ver makeCredentialRateLimiter).
+  // Límites por credencial (ver makeCredentialRateLimiter).
   const publicApiRateLimit = makeCredentialRateLimiter("x-api-key", 300, 1);
   const federationPeerRateLimit = makeCredentialRateLimiter("x-federation-secret", 300, 1);
   const metricsAuth = makeMetricsAuth(env);
@@ -793,7 +793,7 @@ export function buildContainer(env: Env): AppContainer {
   app.get("/metrics", metricsAuth, asyncHandler(metricsController.handle));
 
   app.use("/api/v1/auth", authRoutes(authController));
-  // QA-020: monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
+  // Monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
   app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
@@ -808,13 +808,13 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/v1/theme-modes", authGuard, themeModeRoutes(themeModeController));
   // Sin requireRole: disponible para cualquier rol autenticado, igual que /monitors.
   app.use("/api/v1/tools", authGuard, toolsRoutes(toolsController));
-  // QA-035/036: modo debug y "Probar ahora" (solo Admin, ver debug.routes.ts).
+  // Modo debug y "Probar ahora" (solo Admin, ver debug.routes.ts).
   app.use("/api/v1/debug", authGuard, debugRoutes(debugController));
   // Sin authGuard a nivel de mount: /enrollments es pública (la llama el backend de la instancia
   // remota, no un usuario con sesión); /tokens e /instances aplican authGuard+requireRole("admin")
   // dentro del propio router (ver federation.routes.ts), igual que auth.routes.ts con /login.
   app.use("/api/v1/federation", federationRoutes(federationController, authGuard));
-  // Endpoints peer-to-peer (AZ-049): corren sobre el mismo app/puerto que el resto de la API, sin
+  // Endpoints peer-to-peer: corren sobre el mismo app/puerto que el resto de la API, sin
   // sesión JWT — la autorización es el secreto compartido en el header X-Federation-Secret (ver
   // verify-peer-secret.ts), no un certificado de cliente ni un listener dedicado.
   const verifyPeerSecret = makeVerifyPeerSecret(federatedInstancesRepo, decryptPrivateKey, federationEncryptionKey);
@@ -824,7 +824,7 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/public/v1/monitors", publicApiRateLimit, apiKeyAuth, monitorRoutes(monitorController));
   app.use(errorHandler);
 
-  // Tick del cron de informes periódicos (AZ-045 / QA-001): cada minuto envía las definiciones
+  // Tick del cron de informes periódicos: cada minuto envía las definiciones
   // cuyo `nextRunAt` ya venció — así se respeta la hora EXACTA (hh:mm) configurada, en la zona
   // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
   // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
@@ -833,15 +833,15 @@ export function buildContainer(env: Env): AppContainer {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
     });
-    // QA-036: mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
+    // Mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
     expireDebugModes.execute().catch((err) => {
       logger.error(`[Debug] Fallo al vencer modos debug: ${getErrorMessage(err)}`);
     });
   });
 
-  // Tick de sondeo periódico de federación (AZ-049, slice 2): `RunFederationSyncUseCase` ya
+  // Tick de sondeo periódico de federación: `RunFederationSyncUseCase` ya
   // captura errores por instancia/vínculo individualmente; este catch es solo red de seguridad.
-  // Retención de la auditoría (QA-051): una vez al arrancar y luego todos los días de madrugada.
+  // Retención de la auditoría: una vez al arrancar y luego todos los días de madrugada.
   const purgeOldAuditLogs = new PurgeOldAuditLogsUseCase(auditLog, env.auditRetentionDays);
   const runAuditPurge = () => {
     purgeOldAuditLogs

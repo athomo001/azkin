@@ -56,9 +56,9 @@ function pad2(n: number): string {
 }
 
 /**
- * Pestaña "Informes": crea/edita definiciones de informes periódicos de disponibilidad (AZ-045),
+ * Pestaña "Informes": crea/edita definiciones de informes periódicos de disponibilidad,
  * con alcance granular (mismo selector que Mantenimiento/permisos de Viewer), frecuencia
- * diaria/semanal/mensual/cada X días a una hora exacta en una zona horaria (QA-001/002), y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
+ * diaria/semanal/mensual/cada X días a una hora exacta en una zona horaria, y destinatarios (correo de alertas global o lista personalizada). Exclusiva de
  * Admin — sin punto de entrada fuera de `/settings`.
  */
 @Component({

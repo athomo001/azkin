@@ -40,7 +40,7 @@ function trace(i: number, status: string, errorCode: string | null, extra: Parti
   };
 }
 
-test("QA-036: el análisis agrupa errores, cuenta transiciones y detecta saturación por cortes de conexión", async () => {
+test("El análisis agrupa errores, cuenta transiciones y detecta saturación por cortes de conexión", async () => {
   const traces = [
     trace(0, "UP", null),
     trace(1, "DOWN", "CONN_RESET", {}, 3),
@@ -62,13 +62,13 @@ test("QA-036: el análisis agrupa errores, cuenta transiciones y detecta saturac
   assert.equal(s.latency.p50, 102);
 });
 
-test("QA-036: con certificado autofirmado recomienda activar Ignorar TLS", async () => {
+test("Con certificado autofirmado recomienda activar Ignorar TLS", async () => {
   const s = await analyzeTraces([trace(0, "DOWN", "TLS_SELF_SIGNED"), trace(1, "DOWN", "TLS_SELF_SIGNED")], { type: "http", ignoreTls: false, retries: 2, interval: 120 });
   assert.deepEqual(s.recommendations.map((r) => r.key), ["ignoreTls"]);
   assert.deepEqual(s.recommendations[0].patch, { ignoreTls: true });
 });
 
-test("QA-036: sin trazas el análisis lo explica en vez de fallar", async () => {
+test("Sin trazas el análisis lo explica en vez de fallar", async () => {
   const s = await analyzeTraces([]);
   assert.equal(s.total, 0);
   assert.match(s.insights[0], /Todavía no hay trazas/);

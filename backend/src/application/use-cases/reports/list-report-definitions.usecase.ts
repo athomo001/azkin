@@ -4,7 +4,7 @@ import { IReportDefinitionRepository } from "../../ports/repositories/report-def
 import { IReportDefinition } from "../../../domain/entities/report-definition";
 
 /**
- * Caso de uso para listar todas las definiciones de informes (AZ-045), sin aislamiento por
+ * Caso de uso para listar todas las definiciones de informes, sin aislamiento por
  * tenant — mismo criterio que ventanas de mantenimiento y canales de notificación.
  */
 export class ListReportDefinitionsUseCase {

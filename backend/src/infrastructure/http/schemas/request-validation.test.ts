@@ -14,7 +14,7 @@ import { passwordPolicyError } from "../../../application/services/password-poli
 
 const oid = (n: number) => n.toString(16).padStart(24, "0");
 
-test("QA-049: las operaciones masivas tienen tope de elementos y exigen ObjectId", () => {
+test("Las operaciones masivas tienen tope de elementos y exigen ObjectId", () => {
   assert.ok(bulkDeleteMonitorsSchema.safeParse({ ids: [oid(1)] }).success);
   assert.equal(bulkDeleteMonitorsSchema.safeParse({ ids: ["no-es-un-id"] }).success, false);
   assert.equal(bulkDeleteMonitorsSchema.safeParse({ ids: [] }).success, false);
@@ -24,13 +24,13 @@ test("QA-049: las operaciones masivas tienen tope de elementos y exigen ObjectId
   assert.equal(exportDebugSchema.safeParse({ monitorIds: [{ $gt: "" }] }).success, false);
 });
 
-test("QA-049: el import de respaldo acepta el formato en claro y el cifrado", () => {
+test("El import de respaldo acepta el formato en claro y el cifrado", () => {
   assert.ok(importBackupSchema.safeParse({ version: "2.0", monitors: [], admins: [] }).success);
   assert.ok(importBackupSchema.safeParse({ file: { format: "azkin-backup-encrypted" }, passphrase: "x" }).success);
   assert.equal(importBackupSchema.safeParse({ monitors: "no-es-lista" }).success, false);
 });
 
-test("QA-049: un :id mal formado se rechaza con 400 antes de llegar al controller", async () => {
+test("Un :id mal formado se rechaza con 400 antes de llegar al controller", async () => {
   const app = express();
   const router = express.Router();
   requireObjectIdParam(router);
@@ -47,7 +47,7 @@ test("QA-049: un :id mal formado se rechaza con 400 antes de llegar al controlle
   }
 });
 
-test("QA-050: admins necesitan 12 caracteres, viewers 8, y nadie más de 72 bytes", () => {
+test("Admins necesitan 12 caracteres, viewers 8, y nadie más de 72 bytes", () => {
   assert.equal(createViewerSchema.safeParse({ username: "tv-sala", password: "clave123" }).success, true);
   assert.equal(createAdminSchema.safeParse({ email: "a@azkin.test", password: "clave123" }).success, false);
   assert.equal(createAdminSchema.safeParse({ email: "a@azkin.test", password: "claveLarga123" }).success, true);
@@ -56,6 +56,6 @@ test("QA-050: admins necesitan 12 caracteres, viewers 8, y nadie más de 72 byte
   assert.equal(passwordPolicyError("contraseña12", "viewer"), null);
 });
 
-test("QA-050: el login no acepta contraseñas desmedidas (bcrypt sobre megabytes)", () => {
+test("El login no acepta contraseñas desmedidas (bcrypt sobre megabytes)", () => {
   assert.equal(loginSchema.safeParse({ identifier: "a", password: "x".repeat(2000) }).success, false);
 });

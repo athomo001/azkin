@@ -21,7 +21,7 @@ export interface CreateEnrollmentTokenOutput {
 
 /**
  * Genera un token de enrollment de un solo uso para invitar a otra instancia Azkin a federarse
- * (AZ-049). Mismo patrón que `RequestPasswordResetUseCase`: solo se persiste el hash SHA-256 y
+ *. Mismo patrón que `RequestPasswordResetUseCase`: solo se persiste el hash SHA-256 y
  * la expiración; el token crudo se devuelve una única vez y nunca se guarda en texto plano.
  */
 export class CreateEnrollmentTokenUseCase {

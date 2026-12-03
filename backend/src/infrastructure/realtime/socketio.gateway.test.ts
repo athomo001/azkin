@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
- * QA-057: con Socket.IO real, cada heartbeat llega una sola vez a quien puede verlo y a nadie más,
+ * Con Socket.IO real, cada heartbeat llega una sola vez a quien puede verlo y a nadie más,
  * y un cambio de permisos se refleja en la siguiente revalidación.
  */
 import { after, before, test } from "node:test";

@@ -58,8 +58,8 @@ const DEFAULT_WEBHOOK_BODY = JSON.stringify({
 /**
  * Espeja backend/src/infrastructure/notifier/default-templates.ts — misma plantilla que el
  * notifier usa como fallback en runtime si el canal no tiene una plantilla guardada para el
- * evento. Se usa acá para precargarla visiblemente en el formulario de edición (antes el campo
- * quedaba vacío y el admin no sabía que existía un mensaje por defecto que podía modificar).
+ * evento. Se usa aquí para precargarla en el formulario de edición, así el admin ve el mensaje
+ * por defecto y puede modificarlo.
  */
 export function defaultTemplateFor(eventType: AlertEventType, channelType: INotificationChannel['type']): INotificationTemplate {
   if (channelType === 'webhook') {

@@ -3,7 +3,7 @@
 import { IReportData } from "../../dto/report-data.dto";
 
 /**
- * Puerto (interfaz) para el generador de PDF de informes (AZ-045). Implementación de referencia:
+ * Puerto (interfaz) para el generador de PDF de informes. Implementación de referencia:
  * `PdfmakeReportRenderer` (pdfmake, dibujo vectorial nativo — sin Puppeteer/Chromium ni el
  * paquete nativo `canvas`).
  */

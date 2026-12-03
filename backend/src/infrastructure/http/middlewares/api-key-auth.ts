@@ -16,7 +16,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * userRole, adminId, permissions) que authGuard, para que los controllers/use-cases
  * existentes no necesiten distinguir el origen de la petición.
  *
- * QA-023: la key hereda el estado de su Admin dueño — si la cuenta fue eliminada, bloqueada o ya no
+ * La key hereda el estado de su Admin dueño — si la cuenta fue eliminada, bloqueada o ya no
  * es Admin, la key deja de funcionar (antes bloquear a un Admin no cortaba sus integraciones).
  */
 export function makeApiKeyAuth(apiKeys: IApiKeyRepository, users: IUserRepository) {
