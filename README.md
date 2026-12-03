@@ -138,7 +138,7 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 
 | Recurso           | Mínimo                                                                                                                      | Recomendado                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Sistema Operativo | Linux x86-64/ARM64 64 bits, o Windows/macOS con Docker Desktop                                                              | Linux 64 bits (Ubuntu 22.04+/Debian 12+), x86-64-v2 o ARM64                           |
+| Sistema Operativo | Linux x86-64/ARM64 64 bits, o Windows/macOS con Docker Desktop                                                              | Linux 64 bits (Ubuntu 22.04+/Debian 12+), x86-64-v2 (ARM64: construir la imagen local) |
 | CPU               | 2 vCPU                                                                                                                      | 4 vCPU                                                                                |
 | RAM               | 2 GB                                                                                                                        | 4-8 GB                                                                                |
 | Almacenamiento    | 5 GB libres                                                                                                                 | 20 GB+ en SSD                                                                         |

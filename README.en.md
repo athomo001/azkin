@@ -138,7 +138,7 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 | Resource         | Minimum                                                                                                                      | Recommended                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Operating System  | 64-bit Linux x86-64/ARM64, or Windows/macOS with Docker Desktop                                                             | 64-bit Linux (Ubuntu 22.04+/Debian 12+), x86-64-v2 or ARM64                           |
+| Operating System  | 64-bit Linux x86-64/ARM64, or Windows/macOS with Docker Desktop                                                             | 64-bit Linux (Ubuntu 22.04+/Debian 12+), x86-64-v2 (ARM64: build the image locally)  |
 | CPU                | 2 vCPU                                                                                                                      | 4 vCPU                                                                                |
 | RAM                | 2 GB                                                                                                                        | 4-8 GB                                                                                |
 | Storage            | 5 GB free                                                                                                                   | 20 GB+ on SSD                                                                         |
