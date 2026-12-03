@@ -73,3 +73,28 @@ test("Sin trazas el análisis lo explica en vez de fallar", async () => {
   assert.equal(s.total, 0);
   assert.match(s.insights[0], /Todavía no hay trazas/);
 });
+
+test("Si ningún chequeo conectó, lo atribuye a la red y no recomienda reintentos ni intervalo", async () => {
+  const proxmox = (i: number) => {
+    const t = trace(i, "DOWN", "TIMEOUT", { msg: "Connect Timeout Error (attempted address: 172.16.171.20:8006, timeout: 10000ms)" });
+    t.context = { ...t.context, target: "https://172.16.171.20:8006", ignoreTls: true };
+    return t;
+  };
+  const s = await analyzeTraces([0, 1, 2, 3, 4].map(proxmox), { type: "http", retries: 0, interval: 60, retryInterval: 60, ignoreTls: true });
+
+  const insight = s.insights.find((i) => i.includes("Ningún chequeo logró conectar"));
+  assert.ok(insight, "debe explicar que nunca conectó");
+  assert.match(insight, /172\.16\.171\.20:8006/);
+  assert.match(insight, /antes del handshake TLS/);
+  assert.ok(!s.insights.some((i) => i.includes("probable saturación")), "no es saturación");
+  assert.deepEqual(s.recommendations, []);
+});
+
+test("Con algún chequeo correcto, los timeouts se siguen tratando como intermitencia", async () => {
+  const s = await analyzeTraces(
+    [trace(0, "UP", null), trace(1, "DOWN", "TIMEOUT"), trace(2, "DOWN", "TIMEOUT"), trace(3, "DOWN", "TIMEOUT")],
+    { type: "http", retries: 0, interval: 60, retryInterval: 60 },
+  );
+  assert.ok(!s.insights.some((i) => i.includes("Ningún chequeo logró conectar")));
+  assert.ok(s.recommendations.some((r) => r.key === "retries"));
+});

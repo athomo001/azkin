@@ -50,6 +50,9 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - `AZKIN_SMTP_SECURE=false` se interpretaba como `true` (QA-040).
 - El gráfico de `/group/:nombre` salía siempre vacío: leía campos que el backend no envía. Ahora dibuja el historial de cada monitor del grupo (QA-058).
 - Los eventos que llegan en vivo a la tabla bajo el gráfico traen el tipo de fallo (`errorCode`) y la marca de debug, igual que al recargar (QA-058).
+- Modos temáticos: en una sesión TV/Kiosko los personajes quedaban quietos si el equipo de la pantalla tenía desactivadas las animaciones del sistema (Windows en «mejor rendimiento», escritorio remoto), porque el navegador lo informa como «menos movimiento». Las sesiones TV/Kiosko ya no aplican esa preferencia; las sesiones normales la siguen respetando.
+- Modo debug: las trazas guardaban el resultado pero no el detalle (DNS, conexiones, error de red, log tipo `curl -v`), porque el registro de checkers no pasaba la opción `debug`. Afectaba a los chequeos programados y a «Probar ahora».
+- Análisis de debug: si ningún chequeo del período llegó a conectar (timeout, rechazo o sin ruta), lo atribuye a la red (firewall del equipo, ruta o VLAN, subred de Docker) con el comando para probar desde el servidor, en vez de diagnosticar «saturación» y recomendar más reintentos o un intervalo mayor, que no lo arreglan.
 
 ### Security
 

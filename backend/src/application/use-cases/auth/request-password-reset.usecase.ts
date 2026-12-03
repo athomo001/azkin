@@ -154,9 +154,8 @@ export class RequestPasswordResetUseCase {
       mailError = err;
     });
 
-    // Antes, sin SMTP (o con el envío fallando) el correo caía a "modo mock" en silencio y
-    // nadie se enteraba de por qué el usuario nunca lo recibió. La respuesta al usuario sigue siendo
-    // genérica (anti-enumeración), pero el fallo queda en la auditoría para el Admin.
+    // La respuesta al usuario es genérica (anti-enumeración), así que el fallo de envío (sin SMTP
+    // o con error) queda en la auditoría: es la única forma de que el Admin sepa por qué no llegó.
     if (mailError) {
       await this.auditLog.record({
         actorId: user.id,

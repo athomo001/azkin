@@ -60,6 +60,9 @@ function percentile(sorted: number[], p: number): number | null {
   return sorted[idx];
 }
 
+/** Fallos que ocurren antes de recibir cualquier respuesta del equipo (ni TLS ni HTTP). */
+const CONNECTION_LEVEL_CODES = ["TIMEOUT", "CONN_REFUSED", "HOST_UNREACHABLE", "CONN_RESET"] as const;
+
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -89,6 +92,7 @@ export class DebugAnalyzer {
   private connFailCount = 0;
   private slowFirstChecks = 0;
   private lastDay: string | null = null;
+  private lastTarget: string | null = null;
 
   add(trace: IMonitorDebugTrace): void {
     this.total++;
@@ -97,6 +101,7 @@ export class DebugAnalyzer {
     this.lastAt = ts;
     const status = trace.decision?.status ?? "UNKNOWN";
     this.byStatus[status] = (this.byStatus[status] ?? 0) + 1;
+    if (trace.context?.target) this.lastTarget = trace.context.target;
 
     const failed = status === "DOWN" || status === "PENDING";
     if (failed) this.failures++;
@@ -208,9 +213,11 @@ export class DebugAnalyzer {
     insights.push(
       `${s.total} chequeos analizados: ${s.failures} fallidos (${(s.failureRate * 100).toFixed(1)} %), ${s.transitions} cambios de estado confirmados.`,
     );
+    const neverConnected = this.neverConnected(s);
+    if (neverConnected) insights.push(neverConnected);
     const reset = this.errors.get("CONN_RESET")?.count ?? 0;
     const timeout = this.errors.get("TIMEOUT")?.count ?? 0;
-    if (s.failures > 0 && reset + timeout >= s.failures * 0.6) {
+    if (!neverConnected && s.failures > 0 && reset + timeout >= s.failures * 0.6) {
       const avgConn = this.connFailCount ? this.connFailSum / this.connFailCount : null;
       insights.push(
         `El ${pct(reset + timeout)} de los fallos son cortes de conexión o timeouts` +
@@ -245,6 +252,43 @@ export class DebugAnalyzer {
     return insights;
   }
 
+  /**
+   * Si ningún chequeo del período obtuvo respuesta y casi todos fallaron al conectar, el problema
+   * no es intermitente: el servidor de Azkin no llega al equipo. Reintentos o un intervalo mayor
+   * no lo arreglan, y sugerirlos esconde la causa real (firewall, ruta o subred de Docker).
+   */
+  private neverConnected(s: DebugSummary): string | null {
+    const answered = (s.byStatus.UP ?? 0) + (s.byStatus.DEGRADED ?? 0);
+    if (answered > 0 || s.failures < 3) return null;
+    const connectionFailures = CONNECTION_LEVEL_CODES.reduce((sum, code) => sum + (this.errors.get(code)?.count ?? 0), 0);
+    if (connectionFailures < s.failures * 0.9) return null;
+
+    let where = "el equipo";
+    let isHttps = false;
+    try {
+      const url = new URL(this.lastTarget ?? "");
+      where = `${url.hostname}:${url.port || (url.protocol === "https:" ? "443" : "80")}`;
+      isHttps = url.protocol === "https:";
+    } catch {
+      if (this.lastTarget) where = this.lastTarget;
+    }
+    const top = s.topError;
+    const cause =
+      top === "CONN_REFUSED"
+        ? "el puerto rechaza la conexión: el servicio no escucha ahí, o un firewall responde con rechazo a la IP del servidor de Azkin"
+        : top === "HOST_UNREACHABLE"
+          ? "no hay ruta hacia el equipo desde el servidor de Azkin (red, VLAN o firewall)"
+          : "los paquetes no reciben respuesta: un firewall los descarta o no hay ruta desde el servidor de Azkin";
+    return (
+      `Ningún chequeo logró conectar con ${where} en todo el período: no es intermitencia ni saturación, ${cause}. ` +
+      "Que el equipo abra desde tu navegador no prueba que el servidor de Azkin llegue: " +
+      "revisa el firewall del equipo (lista de IPs permitidas; en Proxmox, Datacenter → Firewall), la ruta o VLAN desde el servidor " +
+      "y que la subred de Docker no se solape con la del equipo. Prueba desde el servidor con " +
+      `\`curl -kv ${this.lastTarget ?? where}\`` +
+      (isHttps ? ". La validación del certificado no influye: el fallo ocurre antes del handshake TLS." : ".")
+    );
+  }
+
   private buildRecommendations(
     s: DebugSummary,
     ctx: { ignoreTls?: boolean; retries?: number; interval?: number; retryInterval?: number; type?: string },
@@ -258,6 +302,8 @@ export class DebugAnalyzer {
         patch: { ignoreTls: true },
       });
     }
+    // Si nunca conectó, reintentos e intervalo no cambian nada: la acción está en la red.
+    if (this.neverConnected(s)) return recs;
     const unstable = (this.errors.get("CONN_RESET")?.count ?? 0) + (this.errors.get("TIMEOUT")?.count ?? 0);
     if (unstable > 0 && (ctx.retries ?? 0) < 2) {
       recs.push({

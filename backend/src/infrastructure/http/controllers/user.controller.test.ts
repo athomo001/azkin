@@ -177,15 +177,11 @@ test("changeOwnPassword aplica el cambio y audita cuando currentPassword es corr
   assert.equal((res.body as { token?: string }).token, "fake-access");
 });
 
-test("bug real reportado: una contraseña sin número/letra ya llega al frontend con el mensaje real, no el genérico de fallback", async () => {
-  // Antes de este fix, resetAdminPassword/changeOwnPassword/changeViewerPassword respondían con
-  // `res.json({ error: "mensaje" })` a mano — un envelope distinto al que produce `errorHandler`
-  // para el resto de la API (`{ error: { code, message } }`). El frontend (`extractApiErrorMessage`)
-  // solo sabe leer este último, así que cualquier rechazo de estos 3 endpoints mostraba siempre el
-  // toast genérico ("Error al cambiar contraseña.") sin explicar el motivo real — de ahí el reporte
-  // "el botón no funciona, nunca sé si cambió la clave". Este test reproduce el flujo completo
-  // controller → errorHandler → JSON final, como lo vería el navegador.
-  // Hoy la política se valida en el borde (validateBody); el envelope de error es el mismo.
+test("una contraseña sin número/letra llega al frontend con el mensaje real, no el genérico de fallback", async () => {
+  // Los endpoints de contraseña deben responder con el envelope de `errorHandler`
+  // (`{ error: { code, message } }`), el único que lee `extractApiErrorMessage`; con otro, el toast
+  // muestra el mensaje genérico sin el motivo. Recorre controller → errorHandler → JSON final.
+  // La política se valida en el borde (validateBody); el envelope de error es el mismo.
   const req = { body: { newPassword: "12345678" } } as unknown as Request; // 8 caracteres, sin letra
   const res = makeRes();
 

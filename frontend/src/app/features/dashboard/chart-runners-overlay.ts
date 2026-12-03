@@ -119,7 +119,15 @@ export class ChartRunnersOverlay {
     }
   };
 
-  constructor(private readonly ngZone: NgZone) {}
+  /**
+   * @param ignoreReducedMotion true en sesiones TV/Kiosko: una pantalla de sala no expresa la
+   *   preferencia de accesibilidad de una persona, y esos equipos suelen tener las animaciones del
+   *   sistema apagadas por rendimiento, lo que dejaría a los personajes quietos.
+   */
+  constructor(
+    private readonly ngZone: NgZone,
+    private readonly ignoreReducedMotion: () => boolean = () => false,
+  ) {}
 
   attach(chart: echarts.ECharts, container: HTMLDivElement): void {
     if (this.chart === chart && this.container === container) return;
@@ -366,6 +374,7 @@ export class ChartRunnersOverlay {
   }
 
   private prefersReducedMotion(): boolean {
+    if (this.ignoreReducedMotion()) return false;
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }

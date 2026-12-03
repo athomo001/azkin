@@ -27,7 +27,7 @@ export interface FederatedComparisonResult {
   regions: FederatedComparisonRegion[];
   /**
    * Valor derivado, nunca una medición directa — la UI debe etiquetarlo explícitamente como
-   * "Combinado" y nunca reemplazar la vista "Por región" (ver AZ-012/AZ-049 en ISSUES.md).
+   * "Combinado" y nunca reemplazar la vista "Por región" (ver docs/ARCHITECTURE.md §14).
    */
   combinedStatus: MonitorStatus;
 }

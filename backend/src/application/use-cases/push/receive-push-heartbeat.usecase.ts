@@ -19,9 +19,6 @@ export interface ReceivePushHeartbeatInput {
  * externo llama a `GET /api/v1/push/:pushToken` cada vez que termina su tarea; si deja de llamar
  * durante más de `interval` segundos, el scheduler marca el monitor DOWN (`handlePushTimeout`).
  *
- * Antes no existía ninguna ruta que llegara a `scheduler.receivePushHeartbeat`, así que los
- * monitores push se creaban pero siempre terminaban DOWN por timeout.
- *
  * Seguridad: el endpoint es público; el `pushToken` (UUID v4 aleatorio, 122 bits) es la credencial.
  * Se busca por igualdad exacta en la BD — adivinarlo por fuerza bruta es inviable y además la ruta
  * tiene rate limit por IP y por token. Un monitor inexistente, pausado o de otro tipo responde el

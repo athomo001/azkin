@@ -286,9 +286,8 @@ export class MultichannelNotifier implements INotifier {
     if (host && user && pass) {
       try {
         // Sin bypass de validación de certificado TLS — usa el default seguro de
-        // nodemailer (rejectUnauthorized: true), igual que smtp-mailer.ts. Antes este transporte
-        // desactivaba la validación de forma incondicional (ni siquiera atada a un toggle de
-        // Admin), permitiendo un MITM contra el relay SMTP configurado para las alertas.
+        // nodemailer (rejectUnauthorized: true), igual que smtp-mailer.ts, para evitar un MITM
+        // contra el relay SMTP de las alertas.
         const transporter = this.createSmtpTransport({
           host,
           port,

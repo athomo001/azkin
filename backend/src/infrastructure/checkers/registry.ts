@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import {
+  CheckOptions,
   CheckResult,
   ICheckStrategy,
   ICheckerRegistry,
@@ -28,8 +29,8 @@ export class CheckerRegistry implements ICheckerRegistry {
     }
     return {
       type,
-      check: (monitor: IMonitor): Promise<CheckResult> =>
-        this.limit(() => strategy.check(monitor)),
+      check: (monitor: IMonitor, options?: CheckOptions): Promise<CheckResult> =>
+        this.limit(() => strategy.check(monitor, options)),
     };
   }
 }

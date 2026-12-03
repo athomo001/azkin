@@ -103,8 +103,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private chartResizeObserver?: ResizeObserver;
   private groupChartResizeObserver?: ResizeObserver;
   private readonly ngZone = inject(NgZone);
-  private readonly singleRunnersOverlay = new ChartRunnersOverlay(this.ngZone);
-  private readonly groupRunnersOverlay = new ChartRunnersOverlay(this.ngZone);
+  private readonly singleRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () => this.isKioskMode());
+  private readonly groupRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () => this.isKioskMode());
   private unsubscribeHeartbeat: (() => void) | null = null;
   private unsubscribeReconnect: (() => void) | null = null;
   private monitorSnapshotRefreshId: ReturnType<typeof window.setInterval> | null = null;

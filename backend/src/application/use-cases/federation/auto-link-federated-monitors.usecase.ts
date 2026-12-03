@@ -19,10 +19,9 @@ import { isMonitorType } from "../../../domain/value-objects/monitor-type";
 /**
  * Traduce el `lastStatus` del catálogo remoto (numérico `MonitorStatus` o, por compatibilidad,
  * las etiquetas de texto que ya usa el sondeo periódico) al enum numérico real que exige el
- * schema de heartbeats (`status: { type: Number, enum: [0,1,2,3,4] }`). Antes de este
- * fix se guardaba el string literal "UP"/"DOWN"/"DEGRADED" tal cual, lo que Mongoose no puede
- * castear a Number — `heartbeats.save()` fallaba siempre con un CastError y el monitor recién
- * importado quedaba sin heartbeat inicial (PENDING) pese a que el fix ya estaba "aplicado".
+ * schema de heartbeats (`status: { type: Number, enum: [0,1,2,3,4] }`). Guardar la
+ * etiqueta de texto haría fallar `heartbeats.save()` con un CastError y el monitor importado
+ * quedaría sin heartbeat inicial.
  */
 function mapRemoteStatus(lastStatus: number | string): MonitorStatus {
   if (lastStatus === MonitorStatus.UP || lastStatus === "UP") return MonitorStatus.UP;

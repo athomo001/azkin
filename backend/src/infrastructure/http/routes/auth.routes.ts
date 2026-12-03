@@ -28,9 +28,8 @@ export function authRoutes(controller: AuthController): Router {
     asyncHandler(controller.resetPassword),
   );
   // Renovación de sesión vía cookie HttpOnly de refresh; logout limpia esa cookie.
-  // Antes sin ningún límite — un refresh token filtrado permitía martillar este
-  // endpoint sin restricción. Cupo más amplio que login/reset porque el uso legítimo (refresco
-  // silencioso de sesión) es más frecuente.
+  // Con límite para que un refresh token filtrado no permita martillar el endpoint. Cupo más
+  // amplio que login/reset porque el refresco silencioso de sesión es frecuente.
   router.post("/refresh", makeAuthRateLimiter(30, 15), asyncHandler(controller.refresh));
   router.post("/logout", asyncHandler(controller.logout));
   return router;

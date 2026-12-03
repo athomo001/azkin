@@ -424,8 +424,8 @@ export class HttpChecker implements ICheckStrategy {
       ...monitor.headers,
     };
 
-    // Un único Agent compartido para ignoreTls (antes, uno nuevo por chequeo que nunca
-    // se cerraba → pools huérfanos y un handshake TLS completo cada vez).
+    // Un único Agent compartido para ignoreTls: uno por chequeo dejaría pools huérfanos y
+    // un handshake TLS completo cada vez.
     const dispatcher = monitor.ignoreTls ? INSECURE_TLS_AGENT : this.defaultDispatcher();
 
     // Detalle por etapa, solo en debug. La resolución DNS se mide aparte (no abre ninguna
@@ -452,9 +452,8 @@ export class HttpChecker implements ICheckStrategy {
       };
     }
 
-    // El timeout y la latencia cubren SOLO la petición HTTP real. Antes arrancaban antes
-    // del sondeo SSL/RDAP (hasta 4 s + 8 s en cada miss de caché), lo que inflaba el `ping`
-    // (falsos DEGRADED) y consumía el presupuesto del timeout (falsos "timeout").
+    // El timeout y la latencia cubren SOLO la petición HTTP real: incluir el sondeo SSL/RDAP
+    // (hasta 4 s + 8 s sin caché) inflaría el `ping` (falsos DEGRADED) y consumiría el timeout.
     const start = performance.now();
     const controller = new AbortController();
     const timer = setTimeout(() => {

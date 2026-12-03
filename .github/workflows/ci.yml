@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: node --test scripts/release/
+      - run: node --test "scripts/release/*.test.mjs"
 
   images:
     name: Imagen ${{ matrix.component }}

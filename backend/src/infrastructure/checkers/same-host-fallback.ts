@@ -47,10 +47,9 @@ export function shouldAttemptHostGatewayFallback(
   errorCode: string | undefined,
 ): boolean {
   if (!isConnectionLevelError(errorCode)) return false;
-  // Solo si el usuario declaró explícitamente que el objetivo es este mismo servidor.
-  // Antes también se aplicaba a CUALQUIER IP privada: un equipo caído de la LAN (ej.
-  // 192.168.1.50) se reintentaba contra host.docker.internal — el servidor Docker, no el
-  // objetivo — y quedaba UP si el servidor respondía (en HTTP, incluso el propio nginx de Azkin).
+  // Solo si el usuario declaró explícitamente que el objetivo es este mismo servidor: aplicarlo a
+  // cualquier IP privada reintentaría un equipo caído de la LAN contra host.docker.internal (el
+  // servidor Docker, no el objetivo) y lo daría por UP.
   // `target` se mantiene en la firma por compatibilidad con los llamadores.
   void target;
   return sameHostAsAzkin === true;
