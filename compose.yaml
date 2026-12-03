@@ -2,7 +2,9 @@
 # Todas las variables se leen del archivo .env en la raíz del monorepo.
 # Docker Compose carga .env automáticamente al ejecutar `docker compose up`.
 #
-# Uso:
+# Uso (imágenes publicadas en GHCR, la versión se elige con AZKIN_VERSION):
+#   docker compose pull && docker compose up -d
+# Construyendo las imágenes en este servidor desde el código fuente:
 #   docker compose build --no-cache && docker compose up -d
 #
 # Para desarrollo con hot-reload usa:
@@ -77,10 +79,11 @@ services:
 
 
   backend:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-backend:${AZKIN_VERSION:-latest}
     build:
       context: ./backend
       args:
-        APP_VERSION: ${AZKIN_VERSION:-dev}
+        APP_VERSION: local
     container_name: azkin-back
     restart: unless-stopped
     logging: *default-logging
@@ -172,10 +175,11 @@ services:
       - ./assets/huevo:/app/assets/huevo:ro
 
   frontend:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-frontend:${AZKIN_VERSION:-latest}
     build:
       context: ./frontend
       args:
-        APP_VERSION: ${AZKIN_VERSION:-dev}
+        APP_VERSION: local
     container_name: azkin-front
     restart: unless-stopped
     logging: *default-logging

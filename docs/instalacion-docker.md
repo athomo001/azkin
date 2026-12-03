@@ -26,11 +26,34 @@ producción como para desarrollo con hot-reload, además de las tareas operativa
 
 ---
 
-## 2. Clonar el repositorio
+## 2. Obtener los archivos
+
+Hay dos formas de instalar Azkin. Las dos usan el mismo `compose.yaml` y el mismo `.env`:
+
+| | Imágenes publicadas (recomendada) | Construcción local |
+|---|---|---|
+| Qué descarga el servidor | Imágenes listas de GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`) | El código fuente; las imágenes se compilan en el servidor |
+| Tiempo de instalación | Segundos | Varios minutos, y más RAM durante el build |
+| Cuándo conviene | Producción | Si modificas el código, o el servidor no puede llegar a `ghcr.io` |
+
+**Con imágenes publicadas** basta con tres archivos de la versión que vas a instalar (reemplaza
+`v1.6.0` por la versión elegida en [Releases](https://github.com/athomo001/azkin/releases)):
 
 ```bash
-git clone <url-del-repositorio> azkin
+mkdir azkin && cd azkin
+VERSION=v1.6.0
+BASE=https://raw.githubusercontent.com/athomo001/azkin/$VERSION
+curl -fsSLO $BASE/compose.yaml
+curl -fsSLO $BASE/.env.example
+mkdir -p scripts/mongo && curl -fsSL -o scripts/mongo/ensure-app-user.js $BASE/scripts/mongo/ensure-app-user.js
+```
+
+**Para construir localmente** (o si prefieres tener el repositorio completo):
+
+```bash
+git clone https://github.com/athomo001/azkin.git
 cd azkin
+git checkout v1.6.0   # opcional: una versión publicada en vez de lo último de main
 ```
 
 ---
@@ -78,14 +101,31 @@ directa, pero **enlazado exclusivamente a `127.0.0.1`** — no es alcanzable des
 desde el propio servidor, y su número es configurable para no chocar con otro Mongo local en el
 mismo puerto:
 
+**Con imágenes publicadas:**
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+`AZKIN_VERSION` en el `.env` elige qué imágenes se usan:
+
+| Valor | Imágenes | Uso |
+|---|---|---|
+| `1.6.0` | Esa versión exacta, no cambia nunca | **Producción**: actualizas cuando tú decides |
+| `1.6` | La última `1.6.x` (solo correcciones) | Producción que acepta parches automáticamente al hacer `pull` |
+| `latest` | La última versión estable | Pruebas rápidas; un `pull` puede traer una versión mayor |
+| `develop` | La versión de prueba (`X.Y.Z-dev.N`) de la rama `develop` | Probar cambios antes de que salgan; **no para producción** |
+
+**Construyendo las imágenes en el servidor** (requiere el repositorio completo, §2):
+
 ```bash
 docker compose build --no-cache && docker compose up -d
 ```
 
-> Las imágenes se construyen localmente desde los `Dockerfile` del repo — no se descargan de
-> Docker Hub. `docker compose up -d` por sí solo **no reconstruye** si ya existe una imagen con
-> ese nombre en el host, y `--build` puede reutilizar capas cacheadas de un build anterior.
-> `build --no-cache` fuerza una reconstrucción completa a partir del código fuente actual.
+> `build` compila desde los `Dockerfile` del repositorio y deja las imágenes con el mismo nombre que
+> las publicadas, así que `up` las usa sin descargar nada. `build --no-cache` evita reutilizar
+> capas de un build anterior. Una imagen construida localmente informa la versión de
+> `backend/package.json`; para volver a las publicadas, `docker compose pull`.
 
 Contenedores resultantes: `azkin-front`, `azkin-back`, `azkin-db` (nombres estáticos, no
 generados por Compose).
@@ -95,7 +135,7 @@ generados por Compose).
 ```bash
 # Backend responde y expone la versión desplegada
 curl http://localhost:3000/health
-# -> {"status":"ok","version":"1.2.6"}
+# -> {"status":"ok","version":"1.6.0"}
 
 # Frontend (Nginx) sirve la SPA
 curl -sI http://localhost/ | head -1
@@ -250,15 +290,30 @@ borde y esas cabeceras se ignoran: un cliente no puede hacerse pasar por otra IP
 
 ## 7. Actualizar a una nueva versión
 
+Lee primero las notas de la versión en [Releases](https://github.com/athomo001/azkin/releases) o
+en [`CHANGELOG.md`](../CHANGELOG.md): la sección «Actualizar desde…» indica las acciones manuales
+(por ejemplo, variables nuevas en el `.env`).
+
+**Con imágenes publicadas:** cambia `AZKIN_VERSION` en el `.env` a la versión nueva (o déjala en
+`1.6`/`latest`) y:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Para volver a la versión anterior, restaura su valor de `AZKIN_VERSION` y repite el comando.
+Antes de un salto de versión mayor, respalda `./data/mongodb` (§8): una versión nueva puede migrar
+datos que la anterior ya no lea. Si la versión nueva trae cambios en `compose.yaml`, descárgalo de
+nuevo (§2).
+
+**Construyendo en el servidor:**
+
 ```bash
 git pull
 docker compose build --no-cache && docker compose up -d   # o -f compose.dev.yaml en desarrollo
 ```
 
-La versión desplegada se toma de `backend/package.json` en tiempo de ejecución (expuesta en
-`/health` y en el login) — no hay ninguna variable de entorno que fijar al actualizar. Revisa
-[`CHANGELOG.md`](../CHANGELOG.md) antes de saltar de versión: ahí se anotan cambios que requieran
-una acción manual (por ejemplo, variables de `.env` renombradas o eliminadas).
+La versión desplegada se ve en `/health` y en la pantalla de login.
 
 **Al actualizar a una versión con usuario de aplicación para MongoDB:** agrega
 `AZKIN_MONGO_APP_PASSWORD` (y opcionalmente `AZKIN_MONGO_APP_USER`) a tu `.env` antes del
@@ -516,5 +571,6 @@ red depende de comparar timestamps en UTC entre instancias.
 - [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) — arquitectura, autenticación, API pública, y §14
   (federación de instancias, ver `ISSUES.md` AZ-049).
 - [`docs/api-publica.md`](./api-publica.md) — integración externa por API Key.
+- [`docs/publicacion-versiones.md`](./publicacion-versiones.md) — cómo se versiona y publica cada imagen.
 - [`backend/README.md`](../backend/README.md) — desarrollo del backend fuera de Docker.
 - [`frontend/README.md`](../frontend/README.md) — desarrollo del frontend fuera de Docker.

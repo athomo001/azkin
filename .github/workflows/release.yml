@@ -1,0 +1,173 @@
+name: Release
+
+# Lo llama ci.yml tras pasar todas las verificaciones en main o develop.
+#   main    → versión estable X.Y.Z: CHANGELOG y package.json actualizados, tag vX.Y.Z, imágenes
+#             X.Y.Z, X.Y, X y latest, GitHub Release con las notas del CHANGELOG.
+#   develop → versión de prueba X.Y.Z-dev.N: imágenes X.Y.Z-dev.N y develop. Sin tag ni release.
+on:
+  workflow_call:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  version:
+    name: Calcular versión
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          # Con la rama main protegida, RELEASE_TOKEN (un token con permiso de escritura) permite
+          # subir el commit de la versión; sin él se usa el token del workflow.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - id: version
+        name: Versión
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_NAME" = "main" ]; then channel=stable; else channel=dev; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+          # Reintento de una corrida que ya versionó este commit: se reutiliza su tag.
+          existing=$(git tag --contains "$GITHUB_SHA" --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
+          if [ "$channel" = stable ] && [ -n "$existing" ]; then
+            echo "version=${existing#v}" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-list -n1 "$existing")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          version=$(node scripts/release/version.mjs next --channel "$channel" --build "$GITHUB_RUN_NUMBER")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if [ "$channel" = dev ]; then
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/release/version.mjs apply "$version"
+          git add CHANGELOG.md backend/package.json frontend/package.json
+          git commit -m "chore(release): v$version [skip ci]"
+          git tag -a "v$version" -m "Azkin v$version"
+          git push --atomic origin HEAD:main "v$version"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Resumen
+        run: echo "### Azkin ${{ steps.version.outputs.version }} (${{ steps.version.outputs.channel }})" >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    name: Publicar ${{ matrix.component }}
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - id: tags
+        name: Etiquetas
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+          SHA: ${{ needs.version.outputs.sha }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/azkin-${{ matrix.component }}"
+          tags="$image:$VERSION,$image:sha-${SHA:0:7}"
+          if [ "$CHANNEL" = stable ]; then
+            IFS=. read -r major minor _ <<< "$VERSION"
+            tags="$tags,$image:$major.$minor,$image:$major,$image:latest"
+          else
+            tags="$tags,$image:develop"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.component }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: true
+          sbom: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: APP_VERSION=${{ needs.version.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.version.outputs.sha }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  github-release:
+    name: GitHub Release
+    needs: [version, images]
+    if: needs.version.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" > /dev/null 2>&1; then exit 0; fi
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            node scripts/release/version.mjs notes "$VERSION"
+            echo
+            echo "### Imágenes"
+            echo
+            echo '```'
+            echo "ghcr.io/$owner/azkin-backend:$VERSION"
+            echo "ghcr.io/$owner/azkin-frontend:$VERSION"
+            echo '```'
+          } > notes.md
+          gh release create "v$VERSION" --verify-tag --title "Azkin v$VERSION" --notes-file notes.md
+      - name: Llevar la versión a develop
+        # Sin esto, develop no tiene el commit de la versión y el siguiente merge a main choca en
+        # el CHANGELOG. Si hay conflicto, queda el aviso y se resuelve a mano.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop
+          git checkout -B develop origin/develop
+          if git merge --no-edit "${{ needs.version.outputs.sha }}" -m "chore(release): merge v${{ needs.version.outputs.version }} into develop [skip ci]"; then
+            git push origin develop
+          else
+            git merge --abort
+            echo "::warning::No se pudo llevar v${{ needs.version.outputs.version }} a develop automáticamente: hacer git merge main en develop."
+          fi

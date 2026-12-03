@@ -12,6 +12,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - **Detrás de otro proxy o CDN que termina TLS:** declarar sus IPs o rangos en `AZKIN_TRUSTED_PROXIES`. Sin esa variable, nginx ya no acepta `X-Forwarded-For`/`X-Forwarded-Proto`: las cookies de sesión pierden `Secure` y el límite por IP pasa a ver la IP del proxy.
 - Al primer arranque se cifran los secretos que estaban en claro en la base. Conviene fijar `AZKIN_TLS_ENCRYPTION_KEY` antes de actualizar (ver `docs/instalacion-docker.md` §8b).
 - Los respaldos descargados piden una frase de paso. Los archivos de versiones anteriores, sin cifrar, se siguen importando.
+- `compose.yaml` usa por defecto las imágenes publicadas en GHCR: `docker compose pull && docker compose up -d`. `AZKIN_VERSION` ahora elige qué versión se ejecuta (`latest` por defecto; en producción conviene fijar una, ej. `1.6.0`). Quien construye en el servidor sigue con `docker compose build`.
 
 ### Added
 
@@ -23,6 +24,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Retención de auditoría configurable con `AZKIN_AUDIT_RETENTION_DAYS` (180 días por defecto; 0 = sin límite) (QA-051).
 - Variables `AZKIN_SMTP_*` disponibles en Docker (QA-061). `AZKIN_SERVER_NAME`, `AZKIN_TRUSTED_PROXIES`, `AZKIN_DB_MEM_LIMIT`, `AZKIN_BACKEND_MEM_LIMIT`, `AZKIN_BACKEND_CPUS` y `AZKIN_VERSION` en compose (QA-052, QA-053).
 - `HEALTHCHECK` en las imágenes del backend y del frontend (QA-060).
+- Imágenes publicadas en GHCR (`ghcr.io/athomo001/azkin-backend` y `azkin-frontend`, amd64 y arm64) con versionado automático: `main` publica `X.Y.Z` con tag, GitHub Release y notas del CHANGELOG; `develop` publica versiones de prueba `X.Y.Z-dev.N`. Guía en `docs/publicacion-versiones.md`; `docs/instalacion-docker.md` cubre la instalación con las imágenes y la construcción local (QA-062).
+- CI en GitHub Actions para cada push y pull request: lint, typecheck, tests con MongoDB, build, `pnpm audit` y Trivy sobre las imágenes. Dependabot para npm, Docker y Actions (QA-055).
 
 ### Changed
 
@@ -47,6 +50,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Dependencias de producción sin vulnerabilidades críticas ni altas: backend 60 → 0, frontend 11 → 0 (QA-039).
 - El intento de login con un identificador inexistente queda enmascarado en la auditoría (QA-051).
 - `frontend/.pnpm-store` deja de versionarse; `.env*` excluido de los contextos de build de Docker (QA-054).
+- Las imágenes aplican los parches de Alpine al construirse y el backend ya no incluye `npm` ni `corepack` en ejecución: 0 vulnerabilidades altas o críticas con corrección disponible (QA-055).
 
 ## [1.5.1] - 2026-12-01
 

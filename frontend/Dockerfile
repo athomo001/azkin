@@ -18,12 +18,18 @@ RUN pnpm run build
 # --- Etapa de runtime ---
 # Nginx alpine ultra-slim para servir el bundle estático de Angular
 FROM ${NGINX_IMAGE} AS runtime
-ARG APP_VERSION=dev
-LABEL org.opencontainers.image.title="azkin-frontend"       org.opencontainers.image.version="${APP_VERSION}"       org.opencontainers.image.licenses="SSPL-1.0 OR LicenseRef-Azkin-Commercial"
+# Parches del sistema publicados después de la imagen base.
+RUN apk upgrade --no-cache
+ARG APP_VERSION=local
+LABEL org.opencontainers.image.title="azkin-frontend" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.licenses="SSPL-1.0 OR LicenseRef-Azkin-Commercial"
 
 # Plantilla de nginx (se completa con las variables AZKIN_* al arrancar), cabeceras comunes y
 # el script que arma la lista de proxies de confianza.
-ENV AZKIN_SERVER_NAME=_     AZKIN_TRUSTED_PROXIES=     NGINX_ENVSUBST_FILTER=^AZKIN_
+ENV AZKIN_SERVER_NAME=_ \
+    AZKIN_TRUSTED_PROXIES= \
+    NGINX_ENVSUBST_FILTER=^AZKIN_
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/security-headers.conf /etc/nginx/azkin/security-headers.conf
 COPY --chmod=755 nginx/15-azkin-trusted-proxies.sh /docker-entrypoint.d/15-azkin-trusted-proxies.sh
@@ -32,5 +38,6 @@ COPY --chmod=755 nginx/15-azkin-trusted-proxies.sh /docker-entrypoint.d/15-azkin
 COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html
 
 EXPOSE 80
-HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3   CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
 CMD ["nginx", "-g", "daemon off;"]

@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+// Azkin — Autor: Athan Espinoza (GitHub: athomo001)
+/**
+ * Calcula la versión a publicar a partir de los commits convencionales desde el último tag estable.
+ *
+ *   node scripts/release/version.mjs next --channel stable
+ *   node scripts/release/version.mjs next --channel dev --build 42
+ *   node scripts/release/version.mjs apply 1.6.0          # CHANGELOG + package.json
+ *   node scripts/release/version.mjs notes 1.6.0          # notas de la versión (del CHANGELOG)
+ *
+ * Reglas del salto: `BREAKING CHANGE` o `tipo!:` → mayor; `feat` → menor; el resto → parche.
+ * Sin tags previos, la base es la última versión publicada en el CHANGELOG.
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const CHANGELOG = path.join(ROOT, "CHANGELOG.md");
+const PACKAGES = ["backend/package.json", "frontend/package.json"];
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+
+const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+
+function lastStableTag() {
+  const tags = git("tag", "--list", "v*", "--sort=-v:refname").split("\n").filter((t) => SEMVER.test(t.slice(1)));
+  return tags[0] ?? null;
+}
+
+function lastChangelogVersion() {
+  const match = readFileSync(CHANGELOG, "utf8").match(/^## \[(\d+\.\d+\.\d+)\]/m);
+  if (!match) throw new Error("CHANGELOG.md no tiene ninguna versión publicada");
+  return match[1];
+}
+
+export function bumpFor(messages) {
+  let bump = "patch";
+  for (const message of messages) {
+    const subject = message.split("\n")[0];
+    if (/^[a-z]+(\([^)]*\))?!:/.test(subject) || /^BREAKING[ -]CHANGE:/m.test(message)) return "major";
+    if (/^feat(\([^)]*\))?:/.test(subject)) bump = "minor";
+  }
+  return bump;
+}
+
+export function increment(version, bump) {
+  const [, major, minor, patch] = version.match(SEMVER).map(Number);
+  if (bump === "major") return `${major + 1}.0.0`;
+  if (bump === "minor") return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+}
+
+function nextVersion(channel, build) {
+  const tag = lastStableTag();
+  const base = tag ? tag.slice(1) : lastChangelogVersion();
+  const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
+  const log = git("log", ...range, "--no-merges", "--format=%B%x1e");
+  const messages = log.split("\x1e").map((m) => m.trim()).filter(Boolean);
+  const next = increment(base, bumpFor(messages));
+  if (channel === "stable") return next;
+  if (!/^\d+$/.test(String(build ?? ""))) throw new Error("--build <número> es obligatorio en el canal dev");
+  return `${next}-dev.${build}`;
+}
+
+/** Mueve lo de [Unreleased] a la nueva versión y deja [Unreleased] vacía. */
+function applyVersion(version) {
+  if (!SEMVER.test(version)) throw new Error(`Versión inválida: ${version}`);
+  const today = new Date().toISOString().slice(0, 10);
+  const changelog = readFileSync(CHANGELOG, "utf8");
+  if (!changelog.includes("## [Unreleased]")) throw new Error("CHANGELOG.md no tiene sección [Unreleased]");
+  if (changelog.includes(`## [${version}]`)) throw new Error(`CHANGELOG.md ya tiene la versión ${version}`);
+  writeFileSync(CHANGELOG, changelog.replace("## [Unreleased]", `## [Unreleased]\n\n## [${version}] - ${today}`));
+
+  for (const file of PACKAGES) {
+    const full = path.join(ROOT, file);
+    const pkg = JSON.parse(readFileSync(full, "utf8"));
+    pkg.version = version;
+    writeFileSync(full, `${JSON.stringify(pkg, null, 2)}\n`);
+  }
+}
+
+function releaseNotes(version) {
+  const changelog = readFileSync(CHANGELOG, "utf8");
+  const start = changelog.indexOf(`## [${version}]`);
+  if (start < 0) throw new Error(`CHANGELOG.md no tiene la versión ${version}`);
+  const body = changelog.slice(changelog.indexOf("\n", start) + 1);
+  const end = body.search(/^## \[/m);
+  return (end < 0 ? body : body.slice(0, end)).trim() || "Sin cambios registrados en el CHANGELOG.";
+}
+
+function option(args, name) {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function main(argv) {
+  const [command, ...args] = argv;
+  if (command === "next") {
+    const channel = option(args, "--channel") ?? "stable";
+    if (!["stable", "dev"].includes(channel)) throw new Error(`Canal desconocido: ${channel}`);
+    process.stdout.write(`${nextVersion(channel, option(args, "--build"))}\n`);
+  } else if (command === "apply") {
+    applyVersion(args[0]);
+  } else if (command === "notes") {
+    process.stdout.write(`${releaseNotes(args[0])}\n`);
+  } else {
+    throw new Error("Uso: version.mjs next|apply|notes (ver cabecera del archivo)");
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main(process.argv.slice(2));
+  } catch (err) {
+    process.stderr.write(`${err.message}\n`);
+    process.exit(1);
+  }
+}

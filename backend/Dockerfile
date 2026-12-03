@@ -21,14 +21,19 @@ RUN pnpm run build
 
 # --- Runtime: solo Node, las dependencias de producción y el build (sin pnpm ni código fuente) ---
 FROM ${NODE_IMAGE} AS runtime
-ARG APP_VERSION=dev
+ARG APP_VERSION=local
 LABEL org.opencontainers.image.title="azkin-backend" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.licenses="SSPL-1.0 OR LicenseRef-Azkin-Commercial"
 WORKDIR /app
-ENV NODE_ENV=production
-# iputils: binario `ping` para el checker ICMP; ca-certificates: HTTPS saliente.
-RUN apk add --no-cache iputils ca-certificates
+ENV NODE_ENV=production \
+    AZKIN_APP_VERSION=${APP_VERSION}
+# Parches del sistema publicados después de la imagen base; iputils: binario `ping` para el checker
+# ICMP; ca-certificates: HTTPS saliente. npm y corepack no se usan en ejecución y se quitan.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache iputils ca-certificates \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./

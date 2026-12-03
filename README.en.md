@@ -187,10 +187,10 @@ The platform is fully containerized. Docker container names are standardized as 
 ```bash
 cp .env.example .env        # adjust credentials before bringing up the environment
 
-# Everything in one command
-git pull origin main && docker compose build --no-cache && docker compose up -d
+# Production with the images published on GHCR (version set by AZKIN_VERSION in .env)
+docker compose pull && docker compose up -d
 
-# Production: Web on :80, API on :3000 (MongoDB internal only + 127.0.0.1:27017 for debug)
+# Production building the images on the server from source
 docker compose build --no-cache && docker compose up -d
 
 # Development with hot-reload (Web on :4200)

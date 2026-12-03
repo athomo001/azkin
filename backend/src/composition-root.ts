@@ -243,7 +243,10 @@ import { GetMetricsUseCase } from "./application/use-cases/system/get-metrics.us
 import { MetricsController } from "./infrastructure/http/controllers/metrics.controller";
 // package.json queda fuera de rootDir: se lee en ejecución en vez de importarlo.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const appVersion: string = require("../package.json").version;
+const packageVersion: string = require("../package.json").version;
+/** La imagen publicada trae su versión (incluidas las de prueba, `X.Y.Z-dev.N`); un build local, no. */
+const appVersion: string =
+  process.env.AZKIN_APP_VERSION && process.env.AZKIN_APP_VERSION !== "local" ? process.env.AZKIN_APP_VERSION : packageVersion;
 
 /** QA-025: tope de body para las rutas de importación (ver el express.json de esas rutas). */
 const IMPORT_BODY_LIMIT = "10mb";
