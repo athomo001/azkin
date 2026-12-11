@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@angular/build": "^21.2.31",
-    "@angular/cli": "^21.2.31",
+    "@angular/cli": "^21.2.32",
     "@angular/compiler-cli": "^21.2.26",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/postcss": "^4.3.5",
