@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-03
+
 ### Actualizar desde 1.5.1
 
 - **Obligatorio:** definir `AZKIN_MONGO_APP_PASSWORD` en el `.env` antes de `docker compose up`. Sin ella el compose se detiene con un mensaje que la nombra. El servicio `azkin-db-init` crea el usuario de la aplicación también en instalaciones que ya tienen datos.
