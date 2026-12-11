@@ -6,6 +6,14 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencias al día sin cambios de comportamiento: backend con helmet 9, p-limit 7, bcryptjs 3 (sigue validando los hashes existentes), dotenv 18 (sin el mensaje que imprime al arrancar), ping 1 y menores; frontend con menores. Imágenes base con Node 24.24, nginx 1.31.11 y MongoDB 8.3.18. Angular 22 y TypeScript 6 quedan para después de la migración a SQLite.
+
+### Security
+
+- `ws` forzado a 8.23 o superior (llegaba una versión vulnerable a través de `socket.io-client`, solo en tests). Los archivos `.env.*` no se versionan, salvo `.env.example`.
+
 ## [1.6.0] - 2026-12-03
 
 ### Actualizar desde 1.5.1
@@ -43,7 +51,6 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Tiempo real: cada heartbeat se emite una sola vez a rooms por monitor, grupo o «todos», en vez de recorrer cada socket conectado para decidir a quién enviarlo. Mismo resultado de permisos, verificado contra Socket.IO real (QA-057).
 - Textos de la interfaz, correos, `compose.yaml`, `.env.example` y documentación unificados a «tú» (antes mezclaban voseo y tuteo) (QA-059).
 - Código: cabecera de licencia SPDX en cada archivo en lugar de la línea de autor; comentarios reducidos al porqué actual, sin IDs de tickets ni historia de cambios (QA-059).
-- Dependencias al día sin cambios de comportamiento: backend con helmet 9, p-limit 7, bcryptjs 3 (sigue validando los hashes existentes), dotenv 18 (sin el mensaje que imprime al arrancar), ping 1 y menores; frontend con menores. Imágenes base con Node 24.24, nginx 1.31.11 y MongoDB 8.3.18. Angular 22 y TypeScript 6 quedan para después de la migración a SQLite.
 
 ### Fixed
 
@@ -63,7 +70,6 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - El intento de login con un identificador inexistente queda enmascarado en la auditoría (QA-051).
 - `frontend/.pnpm-store` deja de versionarse; `.env*` excluido de los contextos de build de Docker (QA-054).
 - Las imágenes aplican los parches de Alpine al construirse y el backend ya no incluye `npm` ni `corepack` en ejecución: 0 vulnerabilidades altas o críticas con corrección disponible (QA-055).
-- `ws` forzado a 8.23 o superior (llegaba una versión vulnerable a través de `socket.io-client`, solo en tests). Los archivos `.env.*` no se versionan, salvo `.env.example`.
 
 ## [1.5.1] - 2026-12-01
 
