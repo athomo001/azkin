@@ -1,6 +1,6 @@
 # Imágenes base fijadas por digest para builds reproducibles; Dependabot las actualiza.
-ARG NODE_IMAGE=node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
-ARG NGINX_IMAGE=nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+ARG NODE_IMAGE=node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+ARG NGINX_IMAGE=nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
 
 # --- Etapa de build ---
 FROM ${NODE_IMAGE} AS build

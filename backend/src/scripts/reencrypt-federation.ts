@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import "dotenv/config";
+import dotenv from "dotenv";
+dotenv.config({ quiet: true });
 import mongoose from "mongoose";
 import { ReencryptFederationSecretsUseCase } from "../application/use-cases/federation/reencrypt-federation-secrets.usecase";
 import { MongooseFederatedInstanceRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";

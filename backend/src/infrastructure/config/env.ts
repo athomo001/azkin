@@ -6,7 +6,7 @@ import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
 import { resolveDefaultTimeZone, isValidTimeZone } from "../../application/services/report-schedule";
 import { isValidCidr } from "../../application/services/egress-policy";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 // Docker Compose sustituye una variable no definida en .env por una cadena vacía ("") en el
 // contenedor, en vez de omitirla — por eso los campos opcionales con formato (email, hex, min
