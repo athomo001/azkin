@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
+import path from "path";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
@@ -110,6 +111,11 @@ const schema = z.object({
   AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
   // Días que se guarda la auditoría. 0 = sin límite.
   AZKIN_AUDIT_RETENTION_DAYS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(3650).default(180)),
+  // Archivo de la base SQLite. Relativo al directorio de trabajo: en Docker (/app) queda en
+  // /app/data/azkin.db, el volumen persistente. Nunca en NFS/SMB ni compartido entre instancias.
+  AZKIN_SQLITE_PATH: z.preprocess(emptyToUndefined, z.string().min(1).default("data/azkin.db")),
+  // Copias diarias de la base (VACUUM INTO) que se conservan. 0 = sin copias.
+  AZKIN_DB_BACKUP_KEEP: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(365).default(7)),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -165,6 +171,9 @@ export interface Env {
   reportsDefaultTimeZone: string;
   /** Días que se conserva la auditoría; 0 = sin límite. */
   auditRetentionDays: number;
+  sqlitePath: string;
+  /** Copias diarias de la base que se conservan; 0 = sin copias. */
+  dbBackupKeep: number;
   egress: {
     blockInternal: "auto" | boolean;
     blockPrivate: boolean;
@@ -208,6 +217,8 @@ export const env: Env = {
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
   auditRetentionDays: raw.AZKIN_AUDIT_RETENTION_DAYS,
+  sqlitePath: path.resolve(raw.AZKIN_SQLITE_PATH),
+  dbBackupKeep: raw.AZKIN_DB_BACKUP_KEEP,
   egress: {
     blockInternal: raw.AZKIN_EGRESS_BLOCK_INTERNAL === "auto" ? "auto" : raw.AZKIN_EGRESS_BLOCK_INTERNAL === "true",
     blockPrivate: raw.AZKIN_EGRESS_BLOCK_PRIVATE,

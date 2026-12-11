@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Base de la persistencia en SQLite para Azkin 2.0, todavía sin activar: acceso con `node:sqlite` (WAL, sentencias preparadas, transacciones anidadas), migraciones de esquema numeradas con el esquema inicial de las 21 colecciones, IDs compatibles con los de MongoDB, purga de lo vencido por tandas, mantenimiento diario y copia diaria de la base con retención. Variables nuevas `AZKIN_SQLITE_PATH` y `AZKIN_DB_BACKUP_KEEP` (spec 10, etapa 1).
+
 ### Changed
 
 - Dependencias al día sin cambios de comportamiento: backend con helmet 9, p-limit 7, bcryptjs 3 (sigue validando los hashes existentes), dotenv 18 (sin el mensaje que imprime al arrancar), ping 1 y menores; frontend con menores. Imágenes base con Node 24.24, nginx 1.31.11 y MongoDB 8.3.18. Angular 22 y TypeScript 6 quedan para después de la migración a SQLite.
