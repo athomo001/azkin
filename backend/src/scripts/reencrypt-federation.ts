@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import dotenv from "dotenv";
 dotenv.config({ quiet: true });
-import mongoose from "mongoose";
+import path from "path";
 import { ReencryptFederationSecretsUseCase } from "../application/use-cases/federation/reencrypt-federation-secrets.usecase";
-import { MongooseFederatedInstanceRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";
-import { MongooseAuditLogRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
+import { openExistingDatabase } from "./open-existing-database";
+import { SqliteFederatedInstanceRepository } from "../infrastructure/persistence/sqlite/repositories/sqlite-federated-instance.repository";
+import { SqliteAuditLogRepository } from "../infrastructure/persistence/sqlite/repositories/sqlite-audit-log.repository";
 import { decryptPrivateKey, encryptPrivateKey } from "../infrastructure/security/tls-key-cipher";
 import { parseReencryptCliOptions, REENCRYPT_CLI_USAGE } from "./reencrypt-federation-cli";
-import { reencryptWith, rewriteStoredSecrets } from "../infrastructure/persistence/mongoose/rewrite-stored-secrets";
+import { reencryptWith, rewriteStoredSecrets } from "../infrastructure/persistence/sqlite/rewrite-stored-secrets";
 
 async function main(): Promise<void> {
   const options = parseReencryptCliOptions(process.argv.slice(2), process.env);
@@ -23,10 +24,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  await mongoose.connect(options.mongoUri);
+  const db = openExistingDatabase(path.resolve(options.dbPath));
   try {
-    const repo = new MongooseFederatedInstanceRepository();
-    const auditRepo = new MongooseAuditLogRepository();
+    const repo = new SqliteFederatedInstanceRepository(db);
+    const auditRepo = new SqliteAuditLogRepository(db);
     const useCase = new ReencryptFederationSecretsUseCase(
       repo,
       decryptPrivateKey,
@@ -50,14 +51,14 @@ async function main(): Promise<void> {
       console.error(`  - ${item.label} (${item.id}): ${item.reason}`);
     }
 
-    const stored = await rewriteStoredSecrets(reencryptWith(options.oldKeyHex, options.newKeyHex), options.dryRun);
+    const stored = rewriteStoredSecrets(db, reencryptWith(options.oldKeyHex, options.newKeyHex), options.dryRun);
     console.log(`${prefix}Otros secretos (canales, monitores, respaldos) re-cifrados: ${stored.changed} | Fallidos: ${stored.failed}`);
 
     if (result.failed.length > 0 || stored.failed > 0) {
       process.exitCode = 1;
     }
   } finally {
-    await mongoose.disconnect();
+    db.close();
   }
 }
 

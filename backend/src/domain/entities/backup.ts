@@ -13,8 +13,8 @@ export interface IBackupAdmin {
 
 /**
  * Viewer tal como viaja dentro de un respaldo completo. `adminIdentifier` referencia al admin
- * propietario por email (o username si no tiene email) en vez de por ObjectId — el ObjectId
- * original no sirve al restaurar en una instancia donde los admins se recrean con IDs nuevos.
+ * propietario por email (o username si no tiene email) en vez de por su ID — el ID original
+ * no sirve al restaurar en una instancia donde los admins se recrean con IDs nuevos.
  */
 export interface IBackupViewer {
   email?: string;

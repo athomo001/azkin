@@ -1,19 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
+import { DEFAULT_DB_PATH } from "./reencrypt-federation-cli";
+
 export interface UnlockSponsorCliOptions {
-  mongoUri: string;
+  /** Archivo de la base SQLite. */
+  dbPath: string;
   token: string | null;
   status: boolean;
   help: boolean;
 }
 
 export const UNLOCK_SPONSOR_CLI_USAGE = `Uso:
-  node dist/scripts/unlock-sponsor.js <TOKEN> [--mongo-uri <uri>]
-  node dist/scripts/unlock-sponsor.js --status [--mongo-uri <uri>]
+  node dist/scripts/unlock-sponsor.js <TOKEN> [--db-path <archivo>]
+  node dist/scripts/unlock-sponsor.js --status [--db-path <archivo>]
 
 Opciones:
   --status            Muestra el instanceId actual (64 chars) y si está desbloqueado
-  --mongo-uri <uri>   URI de MongoDB (por defecto process.env.AZKIN_MONGO_URI)
+  --db-path <archivo> Base SQLite (por defecto process.env.AZKIN_SQLITE_PATH o data/azkin.db)
   -h, --help          Muestra esta ayuda
 `;
 
@@ -29,7 +32,7 @@ export function parseUnlockSponsorCliOptions(
   argv: string[],
   envVars: Record<string, string | undefined>,
 ): UnlockSponsorCliOptions {
-  let mongoUri = envVars.AZKIN_MONGO_URI || "mongodb://localhost:27017/azkin";
+  let dbPath = envVars.AZKIN_SQLITE_PATH || DEFAULT_DB_PATH;
   let token: string | null = null;
   let status = false;
   let help = false;
@@ -40,8 +43,8 @@ export function parseUnlockSponsorCliOptions(
       help = true;
     } else if (arg === "--status") {
       status = true;
-    } else if (arg === "--mongo-uri") {
-      mongoUri = readFlagValue(argv, i++, arg);
+    } else if (arg === "--db-path") {
+      dbPath = readFlagValue(argv, i++, arg);
     } else if (arg.startsWith("-")) {
       throw new Error(`Opción desconocida: ${arg}`);
     } else if (!token) {
@@ -52,7 +55,7 @@ export function parseUnlockSponsorCliOptions(
   }
 
   if (help) {
-    return { mongoUri, token: null, status: false, help: true };
+    return { dbPath, token: null, status: false, help: true };
   }
 
   if (!status && !token) {
@@ -63,5 +66,5 @@ export function parseUnlockSponsorCliOptions(
     throw new Error("No puedes combinar --status con un token al mismo tiempo.");
   }
 
-  return { mongoUri, token, status, help: false };
+  return { dbPath, token, status, help: false };
 }

@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { resolveTlsEncryptionKey } from "../infrastructure/config/resolve-tls-encryption-key";
 
+/** Mismo valor por defecto que `AZKIN_SQLITE_PATH` en env.ts. */
+export const DEFAULT_DB_PATH = "data/azkin.db";
+
 export interface ReencryptCliOptions {
-  mongoUri: string;
+  /** Archivo de la base SQLite. */
+  dbPath: string;
   oldKeyHex: string;
   newKeyHex: string;
   dryRun: boolean;
@@ -13,7 +17,7 @@ export interface ReencryptCliOptions {
 export const REENCRYPT_CLI_USAGE = `Uso:
   node dist/scripts/reencrypt-federation.js [opciones]
 
-Re-cifra en MongoDB todo lo cifrado en reposo (secretos de federación, de canales de
+Re-cifra en la base todo lo cifrado en reposo (secretos de federación, de canales de
 notificación, credenciales SNMP, cabeceras de monitores y respaldos guardados) cuando fijas
 AZKIN_TLS_ENCRYPTION_KEY por primera vez, la rotas o rotas AZKIN_JWT_SECRET.
 
@@ -22,8 +26,8 @@ Opciones:
   --old-key <64-hex>        AZKIN_TLS_ENCRYPTION_KEY anterior explícita (64 hex)
   --new-jwt-secret <texto>  AZKIN_JWT_SECRET nuevo (opcional; por defecto toma process.env.AZKIN_JWT_SECRET)
   --new-key <64-hex>        AZKIN_TLS_ENCRYPTION_KEY nueva explícita (opcional; por defecto toma process.env.AZKIN_TLS_ENCRYPTION_KEY)
-  --mongo-uri <uri>         URI de MongoDB (por defecto process.env.AZKIN_MONGO_URI)
-  --dry-run                 Verifica descifrado sin escribir cambios en MongoDB
+  --db-path <archivo>       Base SQLite (por defecto process.env.AZKIN_SQLITE_PATH o data/azkin.db)
+  --dry-run                 Verifica descifrado sin escribir cambios en la base
   -h, --help                Muestra esta ayuda
 
 Variables de entorno equivalentes (para evitar pasar secretos por argumentos):
@@ -82,7 +86,7 @@ export function parseReencryptCliOptions(
   let oldJwtArg: string | undefined = envVars.AZKIN_OLD_JWT_SECRET || undefined;
   let newKeyArg: string | undefined = envVars.AZKIN_NEW_TLS_ENCRYPTION_KEY || undefined;
   let newJwtArg: string | undefined = envVars.AZKIN_NEW_JWT_SECRET || undefined;
-  let mongoUriArg: string | undefined = envVars.AZKIN_MONGO_URI || undefined;
+  let dbPathArg: string = envVars.AZKIN_SQLITE_PATH || DEFAULT_DB_PATH;
   let dryRun = false;
   let help = false;
 
@@ -100,19 +104,15 @@ export function parseReencryptCliOptions(
       newKeyArg = readFlagValue(argv, i++, arg);
     } else if (arg === "--new-jwt-secret") {
       newJwtArg = readFlagValue(argv, i++, arg);
-    } else if (arg === "--mongo-uri") {
-      mongoUriArg = readFlagValue(argv, i++, arg);
+    } else if (arg === "--db-path") {
+      dbPathArg = readFlagValue(argv, i++, arg);
     } else {
       throw new Error(`Opción desconocida: ${arg}`);
     }
   }
 
   if (help) {
-    return { mongoUri: "", oldKeyHex: "", newKeyHex: "", dryRun, help: true };
-  }
-
-  if (!mongoUriArg) {
-    throw new Error("Falta AZKIN_MONGO_URI (o --mongo-uri)");
+    return { dbPath: dbPathArg, oldKeyHex: "", newKeyHex: "", dryRun, help: true };
   }
 
   const hasExplicitOld = Boolean(oldKeyArg || oldJwtArg);
@@ -137,7 +137,7 @@ export function parseReencryptCliOptions(
     : resolveKeyFromInputs(envVars.AZKIN_TLS_ENCRYPTION_KEY, envVars.AZKIN_JWT_SECRET, "clave nueva (desde .env actual)");
 
   return {
-    mongoUri: mongoUriArg,
+    dbPath: dbPathArg,
     oldKeyHex,
     newKeyHex,
     dryRun,

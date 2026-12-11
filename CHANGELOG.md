@@ -8,11 +8,22 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ### Added
 
-- Base de la persistencia en SQLite para Azkin 2.0, todavía sin activar: acceso con `node:sqlite` (WAL, sentencias preparadas, transacciones anidadas), migraciones de esquema numeradas con el esquema inicial de las 21 colecciones, IDs compatibles con los de MongoDB, purga de lo vencido por tandas, mantenimiento diario y copia diaria de la base con retención. Variables nuevas `AZKIN_SQLITE_PATH` y `AZKIN_DB_BACKUP_KEEP` (spec 10, etapa 1).
+- Base de la persistencia en SQLite para Azkin 2.0: acceso con `node:sqlite` (WAL, sentencias preparadas, transacciones anidadas), migraciones de esquema numeradas con el esquema inicial de las 21 colecciones, IDs compatibles con los de MongoDB, purga de lo vencido por tandas, mantenimiento diario y copia diaria de la base con retención. Variables nuevas `AZKIN_SQLITE_PATH` y `AZKIN_DB_BACKUP_KEEP` (spec 10, etapa 1).
+- Repositorios SQLite para todas las colecciones: mismo comportamiento que los de MongoDB, con las operaciones atómicas (rotación de sesión, consumo de tokens, contador de intentos, reclamo de informes) resueltas con un solo `UPDATE`/`DELETE … RETURNING` o una transacción. El resumen del dashboard y el informe de disponibilidad salen en una sola consulta para todos los monitores (spec 10, etapa 2).
+- Herramienta `migrate-mongo-to-sqlite` para pasar una instalación 1.x a 2.0: copia los datos de MongoDB a SQLite sin escribir en Mongo, deja afuera lo vencido y los heartbeats de monitores borrados, y verifica antes de dar la base por buena (conteos por tabla, heartbeats por monitor, uptime de 24 h, disponibilidad de 30 días, una muestra campo a campo, que los secretos se descifren con la clave actual y la integridad de SQLite). Si algo no cuadra no deja ninguna base. Es idempotente, tiene `--dry-run` y escribe un informe JSON (spec 10, etapa 4).
 
 ### Changed
 
+- El backend guarda todo en SQLite (`AZKIN_SQLITE_PATH`) en vez de MongoDB: aplica el esquema al arrancar, purga lo vencido cada 5 minutos, hace mantenimiento y copia de la base cada día, y la cierra ordenadamente al apagarse. Si no existe la base y `AZKIN_MONGO_URI` sigue definida, no arranca: la instancia viene de 1.x y primero hay que migrar los datos. `AZKIN_MONGO_URI` pasa a ser opcional. Los scripts `reencrypt-federation` y `unlock-sponsor` reciben `--db-path` en lugar de `--mongo-uri` (spec 10, etapa 3; el compose y la herramienta de migración llegan en etapas siguientes).
 - Dependencias al día sin cambios de comportamiento: backend con helmet 9, p-limit 7, bcryptjs 3 (sigue validando los hashes existentes), dotenv 18 (sin el mensaje que imprime al arrancar), ping 1 y menores; frontend con menores. Imágenes base con Node 24.24, nginx 1.31.11 y MongoDB 8.3.18. Angular 22 y TypeScript 6 quedan para después de la migración a SQLite.
+
+### Fixed
+
+- Importar un archivo que no es un respaldo de Azkin, o un respaldo sin la sección de monitores, devolvía un error interno («input.monitors is not iterable»). Ahora un respaldo sin monitores se importa igual, y un archivo sin ninguna sección se rechaza con un mensaje claro. El contenido de los respaldos cifrados también se valida después de descifrarlo.
+
+### Removed
+
+- Mongoose y los repositorios, esquemas y tests de integración de MongoDB.
 
 ### Security
 

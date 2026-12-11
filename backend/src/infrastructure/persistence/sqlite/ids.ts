@@ -39,3 +39,13 @@ export function normalizeId(value: unknown): string | null {
 export function idTimestamp(id: string): Date {
   return new Date(parseInt(id.slice(0, 8), 16) * 1000);
 }
+
+/**
+ * ID normalizado para guardar o consultar; lanza si no es válido. Equivale al `new Types.ObjectId(x)`
+ * de 1.x, que también fallaba con un ID mal formado en vez de guardar basura.
+ */
+export function requireId(value: unknown, field = "id"): string {
+  const id = normalizeId(value);
+  if (!id) throw new Error(`${field} no es un ID válido: ${String(value)}`);
+  return id;
+}

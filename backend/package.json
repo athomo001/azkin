@@ -17,7 +17,8 @@
     "typecheck:test": "tsc -p tsconfig.test.json",
     "lint": "eslint src",
     "test": "tsx --test \"src/**/*.test.ts\"",
-    "reencrypt-federation": "tsx src/scripts/reencrypt-federation.ts"
+    "reencrypt-federation": "tsx src/scripts/reencrypt-federation.ts",
+    "migrate-mongo-to-sqlite": "tsx src/scripts/migrate-mongo-to-sqlite.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -28,7 +29,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.24.12",
+    "mongodb": "^7.10.0",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.6.6",
     "p-limit": "^7.3.3",

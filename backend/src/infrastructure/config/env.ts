@@ -39,7 +39,9 @@ const cidrList = z.preprocess(
 
 const schema = z.object({
   AZKIN_PORT: z.coerce.number().int().positive().default(3000),
-  AZKIN_MONGO_URI: z.string().min(1).default("mongodb://localhost:27017/azkin"),
+  // Solo para actualizar desde 1.x: la herramienta de migración lee de aquí, y el backend se niega
+  // a arrancar con una base SQLite nueva y vacía si esta variable sigue definida (spec 10 §3.6).
+  AZKIN_MONGO_URI: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   AZKIN_JWT_SECRET: z
     .string()
     .min(32, "AZKIN_JWT_SECRET debe tener al menos 32 caracteres (ej. 'openssl rand -hex 32') — de él se deriva también la clave de cifrado en reposo de TLS/federación"),
@@ -114,7 +116,7 @@ const schema = z.object({
   // Archivo de la base SQLite. Relativo al directorio de trabajo: en Docker (/app) queda en
   // /app/data/azkin.db, el volumen persistente. Nunca en NFS/SMB ni compartido entre instancias.
   AZKIN_SQLITE_PATH: z.preprocess(emptyToUndefined, z.string().min(1).default("data/azkin.db")),
-  // Copias diarias de la base (VACUUM INTO) que se conservan. 0 = sin copias.
+  // Copias diarias de la base que se conservan. 0 = sin copias.
   AZKIN_DB_BACKUP_KEEP: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(365).default(7)),
 });
 
@@ -139,7 +141,7 @@ if (tlsEncryptionKeyWarning) {
 
 export interface Env {
   port: number;
-  mongoUri: string;
+  mongoUri?: string;
   jwtSecret: string;
   jwtExpiresInSeconds: number;
   checkConcurrency: number;
@@ -267,7 +269,7 @@ const KNOWN_EXAMPLE_CREDENTIALS = {
 const usedExampleCredentials: string[] = [];
 // AZKIN_MONGO_PASSWORD no se recibe como variable propia en el backend (compose la interpola
 // directo dentro de AZKIN_MONGO_URI) — se detecta buscando el valor de ejemplo dentro de la URI.
-if (env.mongoUri.includes(KNOWN_EXAMPLE_CREDENTIALS.AZKIN_MONGO_PASSWORD)) {
+if (env.mongoUri?.includes(KNOWN_EXAMPLE_CREDENTIALS.AZKIN_MONGO_PASSWORD)) {
   usedExampleCredentials.push("AZKIN_MONGO_PASSWORD");
 }
 if (env.firstAdminPassword === KNOWN_EXAMPLE_CREDENTIALS.AZKIN_FIRST_ADMIN_PASSWORD) {

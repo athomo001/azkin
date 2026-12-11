@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import dotenv from "dotenv";
 dotenv.config({ quiet: true });
-import mongoose from "mongoose";
+import path from "path";
 import { PropagateSponsorUnlockUseCase } from "../application/use-cases/system/propagate-sponsor-unlock.usecase";
 import { UnlockSponsorButtonUseCase } from "../application/use-cases/system/unlock-sponsor-button.usecase";
 import { generateBase62InstanceId } from "../application/services/sponsor-unlock";
 import { resolveTlsEncryptionKey } from "../infrastructure/config/resolve-tls-encryption-key";
-import { MongooseAuditLogRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
-import { MongooseFederatedInstanceRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";
-import { MongooseInstanceIdentityRepository } from "../infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
+import { SqliteAuditLogRepository } from "../infrastructure/persistence/sqlite/repositories/sqlite-audit-log.repository";
+import { SqliteFederatedInstanceRepository } from "../infrastructure/persistence/sqlite/repositories/sqlite-federated-instance.repository";
+import { SqliteInstanceIdentityRepository } from "../infrastructure/persistence/sqlite/repositories/sqlite-instance-identity.repository";
+import { openExistingDatabase } from "./open-existing-database";
 import { FederationFetchClient } from "../infrastructure/security/federation-fetch-client";
 import { decryptPrivateKey } from "../infrastructure/security/tls-key-cipher";
 import { parseUnlockSponsorCliOptions, UNLOCK_SPONSOR_CLI_USAGE } from "./unlock-sponsor-cli";
@@ -21,9 +22,9 @@ async function main(): Promise<void> {
     return;
   }
 
-  await mongoose.connect(options.mongoUri);
+  const db = openExistingDatabase(path.resolve(options.dbPath));
   try {
-    const identityRepo = new MongooseInstanceIdentityRepository();
+    const identityRepo = new SqliteInstanceIdentityRepository(db);
 
     if (options.status) {
       const current = await identityRepo.getOrCreate(() => generateBase62InstanceId());
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
       return;
     }
 
-    const auditRepo = new MongooseAuditLogRepository();
+    const auditRepo = new SqliteAuditLogRepository(db);
     const useCase = new UnlockSponsorButtonUseCase(identityRepo, auditRepo);
     const result = await useCase.execute(options.token!);
 
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
     if (resolvedKey) {
       const propagate = new PropagateSponsorUnlockUseCase(
         identityRepo,
-        new MongooseFederatedInstanceRepository(),
+        new SqliteFederatedInstanceRepository(db),
         new FederationFetchClient(),
         decryptPrivateKey,
         resolvedKey,
@@ -71,7 +72,7 @@ async function main(): Promise<void> {
       }
     }
   } finally {
-    await mongoose.disconnect();
+    db.close();
   }
 }
 

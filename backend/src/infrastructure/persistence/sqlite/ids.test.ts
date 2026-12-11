@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Types } from "mongoose";
 import { idTimestamp, isValidId, newId, normalizeId } from "./ids";
 
 test("newId genera 24 caracteres hexadecimales en minúsculas", () => {
@@ -28,28 +27,24 @@ test("la fecha del ID es la de creación, con precisión de segundos", () => {
   assert.equal(idTimestamp(newId(now)).getTime(), Date.UTC(2026, 11, 11, 15, 30, 45));
 });
 
-test("compatible con ObjectId de MongoDB: se lee igual y codifica la misma fecha", () => {
+test("compatible con ObjectId de MongoDB: misma fecha en los primeros 4 bytes", () => {
+  // Ejemplo de la documentación de MongoDB: 0x507f1f77 = 1350508407 s = 2012-10-17T21:13:27Z.
+  assert.equal(idTimestamp("507f1f77bcf86cd799439011").toISOString(), "2012-10-17T21:13:27.000Z");
   const now = Date.UTC(2026, 5, 1, 8, 0, 0);
-  const id = newId(now);
-  const objectId = new Types.ObjectId(id);
-  assert.equal(objectId.toHexString(), id);
-  assert.equal(objectId.getTimestamp().getTime(), idTimestamp(id).getTime());
-
-  const fromMongo = new Types.ObjectId().toHexString();
-  assert.ok(isValidId(fromMongo));
-  assert.equal(normalizeId(fromMongo), fromMongo);
+  assert.equal(newId(now).slice(0, 8), (now / 1000).toString(16).padStart(8, "0"));
 });
 
-test("isValidId acepta lo mismo que Types.ObjectId.isValid para textos de 24 caracteres", () => {
-  const cases = [
-    "507f1f77bcf86cd799439011",
-    "507F1F77BCF86CD799439011",
-    "000000000000000000000002",
-    "507f1f77bcf86cd79943901g",
-    "507f1f77bcf86cd79943901 ",
-    "zzzzzzzzzzzzzzzzzzzzzzzz",
+test("isValidId acepta 24 hex en cualquier caso y normalizeId los pasa a minúsculas", () => {
+  const cases: [string, boolean][] = [
+    ["507f1f77bcf86cd799439011", true],
+    ["507F1F77BCF86CD799439011", true],
+    ["000000000000000000000002", true],
+    ["507f1f77bcf86cd79943901g", false],
+    ["507f1f77bcf86cd79943901 ", false],
+    ["zzzzzzzzzzzzzzzzzzzzzzzz", false],
   ];
-  for (const value of cases) assert.equal(isValidId(value), Types.ObjectId.isValid(value), value);
+  for (const [value, valid] of cases) assert.equal(isValidId(value), valid, value);
+  assert.equal(normalizeId("507F1F77BCF86CD799439011"), "507f1f77bcf86cd799439011");
 });
 
 test("isValidId rechaza lo que no es un ID de 24 hex", () => {

@@ -6,13 +6,13 @@ import { INotificationRepository } from "../../ports/repositories/notification-r
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
-import { QuotaExceededError } from "../../../domain/errors/domain-error";
+import { QuotaExceededError, ValidationError } from "../../../domain/errors/domain-error";
 import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-type";
 import crypto from "crypto";
 
 export interface ImportBackupInput {
   userId: string;
-  monitors: Omit<CreateMonitorData, "userId" | "pushToken">[];
+  monitors?: Omit<CreateMonitorData, "userId" | "pushToken">[];
   notifications?: unknown[];
   admins?: unknown[];
   viewers?: unknown[];
@@ -77,6 +77,23 @@ const backupNotificationSchema = z.object({
   templates: z.record(z.string(), z.object({ subject: z.string().optional(), body: z.string() })).optional(),
 });
 
+const BACKUP_SECTIONS = ["monitors", "notifications", "admins", "viewers"] as const;
+
+/**
+ * Un archivo sin ninguna sección no es un respaldo de Azkin (otro JSON, o el sobre de un respaldo
+ * cifrado que llegó sin descifrar). Una sección presente tiene que ser una lista. El respaldo
+ * cifrado se valida aquí y no en la ruta: su contenido recién existe después de descifrarlo.
+ */
+function assertBackupSections(input: ImportBackupInput): void {
+  const present = BACKUP_SECTIONS.filter((section) => input[section] !== undefined && input[section] !== null);
+  if (present.length === 0) {
+    throw new ValidationError("El archivo no es un respaldo de Azkin: no trae monitores, canales ni cuentas");
+  }
+  for (const section of present) {
+    if (!Array.isArray(input[section])) throw new ValidationError(`El respaldo está dañado: «${section}» no es una lista`);
+  }
+}
+
 /**
  * Caso de uso para restaurar un respaldo COMPLETO (create-backup.usecase.ts): admins/viewers
  * (con passwordHash), canales de notificación y monitores — en ese orden, porque viewers
@@ -100,6 +117,7 @@ export class ImportBackupUseCase {
   ) {}
 
   async execute(input: ImportBackupInput): Promise<ImportBackupOutput> {
+    assertBackupSections(input);
     const admins = await this.importAdmins(input.admins ?? [], input.userId);
     const viewers = await this.importViewers(input.viewers ?? [], admins.identifierToId);
     const notificationsResult = await this.importNotifications(input.notifications ?? [], input.userId);
@@ -297,7 +315,7 @@ export class ImportBackupUseCase {
     let updatedCount = 0;
 
     let newCount = 0;
-    for (const item of input.monitors) {
+    for (const item of input.monitors ?? []) {
       const key = `${item.name}-${item.target}`;
       if (!existingMap.has(key)) {
         newCount++;
@@ -310,7 +328,7 @@ export class ImportBackupUseCase {
       );
     }
 
-    for (const item of input.monitors) {
+    for (const item of input.monitors ?? []) {
       const key = `${item.name}-${item.target}`;
       const found = existingMap.get(key);
 
