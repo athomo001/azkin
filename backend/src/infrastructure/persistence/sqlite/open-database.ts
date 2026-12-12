@@ -7,7 +7,10 @@ import { SqliteDb } from "./sqlite-db";
 export interface OpenDatabaseOptions {
   /** Archivo de la base (`env.sqlitePath`). */
   path: string;
-  /** `AZKIN_MONGO_URI`, si sigue definida: activa la guardia de arranque. */
+  /**
+   * `AZKIN_MONGO_URI`, si sigue definida: activa la guardia de arranque. Solo importa si está
+   * presente; `compose.yaml` la define mientras el `.env` tenga `AZKIN_MONGO_APP_PASSWORD`.
+   */
   mongoUri?: string;
 }
 
@@ -23,7 +26,8 @@ export class MigrationRequiredError extends Error {
     super(
       `No existe la base SQLite (${dbPath}) y AZKIN_MONGO_URI sigue definida: esta instancia viene de Azkin 1.x. ` +
         "Corre primero la migración de MongoDB a SQLite (docs/instalacion-docker.md, sección «Actualizar de 1.x a 2.0»). " +
-        "Si es una instalación nueva, quita AZKIN_MONGO_URI del .env.",
+        "Si es una instalación nueva, quita del .env AZKIN_MONGO_URI y las demás variables AZKIN_MONGO_* " +
+        "(con Docker Compose, la presencia de AZKIN_MONGO_APP_PASSWORD es la que la define).",
     );
     this.name = "MigrationRequiredError";
   }

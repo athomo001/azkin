@@ -266,9 +266,10 @@ export class SqliteMonitorRepository implements IMonitorRepository {
       integrityAllowedScripts: fromJson<string[]>(row.integrity_allowed_scripts, []),
       integrityThreshold: row.integrity_threshold ?? undefined,
       pushToken: row.push_token ?? undefined,
-      keyword: row.keyword ?? undefined,
+      // null y no ausente, como en 1.x (Mongoose: default null): llega igual a exportaciones y respaldos.
+      keyword: row.keyword,
       keywordMethod: row.keyword_method ?? undefined,
-      dnsResolver: row.dns_resolver ?? undefined,
+      dnsResolver: row.dns_resolver,
       dnsRecordType: row.dns_record_type ?? undefined,
       snmpVersion: row.snmp_version ?? undefined,
       snmpCommunity: opened.snmpCommunity,

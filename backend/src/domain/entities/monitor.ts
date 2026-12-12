@@ -32,9 +32,9 @@ export interface IMonitor {
   
   // Parámetros específicos adicionales
   pushToken?: string; // Token de autenticación único para heartbeats pasivos (push)
-  keyword?: string; // Palabra clave que se debe validar en el cuerpo de la respuesta HTTP
+  keyword?: string | null; // Palabra clave que se debe validar en el cuerpo de la respuesta HTTP
   keywordMethod?: "presence" | "absence"; // Método de validación de palabra clave
-  dnsResolver?: string; // Servidor DNS para resolución (ej. 8.8.8.8)
+  dnsResolver?: string | null; // Servidor DNS para resolución (ej. 8.8.8.8)
   dnsRecordType?: "A" | "AAAA" | "CNAME" | "MX" | "TXT"; // Tipo de registro DNS a solicitar
   
   // Parámetros específicos de SNMP

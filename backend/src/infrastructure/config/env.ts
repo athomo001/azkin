@@ -261,17 +261,11 @@ if (!(env.smtp.host && env.smtp.user && env.smtp.password)) {
 // cambiarlas no lo nota a simple vista. Se detectan por comparación literal contra los valores
 // exactos documentados en .env.example/backend/.env.example y se advierte fuerte al arrancar.
 const KNOWN_EXAMPLE_CREDENTIALS = {
-  AZKIN_MONGO_PASSWORD: "CambiarEstaContrasenaDeMongoSegura123!",
   AZKIN_FIRST_ADMIN_PASSWORD: "CambiarEstaContrasenaSegura123!",
   AZKIN_PROMETHEUS_PASS: "PrometheusScraperSecurePass123!",
 } as const;
 
 const usedExampleCredentials: string[] = [];
-// AZKIN_MONGO_PASSWORD no se recibe como variable propia en el backend (compose la interpola
-// directo dentro de AZKIN_MONGO_URI) — se detecta buscando el valor de ejemplo dentro de la URI.
-if (env.mongoUri?.includes(KNOWN_EXAMPLE_CREDENTIALS.AZKIN_MONGO_PASSWORD)) {
-  usedExampleCredentials.push("AZKIN_MONGO_PASSWORD");
-}
 if (env.firstAdminPassword === KNOWN_EXAMPLE_CREDENTIALS.AZKIN_FIRST_ADMIN_PASSWORD) {
   usedExampleCredentials.push("AZKIN_FIRST_ADMIN_PASSWORD");
 }

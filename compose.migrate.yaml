@@ -1,0 +1,108 @@
+# Azkin — actualización de 1.x (MongoDB) a 2.0 (SQLite). Solo para el corte; se retira en 2.1.0.
+# Lee las variables del mismo .env que compose.yaml. Pasos completos en docs/instalacion-docker.md,
+# sección «Actualizar de 1.x a 2.0».
+#
+#   docker compose -f compose.migrate.yaml run --rm azkin-migrate --dry-run   # prueba, con 1.x corriendo
+#   docker compose stop backend frontend                                        # deja de escribir en Mongo
+#   docker compose -f compose.migrate.yaml run --rm azkin-migrate             # copia + verificación
+#   docker compose -f compose.migrate.yaml down                               # apaga Mongo
+#   docker compose up -d                                                      # 2.0 con SQLite
+#
+# La herramienta nunca escribe en MongoDB: si algo falla, data/mongodb queda intacto y no se crea
+# la base SQLite. El informe queda en data/sqlite/migration-report.json.
+#
+# azkin-db es idéntico al de compose.yaml 1.6.0 (mismo digest de imagen): si la instancia 1.x está
+# corriendo, Compose reutiliza ese contenedor en lugar de recrearlo.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  azkin-db:
+    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
+    container_name: azkin-db
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    # MongoDB dimensiona su caché (WiredTiger) según este límite y no según la RAM del host.
+    mem_limit: ${AZKIN_DB_MEM_LIMIT:-2g}
+    pids_limit: 512
+    networks:
+      - azkin-network
+    ports:
+      # Solo para administración local (mongosh, Compass); enlazado a 127.0.0.1.
+      # El backend se conecta por la red interna (azkin-db:27017), no por este puerto.
+      - "127.0.0.1:${AZKIN_MONGO_PORT:-27017}:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${AZKIN_MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
+    volumes:
+      # Bind mount: los datos sobreviven a `docker compose down -v`.
+      - ./data/mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+
+  # Deja ./data/sqlite escribible para el backend (uid 1000) y termina. Docker crea el bind mount
+  # como root, así que este paso corre como root, con la misma imagen del backend.
+  azkin-data-init:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-backend:${AZKIN_VERSION:-latest}
+    container_name: azkin-data-init
+    restart: "no"
+    logging: *default-logging
+    user: "0:0"
+    network_mode: none
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      # Para recorrer subcarpetas que el backend haya creado sin permiso para otros.
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["sh", "-c", "mkdir -p /app/data && chown -R 1000:1000 /app/data"]
+    volumes:
+      - ./data/sqlite:/app/data
+
+
+  # Copia los datos de Mongo a data/sqlite/azkin.db y los verifica. Usa la imagen 2.0 del backend
+  # (AZKIN_VERSION debe apuntar a 2.0.x). Opciones extra al final de `run`: --dry-run, --batch-size.
+  azkin-migrate:
+    image: ${AZKIN_IMAGE_REGISTRY:-ghcr.io/athomo001}/azkin-backend:${AZKIN_VERSION:-latest}
+    restart: "no"
+    logging: *default-logging
+    mem_limit: ${AZKIN_BACKEND_MEM_LIMIT:-1g}
+    pids_limit: 512
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      azkin-db:
+        condition: service_healthy
+      azkin-data-init:
+        condition: service_completed_successfully
+    networks:
+      - azkin-network
+    environment:
+      # El mismo usuario de la aplicación que usaba el backend 1.x (la migración solo lee).
+      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_APP_USER:-azkin_app}:${AZKIN_MONGO_APP_PASSWORD:?Define AZKIN_MONGO_APP_PASSWORD en .env (la de 1.x)}@azkin-db:27017/azkin?authSource=azkin
+      AZKIN_SQLITE_PATH: /app/data/azkin.db
+      # Para comprobar que los secretos copiados se descifran con la clave actual.
+      AZKIN_TLS_ENCRYPTION_KEY: ${AZKIN_TLS_ENCRYPTION_KEY:-}
+      AZKIN_JWT_SECRET: ${AZKIN_JWT_SECRET:-}
+    entrypoint: ["node", "dist/scripts/migrate-mongo-to-sqlite.js"]
+    volumes:
+      - ./data/sqlite:/app/data
+
+networks:
+  azkin-network:
+    driver: bridge

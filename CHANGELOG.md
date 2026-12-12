@@ -6,15 +6,25 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Actualizar desde 1.x
+
+- **BREAKING CHANGE:** la base pasa de MongoDB a SQLite y los datos se migran una sola vez con `compose.migrate.yaml` antes de levantar 2.0. Pasos completos (respaldo, prueba en seco, corte y vuelta atrás) en `docs/instalacion-docker.md` §7b.
+- No borrar las variables `AZKIN_MONGO_*` del `.env` antes de migrar: las usa la migración, y mientras estén el backend 2.0 no arranca sin la base migrada (en vez de arrancar vacío).
+- La base queda en `data/sqlite`. `data/mongodb` no se toca: conservarlo mientras se use 2.0.x para poder volver a 1.x.
+- Desde 1.x se actualiza siempre pasando por 2.0.x: la herramienta de migración se retira en 2.1.0.
+
 ### Added
 
 - Base de la persistencia en SQLite para Azkin 2.0: acceso con `node:sqlite` (WAL, sentencias preparadas, transacciones anidadas), migraciones de esquema numeradas con el esquema inicial de las 21 colecciones, IDs compatibles con los de MongoDB, purga de lo vencido por tandas, mantenimiento diario y copia diaria de la base con retención. Variables nuevas `AZKIN_SQLITE_PATH` y `AZKIN_DB_BACKUP_KEEP` (spec 10, etapa 1).
 - Repositorios SQLite para todas las colecciones: mismo comportamiento que los de MongoDB, con las operaciones atómicas (rotación de sesión, consumo de tokens, contador de intentos, reclamo de informes) resueltas con un solo `UPDATE`/`DELETE … RETURNING` o una transacción. El resumen del dashboard y el informe de disponibilidad salen en una sola consulta para todos los monitores (spec 10, etapa 2).
-- Herramienta `migrate-mongo-to-sqlite` para pasar una instalación 1.x a 2.0: copia los datos de MongoDB a SQLite sin escribir en Mongo, deja afuera lo vencido y los heartbeats de monitores borrados, y verifica antes de dar la base por buena (conteos por tabla, heartbeats por monitor, uptime de 24 h, disponibilidad de 30 días, una muestra campo a campo, que los secretos se descifren con la clave actual y la integridad de SQLite). Si algo no cuadra no deja ninguna base. Es idempotente, tiene `--dry-run` y escribe un informe JSON (spec 10, etapa 4).
+- Herramienta `migrate-mongo-to-sqlite` para pasar una instalación 1.x a 2.0: copia los datos de MongoDB a SQLite sin escribir en Mongo, deja afuera lo vencido y los heartbeats de monitores borrados, y verifica antes de dar la base por buena (conteos por tabla, heartbeats por monitor, uptime de 24 h, disponibilidad de 30 días, una muestra campo a campo, que los secretos se descifren con la clave actual y la integridad de SQLite). Si algo no cuadra no deja ninguna base. Es idempotente, tiene `--dry-run` y escribe un informe JSON. La CI la prueba contra un MongoDB real en un job propio; el resto de la suite ya no necesita Mongo (spec 10, etapa 4). Tests de contrato comprueban que, con los mismos datos, 2.0 responde a la federación y a la API de lectura (monitores, estadísticas, informes) exactamente lo mismo que 1.6.0, con respuestas grabadas de un 1.6.0 real.
+- `compose.migrate.yaml` para el corte de 1.x a 2.0: levanta el MongoDB de 1.6.0 (el mismo contenedor si la instancia sigue corriendo) y el servicio de un solo uso `azkin-migrate`, que corre la herramienta con la imagen 2.0. Admite `--dry-run` con 1.x en marcha (spec 10, etapa 6).
 
 ### Changed
 
 - El backend guarda todo en SQLite (`AZKIN_SQLITE_PATH`) en vez de MongoDB: aplica el esquema al arrancar, purga lo vencido cada 5 minutos, hace mantenimiento y copia de la base cada día, y la cierra ordenadamente al apagarse. Si no existe la base y `AZKIN_MONGO_URI` sigue definida, no arranca: la instancia viene de 1.x y primero hay que migrar los datos. `AZKIN_MONGO_URI` pasa a ser opcional. Los scripts `reencrypt-federation` y `unlock-sponsor` reciben `--db-path` en lugar de `--mongo-uri` (spec 10, etapa 3; el compose y la herramienta de migración llegan en etapas siguientes).
+- `compose.yaml` y `compose.dev.yaml` sin MongoDB: se quitan `azkin-db` y `azkin-db-init`. La base vive en `./data/sqlite` (bind mount), que el servicio de un solo uso `azkin-data-init` deja escribible para el backend; el resto del sistema de archivos del backend sigue en solo lectura. En desarrollo, la base queda en `backend/data/`. Variable nueva `AZKIN_DB_BACKUP_KEEP` en el compose (spec 10, etapa 6).
+- Documentación de instalación, README y arquitectura actualizadas para SQLite, con la guía «Actualizar de 1.x a 2.0» y cómo copiar y restaurar la base.
 - Dependencias al día sin cambios de comportamiento: backend con helmet 9, p-limit 7, bcryptjs 3 (sigue validando los hashes existentes), dotenv 18 (sin el mensaje que imprime al arrancar), ping 1 y menores; frontend con menores. Imágenes base con Node 24.24, nginx 1.31.11 y MongoDB 8.3.18. Angular 22 y TypeScript 6 quedan para después de la migración a SQLite.
 
 ### Fixed
@@ -24,6 +34,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 ### Removed
 
 - Mongoose y los repositorios, esquemas y tests de integración de MongoDB.
+- La advertencia de arranque por la contraseña de ejemplo de MongoDB (el backend ya no se conecta a Mongo).
 
 ### Security
 

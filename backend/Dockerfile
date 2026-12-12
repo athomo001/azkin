@@ -30,8 +30,10 @@ ENV NODE_ENV=production \
     AZKIN_APP_VERSION=${APP_VERSION}
 # Parches del sistema publicados después de la imagen base; iputils: binario `ping` para el checker
 # ICMP; ca-certificates: HTTPS saliente. npm y corepack no se usan en ejecución y se quitan.
+# /app/data: la base SQLite, único directorio escribible (en compose, el volumen ./data/sqlite).
 RUN apk upgrade --no-cache \
     && apk add --no-cache iputils ca-certificates \
+    && install -d -o node -g node /app/data \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules

@@ -15,7 +15,7 @@ graph TD
     API -- Casos de Uso --> App[Capa de Aplicación]
     WSS -- Eventos Live --> App
     App -- Entidades --> Domain[Capa de Dominio]
-    App -- Persistencia --> Mongo[(MongoDB 8.x)]
+    App -- Persistencia --> DB[(SQLite)]
     App -- Notificaciones --> SMTP[Servidor SMTP]
     App -- Checkers --> Network[Red / Internet]
 ```
@@ -40,7 +40,7 @@ El backend está estructurado en capas desacopladas para facilitar la testabilid
 
 ### Capa de Infraestructura (`src/infrastructure`)
 * Implementa las interfaces de la capa de aplicación con tecnologías específicas:
-  * **Persistencia:** Mongoose con MongoDB 8. Colección `Heartbeat` optimizada como *Time Series Collection* con TTL automático de 30 días para evitar el crecimiento desmedido de la base de datos de latencias.
+  * **Persistencia:** SQLite (`node:sqlite`) con repositorios `Sqlite*Repository`, uno por puerto (ver §5). Los heartbeats se conservan 30 días y se purgan en tandas.
   * **Checkers:** Estrategias específicas de ping, sockets TCP, DNS, SNMP y peticiones HTTP.
   * **Concurrencia (`p-limit`):** Controla que las verificaciones simultáneas no saturen el host de red.
   * **Scheduler:** Programador recursivo en memoria (`setTimeout`) que encola las tareas a intervalos regulares sin dependencias de sistemas externos de colas.
@@ -99,7 +99,7 @@ flowchart TD
   P -->|Si| Q[Estado UP o DEGRADED por latencia]
   P -->|No| R[Estado PENDING o DOWN segun reintentos]
 
-  Q --> S[Guardar heartbeat en Mongo]
+  Q --> S[Guardar heartbeat en SQLite]
   R --> S
   S --> T[Emitir heartbeat por Socket.io]
   T --> U[Frontend actualiza grafico de latencia con ping]
@@ -115,7 +115,7 @@ sequenceDiagram
   participant RDAP as RDAP
   participant WEB as Pagina objetivo
   participant APP as ExecuteCheck
-  participant DB as Mongo Heartbeats
+  participant DB as SQLite Heartbeats
   participant RT as Socket.io
   participant FE as Frontend Dashboard
 
@@ -253,12 +253,25 @@ El modo Nyan Cat se renderiza directamente sobre las curvas de latencia de EChar
 
 ---
 
-## 5. Autenticación MongoDB 8.x
+## 5. Persistencia en SQLite
 
-MongoDB 8.x se ejecuta en contenedores Docker Compose con el control de acceso activado:
+Desde 2.0 la base es un archivo SQLite por instancia (`data/sqlite/azkin.db`), abierto con
+`node:sqlite` dentro del proceso del backend: no hay servidor de base de datos aparte.
 
-1. **Inicialización:** La primera vez que el volumen se levanta, se crea el usuario root con `AZKIN_MONGO_USER` y `AZKIN_MONGO_PASSWORD`. En cada arranque, el servicio `azkin-db-init` crea o actualiza el usuario de la aplicación (`AZKIN_MONGO_APP_USER`, rol `readWrite` solo sobre `azkin`), que es el único que recibe el backend.
-2. **URI de Conexión:** El backend se autentica contra la base de datos `azkin` utilizando la base de autenticación `admin` mediante el parámetro de consulta `?authSource=admin`.
+| Decisión | Motivo |
+|---|---|
+| `node:sqlite` detrás de un adaptador propio (`SqliteDb`) | Sin contenedor ni dependencias nativas, con un consumo de RAM de decenas de MB. Si hiciera falta, se puede cambiar a `better-sqlite3` sin tocar los repositorios |
+| Un archivo por instancia, modo WAL | Cada instancia tiene su propia base; la federación va por HTTP. WAL deja leer mientras se escribe. Requiere disco local (nunca NFS/SMB) |
+| IDs de 24 caracteres hexadecimales (el formato de ObjectId) | Los datos migrados desde 1.x conservan sus IDs: URLs, API keys, respaldos descargados y vínculos de federación no cambian |
+| Fechas en milisegundos UTC (`INTEGER`) | Misma precisión que en 1.x: los cursores `since` de la federación comparan igual |
+| Solo cambia `infrastructure/persistence/` | Los puertos `I*Repository` de `application/` son los mismos; los casos de uso no saben qué motor hay debajo |
+| El protocolo HTTP de federación no cambia | Una instancia 2.x federa con una 1.x durante la actualización |
+
+* **Esquema:** migraciones numeradas en `persistence/sqlite/migrations/` (`001-initial.sql`…), aplicadas al arrancar y registradas en `schema_migrations`.
+* **Operaciones atómicas:** lo que en 1.x eran operaciones atómicas de Mongo (rotar una sesión, consumir un token, contar intentos, reclamar un informe) es un único `UPDATE`/`DELETE … RETURNING` condicional o una transacción.
+* **Purga y mantenimiento** (`database-jobs.ts`): lo vencido (heartbeats > 30 días, sesiones, tokens, contadores de intentos, trazas de debug) se borra en tandas cada 5 minutos, sin bloquear el event loop; la auditoría tiene su propia purga diaria según `AZKIN_AUDIT_RETENTION_DAYS`. Mantenimiento diario a las 03:23 y copia diaria de la base a las 03:41 (hora del servidor; UTC en Docker) en `backups/`, con la API de backup de SQLite, conservando `AZKIN_DB_BACKUP_KEEP` copias.
+* **Guardia de arranque:** si la base no existe y `AZKIN_MONGO_URI` está definida (una instalación 1.x sin migrar), el backend no arranca en vez de crear una base vacía.
+* **Migración desde 1.x:** `scripts/migrate-mongo/` lee Mongo con el driver oficial (solo lectura), copia, verifica y recién entonces deja la base en su lugar (spec 10 §5). Se retira en 2.1.0.
 
 ---
 
@@ -270,7 +283,7 @@ Azkin usa un modelo híbrido JWT + cookie `HttpOnly`, no bearer-token puro ni co
 sequenceDiagram
     participant SPA as Angular SPA
     participant API as Backend Express
-    participant DB as MongoDB
+    participant DB as SQLite
 
     SPA->>API: POST /auth/login (credenciales)
     API->>DB: Verifica hash de contraseña
@@ -317,7 +330,7 @@ eliminar), con protección explícita contra auto-bloqueo/auto-eliminación acci
 caso de uso (`actorId === targetId` → `ForbiddenError`).
 
 Un amplio inventario de acciones administrativas (~39 tipos, ver tabla abajo) se registra en una
-colección de auditoría (`IAuditLogRepository`) y es consultable desde `/settings` → pestaña
+tabla de auditoría (`IAuditLogRepository`) y es consultable desde `/settings` → pestaña
 **Auditoría** o `GET /api/v1/audit-log`. No existe una lista central de tipos de acción (son
 strings sueltos, convención `RECURSO_VERBO`): cada caso de uso que necesita auditar algo recibe
 `IAuditLogRepository` por constructor y llama `.record({ actorId, action, targetType, targetIds?,
@@ -403,7 +416,7 @@ hacer si el fallback tampoco alcanza el servicio (firewall del host más restric
 ## 12. Módulo de Mantenimiento (silenciado de alertas)
 
 Nueva entidad `IMaintenanceWindow` (`domain/entities/maintenance-window.ts`) + puerto
-`IMaintenanceRepository` + `MongooseMaintenanceRepository`, siguiendo el mismo patrón Clean
+`IMaintenanceRepository` + `SqliteMaintenanceRepository`, siguiendo el mismo patrón Clean
 Architecture que notificaciones/respaldos. El alcance (`IMaintenanceScope`) reutiliza el mismo
 shape `{ type: "all"|"group"|"monitor", value? }` que ya usan los permisos de Viewer
 (`maintenance-scope-policy.ts` es el equivalente de `monitor-access-policy.ts`).
@@ -461,8 +474,8 @@ frontend (dashboard, quick-stats, heatmap).
 
 **Configuración editable desde la UI:** ambos umbrales no viven solo en `.env` — nueva entidad
 singleton `MonitoringEngineSettings` (mismo patrón que `AppSmtpSettings`) con
-`ResolveMonitoringEngineConfig` (caché en memoria de 30s para no golpear Mongo en cada chequeo)
-resolviendo un override guardado en Mongo por encima del valor de `.env`. UI en `/settings` →
+`ResolveMonitoringEngineConfig` (caché en memoria de 30s para no leer la base en cada chequeo)
+resolviendo un override guardado en la base por encima del valor de `.env`. UI en `/settings` →
 **Sistema** → "Motor de Monitoreo", con botón "Restablecer" por campo que vuelve al valor de
 `.env` sin reiniciar el contenedor.
 
@@ -562,7 +575,7 @@ sequenceDiagram
     A->>B: GET /federation/peer/sync?monitorId=<remoteMonitorId>&since=<último_timestamp_utc_recibido><br/>header X-Federation-Secret: <secreto descifrado>
     Note over B: verify-peer-secret.ts descifra y compara el secreto de cada instancia activa (máx. 5)<br/>en CADA request — revocar corta el acceso de inmediato
     B-->>A: Heartbeats del monitor vinculado, generados desde ese cursor (UTC, en lote)
-    A->>A: Persiste en FederatedHeartbeat (Time-Series, TTL 30 días) y actualiza lastSyncedAt
+    A->>A: Persiste en federated_heartbeats (30 días) y actualiza lastSyncedAt
     Note over A: Si B no responde por más del umbral (3x el intervalo del tick),<br/>A marca notifiedDown y envía un correo (mismo mecanismo que los Informes)
 ```
 

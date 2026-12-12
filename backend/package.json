@@ -17,6 +17,7 @@
     "typecheck:test": "tsc -p tsconfig.test.json",
     "lint": "eslint src",
     "test": "tsx --test \"src/**/*.test.ts\"",
+    "test:migration": "tsx --test \"src/scripts/migrate-mongo/*.integration.test.ts\"",
     "reencrypt-federation": "tsx src/scripts/reencrypt-federation.ts",
     "migrate-mongo-to-sqlite": "tsx src/scripts/migrate-mongo-to-sqlite.ts"
   },

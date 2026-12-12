@@ -8,62 +8,12 @@
 # Para producción usa el compose por defecto:
 #   docker compose build --no-cache && docker compose up -d
 services:
-  azkin-db:
-    image: mongo:8
-    container_name: azkin-db
-    restart: unless-stopped
-    networks:
-      - azkin-network
-    ports:
-      # Solo para depuración local (Compass, mongosh). Enlazado a 127.0.0.1 — ver
-      # compose.yaml para el detalle. El backend siempre usa azkin-db:27017 interno.
-      - "127.0.0.1:${AZKIN_MONGO_PORT:-27017}:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${AZKIN_MONGO_USER}
-      MONGO_INITDB_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
-    volumes:
-      - mongo-dev-data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 10s
-
-
-  # Crea o actualiza el usuario de la aplicación (solo readWrite sobre `azkin`) con las
-  # credenciales root, y termina. El backend nunca recibe las credenciales root.
-  azkin-db-init:
-    image: mongo:8
-    container_name: azkin-db-init
-    restart: "no"
-    depends_on:
-      azkin-db:
-        condition: service_healthy
-    networks:
-      - azkin-network
-    environment:
-      MONGO_ROOT_USER: ${AZKIN_MONGO_USER}
-      MONGO_ROOT_PASSWORD: ${AZKIN_MONGO_PASSWORD}
-      AZKIN_MONGO_APP_USER: ${AZKIN_MONGO_APP_USER:-azkin_app}
-      AZKIN_MONGO_APP_PASSWORD: ${AZKIN_MONGO_APP_PASSWORD:?Define AZKIN_MONGO_APP_PASSWORD en .env (ver .env.example)}
-    volumes:
-      - ./scripts/mongo/ensure-app-user.js:/scripts/ensure-app-user.js:ro
-    entrypoint:
-      - sh
-      - -c
-      - mongosh --quiet --host azkin-db --username "$$MONGO_ROOT_USER" --password "$$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --file /scripts/ensure-app-user.js
-
-
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
     container_name: azkin-back
     restart: unless-stopped
-    depends_on:
-      azkin-db-init:
-        condition: service_completed_successfully
     networks:
       - azkin-network
     ports:
@@ -79,8 +29,9 @@ services:
     environment:
       # Puerto interno de escucha del proceso — constante, no derivado del host.
       AZKIN_PORT: 3000
-      # Usuario de la aplicación (solo readWrite sobre `azkin`, lo crea azkin-db-init), no el root.
-      AZKIN_MONGO_URI: mongodb://${AZKIN_MONGO_APP_USER:-azkin_app}:${AZKIN_MONGO_APP_PASSWORD}@azkin-db:27017/azkin?authSource=azkin
+      # Base SQLite en backend/data/ (montado con el código; ignorado por git).
+      AZKIN_SQLITE_PATH: /app/data/azkin.db
+      AZKIN_DB_BACKUP_KEEP: ${AZKIN_DB_BACKUP_KEEP:-2}
       AZKIN_JWT_SECRET: ${AZKIN_JWT_SECRET}
       AZKIN_JWT_EXPIRES_IN: ${AZKIN_JWT_EXPIRES_IN:-7200}
       AZKIN_CHECK_CONCURRENCY: ${AZKIN_CHECK_CONCURRENCY:-50}
@@ -154,5 +105,4 @@ networks:
     driver: bridge
 
 volumes:
-  mongo-dev-data:
   frontend_node_modules:

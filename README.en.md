@@ -126,7 +126,7 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 - **Frontend:** Angular 21 (Signals, Standalone Components, ECharts, Tailwind CSS).
 - **Backend:** Node.js (>= 24.13.0) + Express 5.x + TypeScript (Strict).
-- **Database:** MongoDB 8.x + Mongoose (Time-Series collections with TTL).
+- **Database:** SQLite (`node:sqlite`, embedded in the backend: no separate database server).
 - **Infrastructure:** Docker & Docker Compose.
 - **Package Manager:** pnpm (>= 11.21.0).
 
@@ -134,7 +134,7 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 ## 💻 System Requirements
 
-Calculated from the project's actual architecture (3 containers: `azkin-db`, `azkin-back`, `azkin-front`), not generic figures.
+Calculated from the project's actual architecture (2 containers: `azkin-back`, which holds the SQLite database, and `azkin-front`), not generic figures.
 
 | Resource         | Minimum                                                                                                                      | Recommended                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -148,10 +148,10 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 **Technical notes** (measured directly in this repo with `docker build` / `docker image inspect`):
 
-- The 3 Docker images (`azkin-back` ~83 MB + `azkin-front` ~27 MB + `mongo:8` ~341 MB) add up to ~450 MB on disk.
-- MongoDB reserves ~50% of (RAM − 1 GB) for its WiredTiger cache: with 2 GB it self-limits to ~512 MB; with 8 GB it goes up to ~3.5 GB.
+- The 2 Docker images (`azkin-back` ~83 MB + `azkin-front` ~27 MB) add up to ~110 MB on disk.
+- The database is a SQLite file in `data/sqlite` (local disk; never NFS/SMB), with a daily copy in `data/sqlite/backups`.
 - Each Ping monitor spawns a native `ping` subprocess per check, and the engine runs up to 50 checks in parallel by default — that's where most of the CPU usage comes from, not the Node process itself.
-- Heartbeats live in a Time-Series collection with a 30-day TTL (self-purging). Worst case measured: ~650 MB/month with 50 monitors at the minimum interval (20 s).
+- Heartbeats are kept for 30 days; expired data is purged automatically, in batches, every 5 minutes.
 - Node.js `>= 24.13.0` / pnpm are only needed if developing outside Docker; to run Azkin with `compose.yaml` nothing else needs to be installed on the host.
 - **Network requirements (what to ask your Networking team for):** full table of inbound/outbound ports, protocols per monitor type, and per notification channel in [`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §12.
 
@@ -182,7 +182,9 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 ## ⚡ Quick Start (Docker)
 
-The platform is fully containerized. Docker container names are standardized as `azkin-front`, `azkin-back`, and `azkin-db`, connected to each other by a dedicated Docker network (`azkin-network`); the backend always talks to MongoDB over that internal network, never through a host port. MongoDB also publishes a host port for direct debugging only (Compass, mongosh), but bound to `127.0.0.1` with a configurable port number (`AZKIN_MONGO_PORT`) so it doesn't clash with other projects on the same server.
+The platform is fully containerized: `azkin-front` (nginx) and `azkin-back` (API and monitoring engine, with the SQLite database in `data/sqlite`), connected by a dedicated Docker network (`azkin-network`). There is no separate database server.
+
+**Coming from Azkin 1.x (MongoDB)?** Migrate the data before starting 2.0: follow ["Actualizar de 1.x a 2.0"](./docs/instalacion-docker.md#7b-actualizar-de-1x-a-20-mongodb--sqlite) (Spanish). If 2.0 starts without migrating, the backend stops with a notice instead of starting empty.
 
 ```bash
 cp .env.example .env        # adjust credentials before bringing up the environment
