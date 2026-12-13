@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
@@ -15,7 +15,7 @@ describe('authInterceptor', () => {
     navigate.mockReset();
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClient(withXhr(), withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
         { provide: Router, useValue: { navigate } },
       ],
@@ -31,7 +31,9 @@ describe('authInterceptor', () => {
     auth.adoptSession({ accessToken: 'tok-1', user: { userId: 'u1', role: 'admin' } });
     client.get('/api/v1/monitors').subscribe();
 
-    expect(http.expectOne('/api/v1/monitors').request.headers.get('Authorization')).toBe('Bearer tok-1');
+    expect(http.expectOne('/api/v1/monitors').request.headers.get('Authorization')).toBe(
+      'Bearer tok-1',
+    );
   });
 
   it('sends no Authorization header without a session', () => {
@@ -45,7 +47,9 @@ describe('authInterceptor', () => {
     client.get('/api/v1/monitors').subscribe((b) => (body = b));
 
     http.expectOne('/api/v1/monitors').flush({}, { status: 401, statusText: 'Unauthorized' });
-    http.expectOne('/api/v1/auth/refresh').flush({ accessToken: 'new', user: { userId: 'u1', role: 'admin' } });
+    http
+      .expectOne('/api/v1/auth/refresh')
+      .flush({ accessToken: 'new', user: { userId: 'u1', role: 'admin' } });
     const retry = http.expectOne('/api/v1/monitors');
     expect(retry.request.headers.get('Authorization')).toBe('Bearer new');
     retry.flush([{ id: 'm1' }]);

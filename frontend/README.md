@@ -2,7 +2,7 @@
 
 # <p align="center">Azkin — Frontend</p>
 
-SPA en Angular 21 (Standalone Components, Signals) para el panel de monitoreo de Azkin.
+SPA en Angular 22 (Standalone Components, Signals) para el panel de monitoreo de Azkin.
 Consume la API REST y los WebSockets del [backend](../backend) y no tiene estado propio
 persistente: toda la fuente de verdad vive en MongoDB, servida vía `core/services`.
 

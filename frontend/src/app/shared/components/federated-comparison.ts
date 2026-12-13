@@ -1,9 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, ElementRef, ViewChild, effect, inject, input, signal, OnDestroy } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  ViewChild,
+  effect,
+  inject,
+  input,
+  signal,
+  OnDestroy,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as echarts from 'echarts';
-import { FederationService, IFederatedComparisonResult } from '../../core/services/federation.service';
+import {
+  FederationService,
+  IFederatedComparisonResult,
+} from '../../core/services/federation.service';
 import { BadgeStatusComponent } from './badge-status';
 import { TooltipParam, tooltipParams } from '../charts/tooltip-params';
 
@@ -11,11 +24,16 @@ type MonitorStatusLabel = 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED'
 
 function statusLabel(status: number | null): MonitorStatusLabel {
   switch (status) {
-    case 0: return 'DOWN';
-    case 1: return 'UP';
-    case 3: return 'MAINTENANCE';
-    case 4: return 'DEGRADED';
-    default: return 'PENDING';
+    case 0:
+      return 'DOWN';
+    case 1:
+      return 'UP';
+    case 3:
+      return 'MAINTENANCE';
+    case 4:
+      return 'DEGRADED';
+    default:
+      return 'PENDING';
   }
 }
 
@@ -37,36 +55,74 @@ const AUTO_REFRESH_MS = 30 * 1000;
   selector: 'app-federated-comparison',
   standalone: true,
   imports: [CommonModule, BadgeStatusComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (result() && (result()!.regions.length > 0 || hasData())) {
-      <div class="bg-zinc-900/30 border border-orange-500/30 rounded-2xl p-5 space-y-4 shadow-xl backdrop-blur-sm">
+      <div
+        class="bg-zinc-900/30 border border-orange-500/30 rounded-2xl p-5 space-y-4 shadow-xl backdrop-blur-sm"
+      >
         <!-- Cabecera del Gráfico Multi-Nodo -->
         <div class="flex items-center justify-between border-b border-zinc-800/80 pb-3">
           <div class="flex items-center gap-2.5">
-            <div class="p-2 bg-orange-500/10 border border-orange-500/20 rounded-xl text-orange-400">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0a8.949 8.949 0 0 0 4.951-1.488A3.987 3.987 0 0 0 13 16h-2a3.987 3.987 0 0 0-3.951 3.512A8.949 8.949 0 0 0 12 21Zm3-11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+            <div
+              class="p-2 bg-orange-500/10 border border-orange-500/20 rounded-xl text-orange-400"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="2"
+                stroke="currentColor"
+                class="w-5 h-5"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0a8.949 8.949 0 0 0 4.951-1.488A3.987 3.987 0 0 0 13 16h-2a3.987 3.987 0 0 0-3.951 3.512A8.949 8.949 0 0 0 12 21Zm3-11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+                />
               </svg>
             </div>
             <div>
-              <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+              <h4
+                class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2"
+              >
                 Comparativa Latencia Multi-Nodo
-                <span class="px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[9px] font-mono">
+                <span
+                  class="px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30 text-[9px] font-mono"
+                >
                   {{ 1 + result()!.regions.length }} Nodos Activos
                 </span>
               </h4>
-              <p class="text-[10px] text-zinc-500 mt-0.5">Monitoreo distribuido simultáneo en el mismo gráfico</p>
+              <p class="text-[10px] text-zinc-500 mt-0.5">
+                Monitoreo distribuido simultáneo en el mismo gráfico
+              </p>
             </div>
           </div>
 
           <div class="flex items-center gap-2">
             <div class="flex gap-1 bg-zinc-950/80 rounded-xl p-1 border border-zinc-800">
-              <button (click)="view.set('region')"
-                [class]="view() === 'region' ? 'bg-orange-600 text-white shadow-md' : 'text-zinc-400 hover:text-white'"
-                class="px-3 py-1 rounded-lg text-[10px] font-bold transition-all">Por Nodo</button>
-              <button (click)="view.set('combined')"
-                [class]="view() === 'combined' ? 'bg-orange-600 text-white shadow-md' : 'text-zinc-400 hover:text-white'"
-                class="px-3 py-1 rounded-lg text-[10px] font-bold transition-all">Estado Combinado</button>
+              <button
+                (click)="view.set('region')"
+                [class]="
+                  view() === 'region'
+                    ? 'bg-orange-600 text-white shadow-md'
+                    : 'text-zinc-400 hover:text-white'
+                "
+                class="px-3 py-1 rounded-lg text-[10px] font-bold transition-all"
+              >
+                Por Nodo
+              </button>
+              <button
+                (click)="view.set('combined')"
+                [class]="
+                  view() === 'combined'
+                    ? 'bg-orange-600 text-white shadow-md'
+                    : 'text-zinc-400 hover:text-white'
+                "
+                class="px-3 py-1 rounded-lg text-[10px] font-bold transition-all"
+              >
+                Estado Combinado
+              </button>
             </div>
           </div>
         </div>
@@ -77,7 +133,12 @@ const AUTO_REFRESH_MS = 30 * 1000;
             <button
               (click)="onSelectRange(opt.durationMs)"
               class="px-2 py-1 rounded-md border text-[10px] font-black tracking-wide transition-colors"
-              [class]="selectedRangeMs() === opt.durationMs ? 'border-orange-500/50 bg-orange-500/15 text-orange-300' : 'border-zinc-800 bg-zinc-950/40 text-zinc-500 hover:text-zinc-300'">
+              [class]="
+                selectedRangeMs() === opt.durationMs
+                  ? 'border-orange-500/50 bg-orange-500/15 text-orange-300'
+                  : 'border-zinc-800 bg-zinc-950/40 text-zinc-500 hover:text-zinc-300'
+              "
+            >
               {{ opt.label }}
             </button>
           }
@@ -92,9 +153,13 @@ const AUTO_REFRESH_MS = 30 * 1000;
         @if (view() === 'region') {
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
             <!-- Este Servidor -->
-            <div class="bg-zinc-950/80 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between">
+            <div
+              class="bg-zinc-950/80 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between"
+            >
               <div>
-                <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block">Nodo Local (Este servidor)</span>
+                <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider block"
+                  >Nodo Local (Este servidor)</span
+                >
                 <span class="text-sm font-black text-white mt-0.5 block">
                   {{ result()!.local.ping !== null ? result()!.local.ping + ' ms' : '--' }}
                 </span>
@@ -104,9 +169,14 @@ const AUTO_REFRESH_MS = 30 * 1000;
 
             <!-- Nodos Remotos -->
             @for (r of result()!.regions; track r.linkId; let idx = $index) {
-              <div class="bg-zinc-950/80 border border-cyan-500/30 rounded-xl p-3 flex items-center justify-between">
+              <div
+                class="bg-zinc-950/80 border border-cyan-500/30 rounded-xl p-3 flex items-center justify-between"
+              >
                 <div>
-                  <span class="text-[10px] text-cyan-400 font-bold uppercase tracking-wider block truncate max-w-[140px]">{{ r.federatedInstanceLabel }}</span>
+                  <span
+                    class="text-[10px] text-cyan-400 font-bold uppercase tracking-wider block truncate max-w-[140px]"
+                    >{{ r.federatedInstanceLabel }}</span
+                  >
                   <span class="text-sm font-black text-white mt-0.5 block">
                     {{ r.ping !== null ? r.ping + ' ms' : '--' }}
                   </span>
@@ -116,7 +186,9 @@ const AUTO_REFRESH_MS = 30 * 1000;
             }
           </div>
         } @else {
-          <div class="bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex items-center justify-between text-xs">
+          <div
+            class="bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 flex items-center justify-between text-xs"
+          >
             <span class="text-zinc-400 font-medium">
               Estado unificado del servicio ({{ 1 + result()!.regions.length }} regiones)
             </span>
@@ -203,12 +275,18 @@ export class FederatedComparisonComponent implements OnDestroy {
 
   private updateHistoryData(data: IFederatedComparisonResult): void {
     if (data.localHistory && data.localHistory.length > 0) {
-      this.historyTimestamps = data.localHistory.map(h => new Date(h.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-      this.localHistory = data.localHistory.map(h => h.ping);
+      this.historyTimestamps = data.localHistory.map((h) =>
+        new Date(h.timestamp).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
+      );
+      this.localHistory = data.localHistory.map((h) => h.ping);
 
       for (const r of data.regions) {
         if (r.history && r.history.length > 0) {
-          const rPings = r.history.map(h => h.ping);
+          const rPings = r.history.map((h) => h.ping);
           this.regionHistories.set(r.federatedInstanceLabel, rPings);
         } else {
           this.regionHistories.set(r.federatedInstanceLabel, [r.ping]);
@@ -216,7 +294,11 @@ export class FederatedComparisonComponent implements OnDestroy {
       }
     } else {
       const now = new Date();
-      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const timeStr = now.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
 
       if (this.historyTimestamps.length > 20) {
         this.historyTimestamps.shift();
@@ -231,7 +313,10 @@ export class FederatedComparisonComponent implements OnDestroy {
 
       for (const r of data.regions) {
         if (!this.regionHistories.has(r.federatedInstanceLabel)) {
-          this.regionHistories.set(r.federatedInstanceLabel, new Array(this.historyTimestamps.length - 1).fill(null));
+          this.regionHistories.set(
+            r.federatedInstanceLabel,
+            new Array(this.historyTimestamps.length - 1).fill(null),
+          );
         }
         this.regionHistories.get(r.federatedInstanceLabel)!.push(r.ping);
       }
@@ -303,7 +388,10 @@ export class FederatedComparisonComponent implements OnDestroy {
       });
     });
 
-    const labels = this.historyTimestamps.length > 0 ? this.historyTimestamps : [new Date().toLocaleTimeString()];
+    const labels =
+      this.historyTimestamps.length > 0
+        ? this.historyTimestamps
+        : [new Date().toLocaleTimeString()];
 
     const option: echarts.EChartsOption = {
       backgroundColor: 'transparent',
@@ -316,7 +404,10 @@ export class FederatedComparisonComponent implements OnDestroy {
           const params = tooltipParams(raw);
           let res = `<div class="font-bold border-b border-zinc-800 pb-1 mb-1 text-zinc-400">${params[0]?.axisValue || ''}</div>`;
           params.forEach((item) => {
-            const val = item.value !== null && item.value !== undefined ? `${item.value} ms` : 'Sin respuesta';
+            const val =
+              item.value !== null && item.value !== undefined
+                ? `${item.value} ms`
+                : 'Sin respuesta';
             res += `<div class="flex items-center justify-between gap-4 py-0.5 text-xs">
               <span style="color: ${item.color}">${item.seriesName}:</span>
               <span class="font-mono font-bold text-white">${val}</span>

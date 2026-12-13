@@ -10,7 +10,7 @@ Azkin está diseñado bajo los principios de **Clean Architecture** en el backen
 
 ```mermaid
 graph TD
-    Client[Cliente Angular 21] -- HTTP/REST --> API[API Express Gateway]
+    Client[Cliente Angular 22] -- HTTP/REST --> API[API Express Gateway]
     Client -- WebSockets --> WSS[Socket.io Gateway]
     API -- Casos de Uso --> App[Capa de Aplicación]
     WSS -- Eventos Live --> App
@@ -174,7 +174,7 @@ Qué sí usa otros checkers:
 
 ---
 
-## 3. Frontend: Estado Reactivo Angular 21
+## 3. Frontend: Estado Reactivo Angular 22
 
 La SPA del frontend está estructurada de forma moderna sin módulos clásicos (Standalone Components) y maneja el estado de forma síncrona/reactiva mediante **Signals**:
 

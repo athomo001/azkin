@@ -44,6 +44,10 @@ export interface TlsCertSummary {
   cipher: string | null;
 }
 
+/** User-Agent de los chequeos HTTP cuando el monitor no define uno. */
+export const DEFAULT_CHECK_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
 /** Tope del fragmento de body guardado en la traza de debug. */
 export const DEBUG_BODY_SNIPPET_BYTES = 2048;
 /** Máximo de body que se lee para buscar la keyword. */
@@ -292,7 +296,7 @@ async function getCachedDomainExpiry(hostname: string): Promise<DomainExpiryInfo
  * reutiliza conexiones keep-alive y limita las simultáneas por origen, para no saturar equipos
  * con pocas conexiones HTTPS disponibles (BMCs, paneles de hipervisores).
  */
-const INSECURE_TLS_AGENT = createSafeAgent({
+export const INSECURE_TLS_AGENT = createSafeAgent({
   tls: { rejectUnauthorized: false },
   keepAliveTimeout: 4_000,
   connections: 2,
@@ -414,9 +418,8 @@ export class HttpChecker implements ICheckStrategy {
 
   async check(monitor: IMonitor, options: CheckOptions = {}): Promise<CheckResult> {
     const debug = options.debug === true;
-    const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     const headers: Record<string, string> = {
-      "User-Agent": monitor.userAgent || defaultUserAgent,
+      "User-Agent": monitor.userAgent || DEFAULT_CHECK_USER_AGENT,
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
       "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
       "Cache-Control": "no-cache",

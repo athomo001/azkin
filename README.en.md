@@ -124,7 +124,7 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** Angular 21 (Signals, Standalone Components, ECharts, Tailwind CSS).
+- **Frontend:** Angular 22 (Signals, Standalone Components, ECharts, Tailwind CSS).
 - **Backend:** Node.js (>= 24.13.0) + Express 5.x + TypeScript (Strict).
 - **Database:** SQLite (`node:sqlite`, embedded in the backend: no separate database server).
 - **Infrastructure:** Docker & Docker Compose.
@@ -159,7 +159,7 @@ Calculated from the project's actual architecture (2 containers: `azkin-back`, w
 
 ## 📂 Repository Structure
 
-- **[frontend](./frontend)**: Modern SPA client built with Angular 21, featuring a real-time dashboard, comparative latency charts, an availability block heatmap, and premium settings administration.
+- **[frontend](./frontend)**: Modern SPA client built with Angular 22, featuring a real-time dashboard, comparative latency charts, an availability block heatmap, and premium settings administration.
 - **[backend](./backend)**: REST API / WebSockets server with a concurrent monitoring engine using bounded queues, a retry state machine, and multichannel notifications.
 
 ---

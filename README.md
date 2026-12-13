@@ -125,7 +125,7 @@ Cada modo sortea un GIF distinto por monitor dentro de un mismo gráfico de grup
 
 ## 🛠️ Stack Tecnológico
 
-- **Frontend:** Angular 21 (Signals, Components Standalone, ECharts, Tailwind CSS).
+- **Frontend:** Angular 22 (Signals, Components Standalone, ECharts, Tailwind CSS).
 - **Backend:** Node.js (>= 24.13.0) + Express 5.x + TypeScript (Strict).
 - **Base de Datos:** SQLite (`node:sqlite`, integrada en el backend: sin servidor de base de datos aparte).
 - **Infraestructura:** Docker & Docker Compose.
@@ -160,7 +160,7 @@ Calculados a partir de la arquitectura real del proyecto (2 contenedores: `azkin
 
 ## 📂 Estructura del Repositorio
 
-- **[frontend](./frontend)**: Cliente SPA moderno en Angular 21 con panel de control en tiempo real, gráficas comparativas de latencia, heatmap de bloques de disponibilidad y administración premium de configuración.
+- **[frontend](./frontend)**: Cliente SPA moderno en Angular 22 con panel de control en tiempo real, gráficas comparativas de latencia, heatmap de bloques de disponibilidad y administración premium de configuración.
 - **[backend](./backend)**: Servidor API REST / WebSockets con motor de monitoreo concurrente mediante colas limitadas, máquina de reintentos y notificaciones multicanal.
 
 ---
