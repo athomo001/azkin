@@ -4,7 +4,8 @@
 
 SPA en Angular 22 (Standalone Components, Signals) para el panel de monitoreo de Azkin.
 Consume la API REST y los WebSockets del [backend](../backend) y no tiene estado propio
-persistente: toda la fuente de verdad vive en MongoDB, servida vía `core/services`.
+persistente: toda la fuente de verdad vive en la base SQLite del backend, servida vía `core/services`.
+Todos los componentes usan `ChangeDetectionStrategy.OnPush` (default de Angular 22; lo exige el lint).
 
 Implementa la spec [`spec/06-ui-ux.md`](../spec/06-ui-ux.md).
 
@@ -16,8 +17,12 @@ src/app/
 │                     confirm/toast), guards de ruta, interceptores HTTP, utilidades puras
 ├── features/
 │   ├── auth/         Login, registro (deshabilitado tras el primer Admin), recuperación de clave
-│   ├── dashboard/     Vista principal: KPIs, árbol de monitores, gráficas ECharts, alta/edición
-│   ├── settings/       Panel Admin por pestañas: TLS, Auditoría, API Keys, Respaldos, Viewers, Alertas
+│   ├── dashboard/     Vista principal: KPIs, árbol de monitores, gráficas ECharts, alta/edición,
+│   │                     vista de un grupo (`group-dashboard`) y cajón de CVEs del monitor
+│   ├── settings/       Panel Admin por pestañas: Alertas, Viewers, Respaldos, Mantenimiento, Informes,
+│   │                     Multi-Región, Sistema, API Keys, Auditoría, Modos Temáticos, Seguridad (CVE), Debug
+│   ├── security/       Panel `/security` (solo Admin): Resumen, Hallazgos, Inventario y Por sitio de las
+│   │                     alertas de CVE; acepta `?tab=…&monitorId=…`
 │   └── profile/        Gestión de la propia cuenta (cualquier rol autenticado)
 └── shared/components/  Componentes de presentación reutilizables (modales, toasts, badges, etc.)
 ```
@@ -42,14 +47,14 @@ pnpm start          # ng serve, http://localhost:4200
 ## Verificación
 
 ```bash
+pnpm lint            # ESLint + angular-eslint (también las plantillas)
+pnpm test            # Vitest (ng test --watch=false)
 pnpm run build       # ng build, compila a dist/
 ```
 
-> ⚠️ **No hay test runner configurado** (`ng test` falla con "Cannot determine project or target
-> for command" — no hay builder de test en `angular.json`, ni Karma ni Vitest instalados). Ver
-> [ISSUES.md](../ISSUES.md) AZ-019. Las funciones puras del proyecto (`normalizeMonitorStatus`,
-> `extractApiErrorMessage`, ambas en `core/utils`) ya están extraídas y listas para testear en
-> cuanto exista un runner.
+La CI corre los tres en cada push. Los tests viven junto al código (`*.spec.ts`): sesión,
+interceptor, guards, política de contraseñas, formulario de monitores, servicio de
+vulnerabilidades y utilidades de `core/utils` (`cvss.util`, `monitor-status.util`, …).
 
 ## Docker
 

@@ -37,11 +37,14 @@ The platform supports multiple types of checks:
 - **Passive Push:** Passive agent (remote heartbeat toward Azkin).
 - **SNMP (v1/v2c/v3):** Advanced OID reading for network equipment.
 - **24h Uptime:** Percentage availability calculation per monitor and per group for operational tracking.
+- **CVE alerts:** on the same HTTP and SNMP monitors, detects which software and version they run and alerts when a critical CVE affects them (see [Key Features](#-key-features)).
 
 For a detailed design of the Clean Architecture, how the Cloudflare WAF bypass works, Theme Modes, and data modeling, see the [Azkin Architecture Documentation](./docs/ARCHITECTURE.md).
 To integrate external systems (Grafana, scripts, CI/CD) without using a user session, see the [Public API Documentation](./docs/api-publica.md).
 
-> ⚠️ **Status: Beta.** Azkin is under active development. The core features run stably in daily use, but the following still need deeper testing: edge cases across the different monitor types (SNMP, Passive Push, DNS), high volumes of concurrent monitors, and several admin flows (Viewers, backups, TLS) under real production conditions. There is no automated frontend test runner yet (see [ISSUES.md](./ISSUES.md),). Please report any bug you find.
+> ⚠️ **Status: Beta.** Azkin is under active development. The core features run stably in daily use, but the following still need deeper testing: edge cases across the different monitor types (SNMP, Passive Push, DNS), high volumes of concurrent monitors, and several admin flows (Viewers, backups, TLS) under real production conditions. Backend and frontend have automated tests (`node:test` and Vitest) that run in CI on every push. Please report any bug you find.
+>
+> 🚧 **New in 2.0, under validation:** the database moves from MongoDB to SQLite (no database container; guided migration from 1.x) and CVE alerts arrive. Tested with the full suite, a federation lab mixing 1.6.0 and 2.0, and a real migration; pending the production instances.
 >
 > 🚧 **Recently implemented, under validation:** federation of up to 5 independent Azkin instances across different geographic locations (token-based enrollment, mTLS communication with self-signed certificates, periodic polling, and a "By region/Combined" view), to compare the status of the same service as seen from multiple regions without depending on a central server. Verified end-to-end locally; still pending real production use. Details in [ISSUES.md](./ISSUES.md),  and [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §14.
 
@@ -49,19 +52,17 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
 
 ## ✨ Key Features
 
-- **Multi-admin without tenant isolation:** all Admins share the same pool of monitors, notification channels, and backups; any Admin can edit, reset the password of, lock, or delete another Admin's account from `/settings` (with self-lock/self-delete protection).
-- **Viewers with granular permissions:** read-only accounts with access to "everything," a specific group, or a single monitor; includes an extended-session mode (TV/Kiosk) with a 1-year token and a UI with larger fonts/spacing for big screens.
-- **Public API with API Keys:** integrate Azkin with external systems via `X-API-Key` (`read`/`write` scopes), without relying on a user session. See [`docs/api-publica.md`](./docs/api-publica.md).
-- **Bulk monitor import (CSV):** drag-and-drop upload with per-row error reporting, without discarding the rest of the batch when a row is invalid.
-- **DEGRADED status and adaptive monitoring:** an HTTP monitor responding with high latency, or that is down but whose host is still alive at the network level (ping/TCP), is distinguished from a total outage instead of being marked as pure DOWN; while DOWN or DEGRADED, the check interval automatically speeds up until it recovers. Thresholds configurable from `/settings`.
-- **Maintenance module:** alert-silencing windows with granular scope (everything, a group, or specific monitors) and scheduled or immediate mode — the real heartbeat keeps being recorded, only notifications are suppressed while the window is active.
-- **Extended audit history:** logging and querying from `/settings` of administrative action types (login attempts, CRUD on monitors/notifications/viewers/admins/API Keys/maintenance), with detail on which fields changed in each edit.
-- **Multichannel notifications with templates:** email, Slack, Discord, Telegram, and generic webhooks, with configurable templates per event type, a clickable variable cheatsheet, and an emoji picker.
-- **Secure session:** the access token lives in memory (never in `localStorage`); the session is renewed via an `HttpOnly` refresh cookie, rotated on every use. Each token carries a `typ` claim (`access`/`refresh`) that prevents using one in place of the other, and locking/deleting an account cuts off its access on the next request (no need to wait for the token to expire on its own).
-- **Security hardening:** a batch of fixes from a full security audit — restored TLS certificate validation in email alerts, current password required to change your own and IDOR protection when resetting another Admin's password, HTML/JSON/Markdown escaping in reports and notifications, CSV formula-injection neutralization, masked SNMP credentials for Viewers, security headers (`helmet`), and a non-root backend container. Full details in [`ISSUES.md`](./ISSUES.md).
-- **Theme Modes (plug-in):** a configurable easter egg — each mode is a folder of GIFs (`assets/huevo/<id>/`) discovered live by the backend, no rebuild or redeploy needed to add a new one. On a group chart, each monitor draws a different GIF from the active mode instead of always repeating the same one, prioritizing down/degraded monitors. Admins can enable/disable modes from `/settings`.
-- **CVE alerts (2.0):** passive inventory of the software running behind each HTTP/SNMP monitor (web server, CMS, plugins, JS libraries, operating system) and alerts by email and through the monitor's channels when a critical CVE affects it. Sources: NVD, ENISA EUVD, the CISA KEV catalog and, optionally, OpenCTI. A `/security` panel with summary, findings, inventory and per-site views; off by default, enabled in Settings → Security (CVE). Each monitor can be set to "Skip CVE analysis" (third-party sites). Details in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
-- **DNS Diagnostic Tool:** a one-off query from the navbar (forward and reverse resolution, with an optional DNS server to query against) to check a single DNS server on the fly without creating a monitor — persists nothing, available to any logged-in role.
+- **CVE alerts (new in 2.0):** detects the software and version behind each HTTP/SNMP monitor and alerts by email and through channels when a critical CVE affects it (NVD, ENISA EUVD, CISA KEV and optional OpenCTI). `/security` panel; enable it in Settings → Security (CVE). See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
+- **DEGRADED status and adaptive monitoring:** tells a slow response, or a down service on a host that is still alive, apart from a full outage, and speeds up checks until it recovers.
+- **Multichannel notifications:** email, Slack, Discord, Telegram and webhooks, with templates per event type.
+- **Maintenance:** scheduled or immediate windows that silence alerts (everything, a group or specific monitors) while still recording.
+- **Availability reports:** scheduled PDFs by email, in each report's own time zone.
+- **Multi-region federation:** up to 5 instances compare the status of the same service seen from different places, with no central server.
+- **Users:** multiple Admins sharing one pool of monitors, and read-only Viewers scoped to everything, a group or a monitor, with a TV/Kiosk mode.
+- **Public API with API Keys** (`read`/`write`) for Grafana, scripts or CI. See [`docs/api-publica.md`](./docs/api-publica.md).
+- **Encrypted backups and bulk import:** full backup protected by a passphrase, asset export between instances, and CSV import.
+- **Security:** in-memory access token with a rotated refresh cookie, brute-force lockout, secrets encrypted at rest, egress policy, and an audit log of every admin action.
+- **Extras:** DNS diagnostics from the navbar and Theme Modes (GIFs added without redeploying).
 
 ---
 
@@ -137,21 +138,22 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 Calculated from the project's actual architecture (2 containers: `azkin-back`, which holds the SQLite database, and `azkin-front`), not generic figures.
 
-| Resource         | Minimum                                                                                                                      | Recommended                                                                           |
+| Resource          | Minimum                                                                                                                      | Recommended                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Operating System  | 64-bit Linux x86-64/ARM64, or Windows/macOS with Docker Desktop                                                             | 64-bit Linux (Ubuntu 22.04+/Debian 12+), x86-64-v2 (ARM64: build the image locally)  |
-| CPU                | 2 vCPU                                                                                                                      | 4 vCPU                                                                                |
-| RAM                | 2 GB                                                                                                                        | 4-8 GB                                                                                |
-| Storage            | 5 GB free                                                                                                                   | 20 GB+ on SSD                                                                         |
-| Network            | Outbound internet for HTTP/ICMP/TCP/DNS/SNMP and notifications; inbound only on the frontend port (see details below)      | Same + low internal latency (already covered by `azkin-network`)                      |
-| Software           | Docker Engine 24+ and Docker Compose v2                                                                                    | Docker Engine 24+ and Docker Compose v2                                               |
-| Supported scale    | ~20-30 monitors, interval ≥ 60 s, one Admin                                                                                | Dozens-hundreds of monitors, default concurrency (`AZKIN_CHECK_CONCURRENCY=50`)       |
+| CPU               | 1 vCPU                                                                                                                      | 2 vCPU                                                                                |
+| RAM               | 1 GB                                                                                                                        | 2 GB                                                                                  |
+| Storage           | 2 GB free                                                                                                                   | 10 GB on SSD                                                                          |
+| Network           | Outbound internet for HTTP/ICMP/TCP/DNS/SNMP and notifications; inbound only on the frontend port (see details below)      | Same + low internal latency (already covered by `azkin-network`)                      |
+| Software          | Docker Engine 24+ and Docker Compose v2                                                                                    | Docker Engine 24+ and Docker Compose v2                                               |
+| Supported scale   | ~20-30 monitors, interval ≥ 60 s, one Admin                                                                                | Dozens-hundreds of monitors, default concurrency (`AZKIN_CHECK_CONCURRENCY=50`)       |
 
-**Technical notes** (measured directly in this repo with `docker build` / `docker image inspect`):
+**Technical notes** (measured on 2026-12-13 on a 2.0 instance with 21 monitors and CVE alerts enabled):
 
-- The 2 Docker images (`azkin-back` ~83 MB + `azkin-front` ~27 MB) add up to ~110 MB on disk.
-- The database is a SQLite file in `data/sqlite` (local disk; never NFS/SMB), with a daily copy in `data/sqlite/backups`.
-- Each Ping monitor spawns a native `ping` subprocess per check, and the engine runs up to 50 checks in parallel by default — that's where most of the CPU usage comes from, not the Node process itself.
+- **Less than 1.x:** without the MongoDB container, the compose limits add up to 1.25 GB (backend 1 GB, frontend 256 MB), versus ~3.25 GB in 1.x. At rest the backend uses ~76 MB and the frontend ~17 MB.
+- The 2 images download as ~100 MB compressed (`azkin-backend` ~72 MB, `azkin-frontend` ~29 MB) and take ~430 MB unpacked.
+- The database is a SQLite file in `data/sqlite` (local disk; never NFS/SMB), with a daily copy in `data/sqlite/backups` (7 by default, `AZKIN_DB_BACKUP_KEEP`). Each heartbeat takes ~80 bytes: 100 monitors every 60 s come to ~350 MB after 30 days, ~2.8 GB counting the 7 copies.
+- Each Ping monitor spawns a native `ping` subprocess per check, and the engine runs up to 50 checks in parallel by default — that's where most of the CPU usage comes from, not the Node process itself. CVE alerts add little: detection runs once a day per monitor and the CVE check every 2 h.
 - Heartbeats are kept for 30 days; expired data is purged automatically, in batches, every 5 minutes.
 - Node.js `>= 24.13.0` / pnpm are only needed if developing outside Docker; to run Azkin with `compose.yaml` nothing else needs to be installed on the host.
 - **Network requirements (what to ask your Networking team for):** full table of inbound/outbound ports, protocols per monitor type, and per notification channel in [`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §12.
@@ -161,7 +163,7 @@ Calculated from the project's actual architecture (2 containers: `azkin-back`, w
 ## 📂 Repository Structure
 
 - **[frontend](./frontend)**: Modern SPA client built with Angular 22, featuring a real-time dashboard, comparative latency charts, an availability block heatmap, and premium settings administration.
-- **[backend](./backend)**: REST API / WebSockets server with a concurrent monitoring engine using bounded queues, a retry state machine, and multichannel notifications.
+- **[backend](./backend)**: REST API / WebSockets server with a concurrent monitoring engine using bounded queues, a retry state machine, multichannel notifications, an embedded SQLite database, and software detection for CVE alerts.
 
 ---
 
@@ -169,8 +171,8 @@ Calculated from the project's actual architecture (2 containers: `azkin-back`, w
 
 | Document                                                    | Content                                                                                                                                       |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| [docs/instalacion-docker.md](./docs/instalacion-docker.md)  | Docker installation manual: environment variables, production, hot-reload development, HTTPS (terminated at nginx), backups, common issues. |
-| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)               | Clean Architecture, Cloudflare WAF bypass, Theme Modes, authentication, public API, auditing.                                                |
+| [docs/instalacion-docker.md](./docs/instalacion-docker.md)  | Docker installation manual: environment variables, production, hot-reload development, HTTPS (terminated at nginx), upgrading from 1.x to 2.0 (MongoDB → SQLite), backups, network requirements, common issues. |
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)               | Clean Architecture, Cloudflare WAF bypass, Theme Modes, SQLite persistence, authentication, public API, auditing, federation, CVE alerts. |
 | [docs/api-publica.md](./docs/api-publica.md)                 | `X-API-Key` authentication, available endpoints, key management, `curl` examples.                                                            |
 | `spec/` (local, not versioned in git)                        | Functional specifications by phase (Spec-Driven Development): data model, API contracts, architecture.                                       |
 | [CHANGELOG.md](./CHANGELOG.md)                                | Version history (Keep a Changelog + SemVer).                                                                                                  |
@@ -217,7 +219,7 @@ _Designed under Clean Architecture and Spec-Driven Development principles._
 Azkin follows **Semantic Versioning** and publishes releases in `CHANGELOG.md`.
 The recommended Git tag convention is:
 
-- `vMAJOR.MINOR.PATCH` (example: `v1.0.0`)
+- `vMAJOR.MINOR.PATCH` (example: `v2.0.0`); `develop` test builds are `vX.Y.Z-dev.N`
 
 Useful commands to view versions by tag:
 
@@ -229,16 +231,16 @@ git tag
 git tag -n
 
 # view details of a specific version
-git show v1.0.0
+git show v2.0.0
 
 # compare two versions
-git diff v1.0.0..v1.1.0
+git diff v1.6.0..v2.0.0
 ```
 
 Recommended relationship between artifacts:
 
 - Every release in `CHANGELOG.md` should have a corresponding Git tag.
-- If Docker images are published, use the same version tag (e.g. `v1.0.0`) to maintain traceability.
+- If Docker images are published, use the same version tag (e.g. `2.0.0`) to maintain traceability.
 
 ### 1.x line (MongoDB)
 
