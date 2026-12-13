@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-13
+
 ### Added
 
 - Canales Email: opción «Usar el SMTP de la aplicación» para no repetir host, usuario y contraseña en cada canal. Toma el SMTP de Ajustes → Sistema al momento de enviar, así que sigue sus cambios. Un canal nuevo la trae marcada si ese SMTP ya está configurado. El canal del que sale el SMTP de aplicación sigue necesitando servidor propio, y no se puede elegir como fuente uno que use esta opción.
