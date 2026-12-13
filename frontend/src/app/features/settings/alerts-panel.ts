@@ -8,7 +8,9 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import {
   NotificationService,
   INotificationChannel,
@@ -23,6 +25,14 @@ import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
+
+interface AppSmtpInfo {
+  configured: boolean;
+  host?: string;
+  port?: number;
+  /** Canal Email que el SMTP de aplicación reutiliza, si hay uno. */
+  sourceChannelId: string | null;
+}
 
 /**
  * Pestaña "Canales de Alerta": CRUD de canales de notificación (Slack/Discord/Telegram/Webhook/
@@ -207,87 +217,140 @@ import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
                       class="block text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-2"
                       >{{ lang.t('settings.alerts.smtpServer') }}</span
                     >
-                    <p class="text-[10px] text-zinc-600 mb-2">
-                      {{ lang.t('settings.alerts.smtpNote') }}
-                    </p>
 
-                    <div class="space-y-3">
-                      <div>
-                        <label
-                          class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
-                          >{{ lang.t('settings.alerts.smtpHost') }}</label
-                        >
+                    <div class="space-y-1.5 mb-3">
+                      <label
+                        class="flex items-center gap-2 text-[11px] text-zinc-300"
+                        [class.cursor-pointer]="canUseAppSmtp()"
+                        [class.opacity-50]="!canUseAppSmtp()"
+                      >
                         <input
-                          type="text"
-                          [(ngModel)]="channelForm.smtpHost"
-                          placeholder="Ej. mail.smtp.com"
-                          class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
+                          type="radio"
+                          name="smtpMode"
+                          [value]="true"
+                          [(ngModel)]="channelForm.useAppSmtp"
+                          [disabled]="!canUseAppSmtp()"
+                          class="border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
                         />
-                      </div>
-                      <div class="grid grid-cols-2 gap-2">
+                        <span>
+                          {{ lang.t('settings.alerts.smtpUseApp') }}
+                          @if (appSmtp()?.configured) {
+                            <span class="font-mono text-zinc-500"
+                              >({{ appSmtp()?.host }}:{{ appSmtp()?.port }})</span
+                            >
+                          }
+                        </span>
+                      </label>
+                      <label
+                        class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"
+                      >
+                        <input
+                          type="radio"
+                          name="smtpMode"
+                          [value]="false"
+                          [(ngModel)]="channelForm.useAppSmtp"
+                          class="border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+                        />
+                        <span>{{ lang.t('settings.alerts.smtpUseOwn') }}</span>
+                      </label>
+                      @if (isAppSmtpSource()) {
+                        <p class="text-[10px] text-amber-500/80">
+                          {{ lang.t('settings.alerts.smtpIsAppSource') }}
+                        </p>
+                      } @else if (!appSmtp()?.configured) {
+                        <p class="text-[10px] text-zinc-600">
+                          {{ lang.t('settings.alerts.smtpAppNotConfigured') }}
+                        </p>
+                      }
+                    </div>
+
+                    @if (channelForm.useAppSmtp) {
+                      <p class="text-[10px] text-zinc-600">
+                        {{ lang.t('settings.alerts.smtpUseAppNote') }}
+                      </p>
+                    } @else {
+                      <p class="text-[10px] text-zinc-600 mb-2">
+                        {{ lang.t('settings.alerts.smtpNote') }}
+                      </p>
+
+                      <div class="space-y-3">
                         <div>
                           <label
                             class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
-                            >{{ lang.t('settings.alerts.smtpPort') }}</label
+                            >{{ lang.t('settings.alerts.smtpHost') }}</label
                           >
                           <input
-                            type="number"
-                            [(ngModel)]="channelForm.smtpPort"
-                            placeholder="587"
+                            type="text"
+                            [(ngModel)]="channelForm.smtpHost"
+                            placeholder="Ej. mail.smtp.com"
                             class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
                           />
                         </div>
-                        <div class="flex items-center gap-1.5 pt-4">
-                          <input
-                            type="checkbox"
-                            [(ngModel)]="channelForm.smtpSecure"
-                            id="smtpSecure"
-                            class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
-                          />
+                        <div class="grid grid-cols-2 gap-2">
+                          <div>
+                            <label
+                              class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
+                              >{{ lang.t('settings.alerts.smtpPort') }}</label
+                            >
+                            <input
+                              type="number"
+                              [(ngModel)]="channelForm.smtpPort"
+                              placeholder="587"
+                              class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
+                            />
+                          </div>
+                          <div class="flex items-center gap-1.5 pt-4">
+                            <input
+                              type="checkbox"
+                              [(ngModel)]="channelForm.smtpSecure"
+                              id="smtpSecure"
+                              class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+                            />
+                            <label
+                              for="smtpSecure"
+                              class="text-[10px] font-semibold text-zinc-400 cursor-pointer"
+                              >SSL/TLS</label
+                            >
+                          </div>
+                        </div>
+                        <div>
                           <label
-                            for="smtpSecure"
-                            class="text-[10px] font-semibold text-zinc-400 cursor-pointer"
-                            >SSL/TLS</label
+                            class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
+                            >{{ lang.t('settings.alerts.smtpUser') }}</label
                           >
+                          <input
+                            type="text"
+                            [(ngModel)]="channelForm.smtpUsername"
+                            placeholder="alertas@azkin.io"
+                            class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
+                            >{{ lang.t('settings.alerts.smtpPass') }}</label
+                          >
+                          <input
+                            type="password"
+                            [(ngModel)]="channelForm.smtpPassword"
+                            placeholder="••••••••"
+                            class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
+                            >{{ lang.t('settings.alerts.smtpFrom') }}</label
+                          >
+                          <input
+                            type="email"
+                            [(ngModel)]="channelForm.smtpFrom"
+                            placeholder="alertas@azkin.io"
+                            class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
+                          />
                         </div>
                       </div>
-                      <div>
-                        <label
-                          class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
-                          >{{ lang.t('settings.alerts.smtpUser') }}</label
-                        >
-                        <input
-                          type="text"
-                          [(ngModel)]="channelForm.smtpUsername"
-                          placeholder="alertas@azkin.io"
-                          class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
-                          >{{ lang.t('settings.alerts.smtpPass') }}</label
-                        >
-                        <input
-                          type="password"
-                          [(ngModel)]="channelForm.smtpPassword"
-                          placeholder="••••••••"
-                          class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          class="block text-[9px] font-bold text-zinc-400 uppercase tracking-wider mb-1"
-                          >{{ lang.t('settings.alerts.smtpFrom') }}</label
-                        >
-                        <input
-                          type="email"
-                          [(ngModel)]="channelForm.smtpFrom"
-                          placeholder="alertas@azkin.io"
-                          class="w-full bg-zinc-950/60 border border-zinc-850 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-700 focus:outline-none focus:border-orange-500"
-                        />
-                      </div>
-                    </div>
+                    }
                   </div>
                 </div>
               }
@@ -455,6 +518,11 @@ import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
                           c.config['chatId'] ||
                           lang.t('settings.alerts.channelConfigured')
                     }}
+                    @if (c.type === 'email' && c.config.useAppSmtp) {
+                      <span class="text-zinc-600"
+                        >· {{ lang.t('settings.alerts.smtpAppBadge') }}</span
+                      >
+                    }
                   </p>
                 </div>
 
@@ -552,6 +620,10 @@ export class AlertsPanelComponent {
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly http = inject(HttpClient);
+
+  /** SMTP de aplicación vigente, para ofrecerlo en los canales Email en vez de repetirlo. */
+  readonly appSmtp = signal<AppSmtpInfo | null>(null);
 
   readonly isEditingChannel = signal(false);
   editingChannelId: string | null = null;
@@ -661,6 +733,37 @@ export class AlertsPanelComponent {
 
   constructor() {
     this.notificationService.loadChannels().subscribe();
+    this.loadAppSmtp();
+  }
+
+  private loadAppSmtp(): void {
+    forkJoin({
+      status: this.http.get<{ configured: boolean; host?: string; port?: number }>(
+        '/api/v1/system/smtp',
+      ),
+      channel: this.http.get<{ notificationChannelId: string | null }>(
+        '/api/v1/system/smtp/channel',
+      ),
+    }).subscribe({
+      next: ({ status, channel }) =>
+        this.appSmtp.set({
+          configured: status.configured,
+          host: status.host,
+          port: status.port,
+          sourceChannelId: channel.notificationChannelId,
+        }),
+      error: () => this.appSmtp.set(null),
+    });
+  }
+
+  /** El canal que se edita es el que el SMTP de aplicación reutiliza: no puede apuntar a sí mismo. */
+  isAppSmtpSource(): boolean {
+    const source = this.appSmtp()?.sourceChannelId;
+    return !!source && source === this.editingChannelId;
+  }
+
+  canUseAppSmtp(): boolean {
+    return !!this.appSmtp()?.configured && !this.isAppSmtpSource();
   }
 
   private showToastFeedback(msg: string): void {
@@ -681,6 +784,7 @@ export class AlertsPanelComponent {
       smtpUsername: '',
       smtpPassword: '',
       smtpFrom: '',
+      useAppSmtp: false,
       eventsScope: 'all' as 'all' | 'selected',
       selectedEvents: [] as AlertEventType[],
       templates: {} as Partial<Record<AlertEventType, INotificationTemplate>>,
@@ -756,7 +860,10 @@ export class AlertsPanelComponent {
       this.channelForm.activeTemplateEvent === 'CVE_CRITICAL'
         ? this.cvePreviewSampleContext
         : this.previewSampleContext;
-    return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key: string) => ctx[key] ?? match);
+    return body.replace(
+      /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g,
+      (match, key: string) => ctx[key] ?? match,
+    );
   }
 
   setActiveTemplateField(el: HTMLInputElement | HTMLTextAreaElement): void {
@@ -813,6 +920,8 @@ export class AlertsPanelComponent {
     this.channelForm.smtpUsername = '';
     this.channelForm.smtpPassword = '';
     this.channelForm.smtpFrom = '';
+    // Un canal Email nuevo arranca con el SMTP de aplicación si ya hay uno configurado.
+    this.channelForm.useAppSmtp = this.channelForm.type === 'email' && this.canUseAppSmtp();
     this.ensureTemplateSeeded(this.channelForm.activeTemplateEvent);
   }
 
@@ -839,6 +948,7 @@ export class AlertsPanelComponent {
       smtpUsername: channel.config['smtpUsername'] || '',
       smtpPassword: channel.config['smtpPassword'] || '',
       smtpFrom: channel.config['smtpFrom'] || '',
+      useAppSmtp: !!channel.config['useAppSmtp'],
       eventsScope: channel.events === 'all' ? 'all' : 'selected',
       selectedEvents: channel.events === 'all' ? [] : [...channel.events],
       templates: channel.templates ?? {},
@@ -864,12 +974,16 @@ export class AlertsPanelComponent {
       config['chatId'] = this.channelForm.chatId;
     } else if (this.channelForm.type === 'email') {
       config['email'] = this.channelForm.emailRecipient;
-      config['smtpHost'] = this.channelForm.smtpHost;
-      config['smtpPort'] = this.channelForm.smtpPort;
-      config['smtpSecure'] = this.channelForm.smtpSecure;
-      config['smtpUsername'] = this.channelForm.smtpUsername;
-      config['smtpPassword'] = this.channelForm.smtpPassword;
-      config['smtpFrom'] = this.channelForm.smtpFrom;
+      if (this.channelForm.useAppSmtp) {
+        config['useAppSmtp'] = true;
+      } else {
+        config['smtpHost'] = this.channelForm.smtpHost;
+        config['smtpPort'] = this.channelForm.smtpPort;
+        config['smtpSecure'] = this.channelForm.smtpSecure;
+        config['smtpUsername'] = this.channelForm.smtpUsername;
+        config['smtpPassword'] = this.channelForm.smtpPassword;
+        config['smtpFrom'] = this.channelForm.smtpFrom;
+      }
     }
 
     const payload: Partial<INotificationChannel> = {

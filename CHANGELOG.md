@@ -6,6 +6,15 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- Canales Email: opción «Usar el SMTP de la aplicación» para no repetir host, usuario y contraseña en cada canal. Toma el SMTP de Ajustes → Sistema al momento de enviar, así que sigue sus cambios. Un canal nuevo la trae marcada si ese SMTP ya está configurado. El canal del que sale el SMTP de aplicación sigue necesitando servidor propio, y no se puede elegir como fuente uno que use esta opción.
+- Resumen de Seguridad (CVE): cuenta regresiva en horas y minutos para la próxima descarga de CVEs y la próxima revisión de sitios. Al hacer clic se pide confirmación para forzarla, y mientras corre se ve una animación con el tiempo transcurrido (y el avance «n de N» en los sitios). Al terminar avisa cuántos hallazgos quedaron abiertos.
+
+### Changed
+
+- «Revisar todos los sitios» ya no los encola de a 10 por minuto: los revisa todos al momento (de a 3 a la vez) y al terminar corre la revisión de CVEs, así los hallazgos de lo detectado aparecen sin esperar la próxima revisión programada. No se puede lanzar una revisión de sitios o de CVEs mientras otra igual sigue corriendo.
+
 ## [2.0.0] - 2026-12-13
 
 ### Actualizar desde 1.x

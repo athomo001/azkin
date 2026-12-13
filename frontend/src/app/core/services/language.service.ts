@@ -77,6 +77,27 @@ const TRANSLATIONS = {
   'settings.alerts.scopeAll': { es: 'Todas las alertas', en: 'All alerts' },
   'settings.alerts.scopeSelected': { es: 'Solo seleccionadas', en: 'Selected only' },
   'settings.alerts.scopeNone': { es: 'Ninguno', en: 'None' },
+  'settings.alerts.smtpUseApp': {
+    es: 'Usar el SMTP de la aplicación',
+    en: 'Use the application SMTP',
+  },
+  'settings.alerts.smtpUseOwn': {
+    es: 'Servidor SMTP propio para este canal',
+    en: 'Dedicated SMTP server for this channel',
+  },
+  'settings.alerts.smtpUseAppNote': {
+    es: 'Sin repetir datos: usa el SMTP configurado en Ajustes → Sistema y sigue cualquier cambio que hagas ahí.',
+    en: 'No need to repeat it: uses the SMTP configured in Settings → System and follows any later change there.',
+  },
+  'settings.alerts.smtpAppNotConfigured': {
+    es: 'El SMTP de la aplicación aún no está configurado (Ajustes → Sistema).',
+    en: 'The application SMTP is not configured yet (Settings → System).',
+  },
+  'settings.alerts.smtpIsAppSource': {
+    es: 'Este canal es la fuente del SMTP de la aplicación, así que necesita su servidor propio.',
+    en: 'This channel is the source of the application SMTP, so it needs its own server.',
+  },
+  'settings.alerts.smtpAppBadge': { es: 'SMTP de la aplicación', en: 'Application SMTP' },
   'settings.alerts.smtpNote': {
     es: 'Servidor SMTP exclusivo de este canal de alerta. No afecta ni reemplaza el SMTP de recuperación de contraseña (pestaña TLS / Sistema).',
     en: 'SMTP server exclusive to this alert channel. Does not affect or replace the password-recovery SMTP (TLS / System tab).',
@@ -605,8 +626,6 @@ const TRANSLATIONS = {
     es: 'La detección y revisión de CVEs está desactivada. Actívala en Ajustes cuando quieras comenzar.',
     en: 'CVE detection and checking is currently disabled. Enable it in Settings when ready.',
   },
-  'security.runVulnCheck': { es: 'Revisar CVEs ahora', en: 'Check CVEs now' },
-  'security.detectAll': { es: 'Detectar todos los sitios', en: 'Detect all sites' },
   'security.detectSite': { es: 'Detectar ahora', en: 'Detect now' },
   'security.configureInSettings': {
     es: 'Configurar CVE en Ajustes →',

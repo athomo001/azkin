@@ -99,3 +99,13 @@ test("SetAppSmtpChannelUseCase rechaza un canal que no es de tipo email", async 
 
   await assert.rejects(() => useCase.execute("admin-1", "channel-1"), ValidationError);
 });
+
+test("SetAppSmtpChannelUseCase rechaza un canal que a su vez usa el SMTP de aplicación", async () => {
+  const channel: INotification = { ...makeEmailChannel(), config: { email: "ops@azkin.test", useAppSmtp: true } };
+  const { repo: settings, upserts } = makeSettingsRepo();
+  const { repo: auditLog } = makeAuditLog();
+  const useCase = new SetAppSmtpChannelUseCase(settings, makeNotificationsRepo(channel), auditLog);
+
+  await assert.rejects(() => useCase.execute("admin-1", "channel-1"), ValidationError);
+  assert.equal(upserts.length, 0);
+});

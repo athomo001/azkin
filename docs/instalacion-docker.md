@@ -339,10 +339,16 @@ días, federación) se copian una sola vez con la herramienta de migración, que
    leer Mongo, y mientras sigan ahí el backend 2.0 se niega a arrancar sin la base migrada.
    Agrega `AZKIN_DB_BACKUP_KEEP` si quieres un valor distinto de 7.
 4. Espacio libre: al menos 3 veces lo que ocupa `./data/mongodb`.
-5. Prueba en seco con 1.x corriendo (no la interrumpe; solo lee):
+5. Prueba en seco con 1.x corriendo (no la interrumpe; solo lee). Primero baja la imagen 2.0:
+   si el servidor ya tenía una imagen con esa etiqueta (por ejemplo `latest` de 1.x), `run` la usa
+   tal cual y falla con `Cannot find module '/app/dist/scripts/migrate-mongo-to-sqlite.js'`.
    ```bash
-   AZKIN_VERSION=2.0.0 docker compose -f compose.migrate.yaml run --rm azkin-migrate --dry-run
+   export AZKIN_VERSION=2.0.0
+   docker compose -f compose.migrate.yaml pull azkin-migrate
+   docker compose -f compose.migrate.yaml run --rm azkin-migrate --dry-run
    ```
+   El aviso «Found orphan containers (azkin-front, azkin-back…)» es normal: son los contenedores
+   de 1.x. **No uses `--remove-orphans`**, porque los borraría.
    Debe terminar en «Prueba en seco correcta» con todos los chequeos en ✓. Anota cuánto tardó:
    es lo que durará el corte. El informe queda en `data/sqlite/migration-report.json`.
 6. Si la instancia está federada, avisa a los administradores de las otras: durante el corte

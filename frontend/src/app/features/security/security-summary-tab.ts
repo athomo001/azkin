@@ -1,6 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import {
@@ -10,12 +20,54 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { LanguageService } from '../../core/services/language.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { ConfirmService } from '../../core/services/confirm.service';
+
+/** Cada cuánto se refresca el resumen mientras algo corre, y cuando no. */
+const BUSY_REFRESH_SECONDS = 3;
+const IDLE_REFRESH_SECONDS = 60;
 
 @Component({
   selector: 'app-security-summary-tab',
   standalone: true,
   imports: [CommonModule, RouterModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    @keyframes azk-indeterminate {
+      0% {
+        transform: translateX(-100%);
+      }
+      100% {
+        transform: translateX(300%);
+      }
+    }
+    .azk-indeterminate {
+      animation: azk-indeterminate 1.4s ease-in-out infinite;
+    }
+    @keyframes azk-stripes {
+      to {
+        background-position: 1rem 0;
+      }
+    }
+    .azk-stripes {
+      background-image: linear-gradient(
+        45deg,
+        rgb(255 255 255 / 0.18) 25%,
+        transparent 25%,
+        transparent 50%,
+        rgb(255 255 255 / 0.18) 50%,
+        rgb(255 255 255 / 0.18) 75%,
+        transparent 75%
+      );
+      background-size: 1rem 1rem;
+      animation: azk-stripes 0.8s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .azk-indeterminate,
+      .azk-stripes {
+        animation: none;
+      }
+    }
+  `,
   template: `
     @if (summary(); as s) {
       <div class="space-y-6">
@@ -332,17 +384,71 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
                   Escaneo programado de cabeceras HTTP, assets JS/CSS y SNMP.
                 </p>
               </div>
+            </div>
+
+            @if (s.detection.progress; as p) {
+              <div
+                class="relative overflow-hidden rounded-xl border border-orange-500/40 bg-orange-500/5 px-4 py-3"
+                role="status"
+              >
+                <div class="flex items-center gap-3">
+                  <span
+                    class="h-5 w-5 shrink-0 rounded-full border-2 border-orange-500/30 border-t-orange-400 animate-spin"
+                  ></span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs font-bold text-orange-300">
+                      Revisando sitios… {{ p.done }} de {{ p.total }}
+                    </p>
+                    <p class="text-[10px] text-zinc-500">
+                      Detectando el software de cada sitio; después se cruza con los CVE ·
+                      {{ elapsed(p.startedAt) }}
+                    </p>
+                  </div>
+                </div>
+                <div class="mt-3 h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-orange-500 transition-[width] duration-700 azk-stripes"
+                    [style.width.%]="p.total ? (p.done / p.total) * 100 : 100"
+                  ></div>
+                </div>
+              </div>
+            } @else {
               <button
                 type="button"
-                (click)="onDetectAll()"
-                [disabled]="isDetectingAll() || !s.enabled"
-                class="px-3.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-orange-500/50 text-xs font-bold text-orange-400 disabled:opacity-40 transition-colors shrink-0"
+                (click)="onDetectAll(s)"
+                [disabled]="!s.enabled || isDetectingAll() || isBusy(s)"
+                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left hover:border-orange-500/50 disabled:opacity-50 disabled:hover:border-zinc-800 transition-colors"
               >
-                {{ isDetectingAll() ? 'Encolando...' : lang.t('security.detectAll') }}
+                <div>
+                  <span class="block text-[10px] text-zinc-500 uppercase font-bold"
+                    >Próxima revisión de sitios</span
+                  >
+                  @if (s.enabled) {
+                    <span class="block text-xl font-black font-mono text-white">{{
+                      countdown(s.detection.nextRunAt)
+                    }}</span>
+                    <span class="block text-[10px] text-zinc-600">{{
+                      s.detection.nextRunAt
+                        ? 'el siguiente sitio, ' + formatDate(s.detection.nextRunAt)
+                        : 'sin sitios HTTP/SNMP para revisar'
+                    }}</span>
+                  } @else {
+                    <span class="block text-xs font-bold text-zinc-400 mt-1"
+                      >Alertas de CVE apagadas: actívalas en Ajustes → Seguridad (CVE)</span
+                    >
+                  }
+                </div>
+                @if (s.enabled) {
+                  <span
+                    class="shrink-0 text-[11px] font-bold text-orange-400 group-hover:text-orange-300"
+                  >
+                    {{ isDetectingAll() ? 'Iniciando…' : 'Forzar ahora →' }}
+                  </span>
+                }
               </button>
-            </div>
+            }
             <div
-              class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-zinc-950/50 border border-zinc-900 rounded-xl p-3.5"
+              class="grid grid-cols-3 gap-3 text-xs bg-zinc-950/50 border border-zinc-900 rounded-xl p-3.5"
             >
               <div>
                 <span class="text-[10px] text-zinc-500 uppercase font-bold block"
@@ -350,14 +456,6 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
                 >
                 <span class="text-zinc-200 font-mono text-[11px]">{{
                   formatDate(s.detection.lastRunAt)
-                }}</span>
-              </div>
-              <div>
-                <span class="text-[10px] text-zinc-500 uppercase font-bold block"
-                  >Próximo turno</span
-                >
-                <span class="text-zinc-200 font-mono text-[11px]">{{
-                  formatDate(s.detection.nextRunAt)
                 }}</span>
               </div>
               <div>
@@ -390,15 +488,73 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
                   <span class="text-zinc-300 font-semibold">{{ sourceModeLabel(s) }}</span>
                 </p>
               </div>
+            </div>
+
+            @if (s.vulnCheck.runningSince) {
+              <div
+                class="relative overflow-hidden rounded-xl border border-orange-500/40 bg-orange-500/5 px-4 py-3"
+                role="status"
+              >
+                <div class="flex items-center gap-3">
+                  <span class="relative flex h-3 w-3 shrink-0">
+                    <span
+                      class="absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75 animate-ping"
+                    ></span>
+                    <span class="relative inline-flex h-3 w-3 rounded-full bg-orange-500"></span>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs font-bold text-orange-300">
+                      Descargando CVEs de {{ sourcesLabel(s) }}…
+                    </p>
+                    <p class="text-[10px] text-zinc-500">
+                      Y cruzándolos con el software detectado ·
+                      {{ elapsed(s.vulnCheck.runningSince) }}
+                    </p>
+                  </div>
+                </div>
+                <div class="mt-3 h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                  <div class="h-full w-1/3 rounded-full bg-orange-500 azk-indeterminate"></div>
+                </div>
+              </div>
+            } @else {
               <button
                 type="button"
-                (click)="onSyncNow()"
-                [disabled]="isSyncing() || !s.enabled"
-                class="px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-bold text-white disabled:opacity-40 transition-colors shrink-0"
+                (click)="onSyncNow(s)"
+                [disabled]="!s.enabled || isSyncing() || isBusy(s)"
+                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left hover:border-orange-500/50 disabled:opacity-50 disabled:hover:border-zinc-800 transition-colors"
               >
-                {{ isSyncing() ? 'Iniciando...' : lang.t('security.runVulnCheck') }}
+                <div>
+                  <span class="block text-[10px] text-zinc-500 uppercase font-bold"
+                    >Próxima descarga de CVEs</span
+                  >
+                  @if (s.enabled) {
+                    <span class="block text-xl font-black font-mono text-white">{{
+                      countdown(s.vulnCheck.nextRunAt)
+                    }}</span>
+                    <span class="block text-[10px] text-zinc-600"
+                      >{{ sourcesLabel(s) }}, {{ formatDate(s.vulnCheck.nextRunAt) }}</span
+                    >
+                  } @else {
+                    <span class="block text-xs font-bold text-zinc-400 mt-1"
+                      >Alertas de CVE apagadas: actívalas en Ajustes → Seguridad (CVE)</span
+                    >
+                  }
+                </div>
+                @if (s.enabled) {
+                  <span
+                    class="shrink-0 text-[11px] font-bold text-orange-400 group-hover:text-orange-300"
+                  >
+                    {{
+                      s.detection.progress
+                        ? 'Tras revisar los sitios'
+                        : isSyncing()
+                          ? 'Iniciando…'
+                          : 'Forzar ahora →'
+                    }}
+                  </span>
+                }
               </button>
-            </div>
+            }
             <div
               class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-zinc-950/50 border border-zinc-900 rounded-xl p-3.5"
             >
@@ -408,14 +564,6 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
                 >
                 <span class="text-zinc-200 font-mono text-[11px]">{{
                   formatDate(s.vulnCheck.lastRunAt)
-                }}</span>
-              </div>
-              <div>
-                <span class="text-[10px] text-zinc-500 uppercase font-bold block"
-                  >Próxima revisión</span
-                >
-                <span class="text-zinc-200 font-mono text-[11px]">{{
-                  formatDate(s.vulnCheck.nextRunAt)
                 }}</span>
               </div>
               <div>
@@ -483,8 +631,74 @@ export class SecuritySummaryTabComponent {
   readonly refreshRequested = output<void>();
   readonly openFindings = output<void>();
 
+  private readonly confirm = inject(ConfirmService);
+
   readonly isSyncing = signal(false);
   readonly isDetectingAll = signal(false);
+  /** Reloj de las cuentas regresivas y del tiempo transcurrido. */
+  readonly now = signal(Date.now());
+  private ticks = 0;
+  private wasChecking = false;
+
+  constructor() {
+    const timer = setInterval(() => this.tick(), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+
+    // Aviso al terminar la revisión de CVEs (forzada, programada o tras revisar los sitios).
+    effect(() => {
+      const s = this.summary();
+      if (!s) return;
+      const checking = !!s.vulnCheck.runningSince;
+      untracked(() => {
+        if (this.wasChecking && !checking) {
+          this.toast.show(
+            s.vulnCheck.lastError
+              ? `Revisión de CVEs terminada con avisos: ${s.vulnCheck.lastError}`
+              : `Revisión de CVEs terminada: ${s.findings.open} hallazgo(s) abiertos ≥ ${s.scoreThreshold}.`,
+          );
+        }
+        this.wasChecking = checking;
+      });
+    });
+  }
+
+  private tick(): void {
+    this.now.set(Date.now());
+    this.ticks++;
+    const s = this.summary();
+    const every = s && this.isBusy(s) ? BUSY_REFRESH_SECONDS : IDLE_REFRESH_SECONDS;
+    if (this.ticks % every === 0) this.refreshRequested.emit();
+  }
+
+  isBusy(s: IVulnerabilitySummary): boolean {
+    return !!s.detection.progress || !!s.vulnCheck.runningSince;
+  }
+
+  /** Tiempo que falta, en días/horas/minutos. */
+  countdown(target: string | null): string {
+    if (!target) return '—';
+    const ms = new Date(target).getTime() - this.now();
+    if (ms < 60_000) return 'menos de 1 min';
+    const totalMinutes = Math.floor(ms / 60_000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours >= 24) return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+    return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+  }
+
+  /** Tiempo transcurrido desde `since`, como m:ss. */
+  elapsed(since: string): string {
+    const seconds = Math.max(0, Math.floor((this.now() - new Date(since).getTime()) / 1000));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+
+  sourcesLabel(s: IVulnerabilitySummary): string {
+    const { nvdEnabled, euvdEnabled } = s.vulnCheck;
+    if (nvdEnabled && euvdEnabled) return 'NVD (NIST) y ENISA EUVD';
+    if (nvdEnabled) return 'NVD (NIST)';
+    if (euvdEnabled) return 'ENISA EUVD';
+    return 'ninguna fuente activa';
+  }
 
   formatDate(value: string | null | undefined): string {
     if (!value) return '—';
@@ -521,12 +735,20 @@ export class SecuritySummaryTabComponent {
     return 'Sin fuente activa';
   }
 
-  onSyncNow(): void {
+  onSyncNow(s: IVulnerabilitySummary): void {
+    this.confirm.ask(
+      '¿Forzar la descarga de CVEs?',
+      `Azkin descargará ahora los CVE nuevos o modificados de ${this.sourcesLabel(s)} y los cruzará con el software detectado en tus sitios. La descarga programada sigue en su horario. Puede tardar unos minutos.`,
+      () => this.startSync(),
+    );
+  }
+
+  private startSync(): void {
     this.isSyncing.set(true);
     this.vulnService.syncNow().subscribe({
       next: () => {
         this.isSyncing.set(false);
-        this.toast.show('Revisión de CVEs iniciada en segundo plano.');
+        this.toast.show('Descarga de CVEs iniciada.');
         this.refreshRequested.emit();
       },
       error: (err) => {
@@ -536,17 +758,27 @@ export class SecuritySummaryTabComponent {
     });
   }
 
-  onDetectAll(): void {
+  onDetectAll(s: IVulnerabilitySummary): void {
+    this.confirm.ask(
+      '¿Forzar la revisión de los sitios?',
+      `Azkin revisará ahora ${s.detection.monitors} sitio(s) para detectar su software y después lo cruzará con los CVE descargados. Si alguno tiene CVE, aparecerá en Hallazgos. Puede tardar unos minutos.`,
+      () => this.startDetectAll(),
+    );
+  }
+
+  private startDetectAll(): void {
     this.isDetectingAll.set(true);
     this.vulnService.detectAll().subscribe({
       next: (res) => {
         this.isDetectingAll.set(false);
-        this.toast.show(`${res.monitors} monitor(es) programados para detección inmediata.`);
+        this.toast.show(`Revisando ${res.monitors} sitio(s).`);
         this.refreshRequested.emit();
       },
       error: (err) => {
         this.isDetectingAll.set(false);
-        this.toast.show(extractApiErrorMessage(err, 'No se pudo programar la detección.'));
+        this.toast.show(
+          extractApiErrorMessage(err, 'No se pudo iniciar la revisión de los sitios.'),
+        );
       },
     });
   }

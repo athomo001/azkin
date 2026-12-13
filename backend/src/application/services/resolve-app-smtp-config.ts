@@ -34,6 +34,13 @@ export class ResolveAppSmtpConfig implements ISmtpConfigResolver {
     }
 
     const conf = channel.config as unknown as EmailConfig;
+    if (conf.useAppSmtp) {
+      // El canal a su vez usa el SMTP de aplicación: no tiene servidor propio que reutilizar.
+      logger.warn(
+        `[SMTP de Aplicación] El canal seleccionado (${settings.notificationChannelId}) usa el SMTP de aplicación en vez de uno propio — usando AZKIN_SMTP_* como respaldo.`,
+      );
+      return this.envSmtpConfig;
+    }
     return {
       host: conf.smtpHost,
       port: conf.smtpPort ? parseInt(String(conf.smtpPort), 10) : undefined,

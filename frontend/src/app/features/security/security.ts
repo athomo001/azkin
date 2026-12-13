@@ -194,7 +194,7 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
             @case ('summary') {
               <app-security-summary-tab
                 [summary]="vulnService.summary()"
-                (refreshRequested)="refreshAll()"
+                (refreshRequested)="refreshSummary()"
                 (openFindings)="activeTab.set('findings')"
               />
             }

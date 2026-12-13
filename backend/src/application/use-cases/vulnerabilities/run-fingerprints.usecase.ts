@@ -31,7 +31,14 @@ export interface FingerprintRunSummary {
   gone: number;
 }
 
-function isFingerprintable(monitor: IMonitor): boolean {
+/** Avance de una detección forzada de todos los sitios (botón del panel). */
+export interface ManualDetectionProgress {
+  total: number;
+  done: number;
+  startedAt: Date;
+}
+
+export function isFingerprintable(monitor: IMonitor): boolean {
   return (FINGERPRINTABLE_MONITOR_TYPES as readonly string[]).includes(monitor.type) && !monitor.skipCveAnalysis;
 }
 
@@ -47,6 +54,7 @@ function isFingerprintable(monitor: IMonitor): boolean {
 export class RunFingerprintsUseCase {
   private running = false;
   private lastSyncAt = Number.NEGATIVE_INFINITY;
+  private manual: ManualDetectionProgress | null = null;
 
   constructor(
     private readonly monitors: IMonitorRepository,
@@ -85,6 +93,44 @@ export class RunFingerprintsUseCase {
     } finally {
       this.running = false;
     }
+  }
+
+  /** Avance de la detección forzada en curso, o `null` si no hay ninguna. */
+  manualProgress(): ManualDetectionProgress | null {
+    return this.manual ? { ...this.manual } : null;
+  }
+
+  /**
+   * Detecta ya todos los `monitors`, de a {@link FINGERPRINT_CONCURRENCY}, en segundo plano, y
+   * al terminar llama `onDone` (el cruce con los CVE, para que lo detectado tenga hallazgos sin
+   * esperar a la próxima revisión). Devuelve `false` si ya hay una en curso.
+   */
+  startAll(monitors: IMonitor[], maxAssets: number, onDone: () => Promise<unknown>): boolean {
+    if (this.manual) return false;
+    const progress: ManualDetectionProgress = { total: monitors.length, done: 0, startedAt: new Date() };
+    this.manual = progress;
+    void (async () => {
+      try {
+        const limit = pLimit(FINGERPRINT_CONCURRENCY);
+        await Promise.all(
+          monitors.map((monitor) =>
+            limit(async () => {
+              await this.runOne(monitor, maxAssets, new Date());
+              progress.done++;
+            }),
+          ),
+        );
+      } catch (err) {
+        logger.error(`[Vulnerabilidades] La detección forzada falló: ${getErrorMessage(err)}`);
+      } finally {
+        this.manual = null;
+      }
+      // Sin pausa entre una y otra: `onDone` marca su propio "en curso" antes de su primer await.
+      await onDone().catch((err: unknown) => {
+        logger.error(`[Vulnerabilidades] El cruce tras la detección forzada falló: ${getErrorMessage(err)}`);
+      });
+    })();
+    return true;
   }
 
   /** Da de alta a los monitores que faltan y borra el estado de los que ya no aplican. */

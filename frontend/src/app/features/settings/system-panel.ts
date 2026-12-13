@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -241,9 +248,7 @@ interface MonitoringEngineSettings {
                 <input
                   type="number"
                   [(ngModel)]="monitoringForm.degradedLatencyMs"
-                  [placeholder]="
-                    '' + (monitoringDefaults()?.degradedLatencyMs ?? '')
-                  "
+                  [placeholder]="'' + (monitoringDefaults()?.degradedLatencyMs ?? '')"
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
                 <button
@@ -273,9 +278,7 @@ interface MonitoringEngineSettings {
                 <input
                   type="number"
                   [(ngModel)]="monitoringForm.acceleratedIntervalSeconds"
-                  [placeholder]="
-                    '' + (monitoringDefaults()?.acceleratedIntervalSeconds ?? '')
-                  "
+                  [placeholder]="'' + (monitoringDefaults()?.acceleratedIntervalSeconds ?? '')"
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
                 <button
@@ -338,9 +341,7 @@ interface MonitoringEngineSettings {
                 <input
                   type="number"
                   [(ngModel)]="monitoringForm.flapWindowSeconds"
-                  [placeholder]="
-                    '' + (monitoringDefaults()?.flapWindowSeconds ?? '')
-                  "
+                  [placeholder]="'' + (monitoringDefaults()?.flapWindowSeconds ?? '')"
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
                 <button
@@ -444,8 +445,13 @@ export class SystemPanelComponent {
   readonly isSendingTestEmail = signal(false);
   smtpTestRecipient = '';
 
+  // Un canal que usa a su vez el SMTP de aplicación no tiene servidor propio que reutilizar.
   readonly emailChannels = computed(() =>
-    this.notificationService.channels().filter((c) => c.type === 'email'),
+    this.notificationService
+      .channels()
+      .filter(
+        (c) => c.type === 'email' && (!c.config.useAppSmtp || c.id === this.appSmtpChannelId()),
+      ),
   );
   readonly appSmtpChannelId = signal<string | null>(null);
   readonly isSavingAppSmtpChannel = signal(false);

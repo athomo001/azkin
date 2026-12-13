@@ -104,6 +104,7 @@ function unescapeCpe(value: string): string {
  */
 export class RunVulnCheckUseCase {
   private running = false;
+  private runningSince: Date | null = null;
   private kevIds: Set<string> | null = null;
   private kevFetchedAt = 0;
 
@@ -122,10 +123,16 @@ export class RunVulnCheckUseCase {
     return this.run(now);
   }
 
+  /** Desde cuándo corre la revisión en curso, o `null` si no hay ninguna. */
+  runningSinceAt(): Date | null {
+    return this.runningSince;
+  }
+
   /** Corre la revisión ahora. Si ya hay una en curso en este proceso, no hace nada. */
   async run(now: Date = new Date()): Promise<VulnCheckResult | null> {
     if (this.running) return null;
     this.running = true;
+    this.runningSince = new Date();
     const result: VulnCheckResult = { window: null, cvesFetched: 0, findingsUpserted: 0, alertsSent: 0, initialLoads: 0, errors: [] };
     try {
       const settings = await this.deps.settings.get();
@@ -191,6 +198,7 @@ export class RunVulnCheckUseCase {
       return result;
     } finally {
       this.running = false;
+      this.runningSince = null;
     }
   }
 

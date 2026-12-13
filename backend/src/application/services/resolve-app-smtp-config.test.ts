@@ -91,3 +91,13 @@ test("ResolveAppSmtpConfig cae a las variables de entorno si el canal selecciona
 
   assert.deepEqual(result, envSmtpConfig);
 });
+
+test("ResolveAppSmtpConfig cae a las variables de entorno si el canal elegido usa el SMTP de aplicación", async () => {
+  const channel = makeEmailChannel({ config: { email: "alerta@azkin.test", useAppSmtp: true } });
+  const resolver = new ResolveAppSmtpConfig(
+    makeSettingsRepo({ id: "s1", notificationChannelId: "channel-1", updatedAt: new Date(), updatedById: "admin-1" }),
+    makeNotificationsRepo(channel),
+    envSmtpConfig,
+  );
+  assert.deepEqual(await resolver.resolve(), envSmtpConfig);
+});
