@@ -52,19 +52,17 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
 
 ## ✨ Key Features
 
-- **Multi-admin without tenant isolation:** all Admins share the same pool of monitors, notification channels, and backups; any Admin can edit, reset the password of, lock, or delete another Admin's account from `/settings` (with self-lock/self-delete protection).
-- **Viewers with granular permissions:** read-only accounts with access to "everything," a specific group, or a single monitor; includes an extended-session mode (TV/Kiosk) with a 1-year token and a UI with larger fonts/spacing for big screens.
-- **Public API with API Keys:** integrate Azkin with external systems via `X-API-Key` (`read`/`write` scopes), without relying on a user session. See [`docs/api-publica.md`](./docs/api-publica.md).
-- **Bulk monitor import (CSV):** drag-and-drop upload with per-row error reporting, without discarding the rest of the batch when a row is invalid.
-- **DEGRADED status and adaptive monitoring:** an HTTP monitor responding with high latency, or that is down but whose host is still alive at the network level (ping/TCP), is distinguished from a total outage instead of being marked as pure DOWN; while DOWN or DEGRADED, the check interval automatically speeds up until it recovers. Thresholds configurable from `/settings`.
-- **Maintenance module:** alert-silencing windows with granular scope (everything, a group, or specific monitors) and scheduled or immediate mode — the real heartbeat keeps being recorded, only notifications are suppressed while the window is active.
-- **Extended audit history:** logging and querying from `/settings` of administrative action types (login attempts, CRUD on monitors/notifications/viewers/admins/API Keys/maintenance), with detail on which fields changed in each edit.
-- **Multichannel notifications with templates:** email, Slack, Discord, Telegram, and generic webhooks, with configurable templates per event type, a clickable variable cheatsheet, and an emoji picker.
-- **Secure session:** the access token lives in memory (never in `localStorage`); the session is renewed via an `HttpOnly` refresh cookie, rotated on every use. Each token carries a `typ` claim (`access`/`refresh`) that prevents using one in place of the other, and locking/deleting an account cuts off its access on the next request (no need to wait for the token to expire on its own).
-- **Security hardening:** a batch of fixes from a full security audit — restored TLS certificate validation in email alerts, current password required to change your own and IDOR protection when resetting another Admin's password, HTML/JSON/Markdown escaping in reports and notifications, CSV formula-injection neutralization, masked SNMP credentials for Viewers, security headers (`helmet`), and a non-root backend container. Full details in [`ISSUES.md`](./ISSUES.md).
-- **Theme Modes (plug-in):** a configurable easter egg — each mode is a folder of GIFs (`assets/huevo/<id>/`) discovered live by the backend, no rebuild or redeploy needed to add a new one. On a group chart, each monitor draws a different GIF from the active mode instead of always repeating the same one, prioritizing down/degraded monitors. Admins can enable/disable modes from `/settings`.
-- **CVE alerts (2.0):** passive inventory of the software running behind each HTTP/SNMP monitor (web server, CMS, plugins, JS libraries, operating system) and alerts by email and through the monitor's channels when a critical CVE affects it. Sources: NVD, ENISA EUVD, the CISA KEV catalog and, optionally, OpenCTI. A `/security` panel with summary, findings, inventory and per-site views; off by default, enabled in Settings → Security (CVE). Each monitor can be set to "Skip CVE analysis" (third-party sites). Details in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
-- **DNS Diagnostic Tool:** a one-off query from the navbar (forward and reverse resolution, with an optional DNS server to query against) to check a single DNS server on the fly without creating a monitor — persists nothing, available to any logged-in role.
+- **CVE alerts (new in 2.0):** detects the software and version behind each HTTP/SNMP monitor and alerts by email and through channels when a critical CVE affects it (NVD, ENISA EUVD, CISA KEV and optional OpenCTI). `/security` panel; enable it in Settings → Security (CVE). See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
+- **DEGRADED status and adaptive monitoring:** tells a slow response, or a down service on a host that is still alive, apart from a full outage, and speeds up checks until it recovers.
+- **Multichannel notifications:** email, Slack, Discord, Telegram and webhooks, with templates per event type.
+- **Maintenance:** scheduled or immediate windows that silence alerts (everything, a group or specific monitors) while still recording.
+- **Availability reports:** scheduled PDFs by email, in each report's own time zone.
+- **Multi-region federation:** up to 5 instances compare the status of the same service seen from different places, with no central server.
+- **Users:** multiple Admins sharing one pool of monitors, and read-only Viewers scoped to everything, a group or a monitor, with a TV/Kiosk mode.
+- **Public API with API Keys** (`read`/`write`) for Grafana, scripts or CI. See [`docs/api-publica.md`](./docs/api-publica.md).
+- **Encrypted backups and bulk import:** full backup protected by a passphrase, asset export between instances, and CSV import.
+- **Security:** in-memory access token with a rotated refresh cookie, brute-force lockout, secrets encrypted at rest, egress policy, and an audit log of every admin action.
+- **Extras:** DNS diagnostics from the navbar and Theme Modes (GIFs added without redeploying).
 
 ---
 

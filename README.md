@@ -53,19 +53,17 @@ Para integrar sistemas externos (Grafana, scripts, CI/CD) sin usar una sesión d
 
 ## ✨ Funcionalidades destacadas
 
-- **Multi-administrador sin aislamiento por tenant:** todos los Admins comparten el mismo pool de monitores, canales de notificación y respaldos; cualquier Admin puede editar, resetear la contraseña, bloquear o eliminar la cuenta de otro Admin desde `/settings` (con protección de auto-bloqueo/auto-eliminación).
-- **Viewers con permisos granulares:** cuentas de solo lectura con acceso a "todo", a un grupo específico o a un monitor puntual; incluyen un modo de sesión extendida (TV/Kiosko) con token de 1 año y una UI de fuentes/espaciados ampliados para pantallas grandes.
-- **API pública con API Keys:** integra Azkin con sistemas externos vía `X-API-Key` (scopes `read`/`write`), sin depender de una sesión de usuario. Ver [`docs/api-publica.md`](./docs/api-publica.md).
-- **Importación masiva de monitores (CSV):** carga por arrastrar y soltar con reporte de errores por fila, sin descartar el resto del lote ante una fila inválida.
-- **Estado DEGRADADO y monitoreo adaptativo:** un monitor HTTP que responde con latencia alta, o que cae pero cuyo host sigue vivo a nivel de red (ping/TCP), se distingue de una caída total en vez de marcarse como DOWN puro; mientras está DOWN o DEGRADADO, el intervalo de chequeo se acelera automáticamente hasta que se recupera. Umbrales configurables desde `/settings`.
-- **Módulo de Mantenimiento:** ventanas de silenciado de alertas con alcance granular (todo, un grupo, o monitores puntuales) y modo programado o inmediato — el heartbeat real se sigue registrando, solo se suprimen las notificaciones mientras la ventana está vigente.
-- **Historial de auditoría ampliado:** registro y consulta desde `/settings` de tipos de acción administrativa (intentos de login, CRUD de monitores/notificaciones/viewers/admins/API Keys/mantenimiento, operaciones de respaldo), con el detalle de qué campos cambiaron en cada edición.
-- **Notificaciones multicanal con plantillas:** email, Slack, Discord, Telegram y webhooks genéricos, con plantillas configurables por tipo de evento, cheatsheet de variables clickeable y selector de emojis.
-- **Sesión segura:** el access token vive en memoria (nunca en `localStorage`); la sesión se renueva mediante una cookie `HttpOnly` de refresh, rotada en cada uso. Cada token lleva un claim `typ` (`access`/`refresh`) que impide usar uno en lugar del otro, y bloquear/eliminar una cuenta corta su acceso en la siguiente petición (no hay que esperar a que el token expire solo).
-- **Hardening de seguridad:** batch de correcciones de una auditoría de seguridad completa — validación de certificado TLS restaurada en las alertas por email, contraseña actual exigida para cambiar la propia y protección contra IDOR al resetear la de otro Admin, escape de HTML/JSON/Markdown en informes y notificaciones, neutralización de inyección de fórmulas en CSV, credenciales SNMP enmascaradas para Viewers, cabeceras de seguridad (`helmet`) y contenedor backend sin privilegios de root. Detalle completo en [`ISSUES.md`](./ISSUES.md).
-- **Modos Temáticos (plug-in):** easter egg configurable — cada modo es una carpeta de GIFs (`assets/huevo/<id>/`) descubierta en caliente por el backend, sin rebuild ni redeploy para agregar uno nuevo. En un gráfico de grupo, cada monitor sortea un GIF distinto del modo activo en vez de repetir siempre el mismo, priorizando destacar los monitores caídos/degradados. Admin puede habilitar/deshabilitar modos desde `/settings`.
-- **Alertas de CVE (2.0):** inventario pasivo del software que corre en cada monitor HTTP/SNMP (servidor, CMS, plugins, librerías JS, sistema operativo) y aviso por correo y por los canales del monitor cuando aparece un CVE crítico que lo afecta. Fuentes: NVD, ENISA EUVD, catálogo KEV de CISA y, opcionalmente, OpenCTI. Panel `/security` con resumen, hallazgos, inventario y vista por sitio; viene apagado y se enciende en Ajustes → Seguridad (CVE). Cada monitor puede marcarse «Omitir análisis CVE» (sitios de terceros). Detalle en [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
-- **Herramienta de Diagnóstico DNS:** consulta puntual desde el navbar (resolución directa y reversa, con servidor DNS a elección) para revisar un DNS aislado al vuelo sin crear un monitor — no persiste nada, disponible para cualquier rol logueado.
+- **Alertas de CVE (nuevo en 2.0):** detecta qué software y versión corre detrás de cada monitor HTTP/SNMP y avisa por correo y por los canales cuando aparece un CVE crítico que lo afecta (NVD, ENISA EUVD, KEV de CISA y OpenCTI opcional). Panel `/security`; se enciende en Ajustes → Seguridad (CVE). Ver [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
+- **Estado DEGRADADO y monitoreo adaptativo:** distingue una respuesta lenta o un servicio caído con el host vivo de una caída total, y acelera los chequeos hasta que se recupera.
+- **Notificaciones multicanal:** email, Slack, Discord, Telegram y webhooks, con plantillas por tipo de evento.
+- **Mantenimiento:** ventanas programadas o inmediatas que silencian alertas (todo, un grupo o monitores puntuales) sin dejar de registrar.
+- **Informes de disponibilidad:** PDF programados por correo, en la zona horaria de cada informe.
+- **Federación multi-región:** hasta 5 instancias comparan el estado de un mismo servicio visto desde distintos lugares, sin servidor central.
+- **Usuarios:** varios Admins con el mismo pool de monitores, y Viewers de solo lectura por todo, grupo o monitor, con modo TV/Kiosko.
+- **API pública con API Keys** (`read`/`write`) para Grafana, scripts o CI. Ver [`docs/api-publica.md`](./docs/api-publica.md).
+- **Respaldos cifrados e importación masiva:** respaldo completo con frase de paso, exportación de activos entre instancias y alta por CSV.
+- **Seguridad:** sesión con token en memoria y refresh rotado, bloqueo ante fuerza bruta, secretos cifrados en reposo, política de salida y auditoría de cada acción administrativa.
+- **Extras:** diagnóstico DNS desde el navbar y Modos Temáticos (GIFs que se agregan sin redeploy).
 
 ---
 
