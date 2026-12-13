@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-13
+
 ### Actualizar desde 1.x
 
 - **BREAKING CHANGE:** la base pasa de MongoDB a SQLite y los datos se migran una sola vez con `compose.migrate.yaml` antes de levantar 2.0. Pasos completos (respaldo, prueba en seco, corte y vuelta atrás) en `docs/instalacion-docker.md` §7b.

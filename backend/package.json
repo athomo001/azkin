@@ -1,6 +1,6 @@
 {
   "name": "azkin-backend",
-  "version": "1.6.0",
+  "version": "2.0.0",
   "description": "Azkin — plataforma de monitoreo multiusuario (backend)",
   "license": "SEE LICENSE IN LICENSE.md",
   "engines": {
