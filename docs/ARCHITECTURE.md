@@ -267,7 +267,7 @@ Desde 2.0 la base es un archivo SQLite por instancia (`data/sqlite/azkin.db`), a
 | Solo cambia `infrastructure/persistence/` | Los puertos `I*Repository` de `application/` son los mismos; los casos de uso no saben qué motor hay debajo |
 | El protocolo HTTP de federación no cambia | Una instancia 2.x federa con una 1.x durante la actualización |
 
-* **Esquema:** migraciones numeradas en `persistence/sqlite/migrations/` (`001-initial.sql`…), aplicadas al arrancar y registradas en `schema_migrations`.
+* **Esquema:** migraciones numeradas en `persistence/sqlite/migrations/` (`001-initial.sql` con las colecciones de 1.x; `002`–`005` con las tablas de las alertas de CVE, ver §15), aplicadas al arrancar y registradas en `schema_migrations`.
 * **Operaciones atómicas:** lo que en 1.x eran operaciones atómicas de Mongo (rotar una sesión, consumir un token, contar intentos, reclamar un informe) es un único `UPDATE`/`DELETE … RETURNING` condicional o una transacción.
 * **Purga y mantenimiento** (`database-jobs.ts`): lo vencido (heartbeats > 30 días, sesiones, tokens, contadores de intentos, trazas de debug) se borra en tandas cada 5 minutos, sin bloquear el event loop; la auditoría tiene su propia purga diaria según `AZKIN_AUDIT_RETENTION_DAYS`. Mantenimiento diario a las 03:23 y copia diaria de la base a las 03:41 (hora del servidor; UTC en Docker) en `backups/`, con la API de backup de SQLite, conservando `AZKIN_DB_BACKUP_KEEP` copias.
 * **Guardia de arranque:** si la base no existe y `AZKIN_MONGO_URI` está definida (una instalación 1.x sin migrar), el backend no arranca en vez de crear una base vacía.
@@ -603,3 +603,67 @@ fuera de alcance por el mismo criterio de "herramienta simple" del resto de esta
   severidad que ya usa `combineStatus()` en `get-group-overview.usecase.ts` — extraída a
   `application/services/combine-monitor-status.ts` para que ambos casos de uso compartan una
   única regla (`DOWN > DEGRADED > PENDING > MAINTENANCE > UP`) en vez de mantener dos.
+
+---
+
+## 15. Alertas de CVE
+
+Inventario pasivo del software de cada monitor y alertas cuando aparece un CVE crítico que lo
+afecta. Viene apagado (`vulnerability_settings.enabled = 0`) y todo es solo para Admins: los
+Viewers no ven inventario ni hallazgos, tampoco de sus monitores permitidos.
+
+```mermaid
+graph LR
+    Tick[Tick de cada minuto] --> FP[RunFingerprintsUseCase]
+    Tick --> VC[RunVulnCheckUseCase]
+    FP -->|HTTP / SNMP| Det[Detectores + fingerprint-rules.json]
+    Det --> CPE[CPE: catálogo + diccionario NVD]
+    CPE --> Inv[(monitor_components)]
+    VC --> NVD[NVD CVE API]
+    VC --> EUVD[ENISA EUVD]
+    VC --> KEV[Catálogo KEV de CISA]
+    VC --> Match[cve-match: rangos de versión + umbral]
+    Inv --> Match
+    Match --> Find[(cve_findings)]
+    Find --> CTI[OpenCTI enrichment]
+    CTI --> Alert[Correo + evento CVE_CRITICAL en canales]
+```
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Detección | `infrastructure/vulnerability/http-fingerprinter.ts`, `snmp-fingerprinter.ts`, `fingerprint-engine.ts` | 1 GET de la página (1 MB) y hasta 20 recursos (`Range: bytes=0-4095`), mismo host primero y después CDN conocidos; `sysDescr` por SNMP v1/v2c. Usa el `userAgent`, `ignoreTls` y la política de salida del monitor |
+| Programación | `run-fingerprints.usecase.ts`, `fingerprint-schedule.ts` | Cada monitor con un desfase por hash dentro del intervalo (24 h por defecto); reclamo atómico de hasta 10 por tick, de a 3 en paralelo |
+| Conciliación | `reconcile-components.ts` | Estados `auto`, `suggested`, `confirmed`, `ignored`, `gone`; historial de versiones (20), `versionDrift` en confirmados, `gone` tras 3 corridas sin verlo |
+| Revisión | `run-vuln-check.usecase.ts`, `nvd-cve-source.ts`, `euvd-cve-source.ts` | Ventana global cada N horas (2 por defecto) con 15 min de solape y tramos de 7 días; carga inicial por producto la primera vez que se ve un CPE (`cve_checked_cpe`) |
+| Cruce | `application/services/cve-match.ts` | Los cuatro operadores de rango de NVD sobre `cpeMatch` con `vulnerable = true`; umbral (9.0 por defecto) sobre la puntuación más alta entre CVSS 4.0, 3.1 y 3.0 |
+| Avisos | `cve-alert-sender.ts`, `multichannel-notifier.ts` | Correo siempre y evento `CVE_CRITICAL` en los canales del monitor; una alerta por CVE con todos sus monitores, resumen por producto en la carga inicial y escalamiento si entra en KEV o cruza el umbral |
+
+**Fuentes.** NVD es la principal (API key opcional, solo desde Ajustes → Seguridad (CVE); no hay variable de
+entorno). ENISA EUVD es opcional: en modo `fallback` solo corre si NVD falla y arranca desde
+donde quedó NVD; en modo `both` corre siempre, pero sobre un hallazgo que ya vino de NVD solo suma
+su código `EUVD-…`, KEV y EPSS, sin reemplazar la puntuación ni repetir el aviso. Una búsqueda de
+EUVD que supera el tope de páginas nunca se corta: la ventana se pide día por día y un producto se
+acota por fabricante; si igual no alcanza, falla (`CveQueryTooBroadError`) y no avanza el cursor.
+OpenCTI se usa en modo `enrichment` (el modo `primary` espera la decisión de spec 11 §11).
+
+**Omitir análisis CVE.** `monitors.skip_cve_analysis` saca al monitor de la detección y del cruce.
+El cambio se aplica igual desde la edición, la edición masiva, la importación de activos y los
+respaldos (`application/services/monitor-vuln-cleanup.ts`): al activarlo se borra su programación y
+sus hallazgos abiertos pasan a `resolved`; al quitarlo se borra `cve_checked_cpe` de sus
+componentes y la próxima revisión repite la carga inicial, que reabre lo que siga aplicando. Los
+resúmenes y listados no cuentan monitores omitidos.
+
+**Persistencia.** Migraciones `002-vulnerabilities.sql` (componentes, programación, hallazgos,
+configuración singleton y caché de CPE, con FK en cascada al monitor), `003-euvd-source.sql`,
+`004-monitor-skip-cve.sql` y `005-finding-euvd-id.sql`. La API key de NVD y el token de OpenCTI se
+guardan sellados y entran en la rotación de clave; los respaldos llevan la configuración y los
+componentes confirmados o ignorados.
+
+**API** (`/api/v1/vulnerabilities`, solo Admin con sesión): `settings`, `settings/test-opencti`,
+`sync`, `detect-all`, `summary`, `inventory`, `findings` (+ `PATCH findings/:id`) y `cpe-search`;
+por monitor, `/api/v1/monitors/:id/components` (listar, alta manual, `detect`, editar, borrar).
+
+**Frontend.** Panel `/security` (Resumen, Hallazgos, Inventario, Por sitio; acepta
+`?tab=…&monitorId=…`), ajustes en `/settings?tab=security`, contador en la barra de navegación,
+tarjeta en el resumen del Dashboard y cajón «Vulnerabilidades y CVEs» en el detalle de cada monitor
+HTTP/SNMP. `core/utils/cvss.util.ts` reúne el color por severidad y los enlaces a NVD/EUVD.

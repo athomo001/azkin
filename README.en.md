@@ -60,6 +60,7 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
 - **Secure session:** the access token lives in memory (never in `localStorage`); the session is renewed via an `HttpOnly` refresh cookie, rotated on every use. Each token carries a `typ` claim (`access`/`refresh`) that prevents using one in place of the other, and locking/deleting an account cuts off its access on the next request (no need to wait for the token to expire on its own).
 - **Security hardening:** a batch of fixes from a full security audit — restored TLS certificate validation in email alerts, current password required to change your own and IDOR protection when resetting another Admin's password, HTML/JSON/Markdown escaping in reports and notifications, CSV formula-injection neutralization, masked SNMP credentials for Viewers, security headers (`helmet`), and a non-root backend container. Full details in [`ISSUES.md`](./ISSUES.md).
 - **Theme Modes (plug-in):** a configurable easter egg — each mode is a folder of GIFs (`assets/huevo/<id>/`) discovered live by the backend, no rebuild or redeploy needed to add a new one. On a group chart, each monitor draws a different GIF from the active mode instead of always repeating the same one, prioritizing down/degraded monitors. Admins can enable/disable modes from `/settings`.
+- **CVE alerts (2.0):** passive inventory of the software running behind each HTTP/SNMP monitor (web server, CMS, plugins, JS libraries, operating system) and alerts by email and through the monitor's channels when a critical CVE affects it. Sources: NVD, ENISA EUVD, the CISA KEV catalog and, optionally, OpenCTI. A `/security` panel with summary, findings, inventory and per-site views; off by default, enabled in Settings → Security (CVE). Each monitor can be set to "Skip CVE analysis" (third-party sites). Details in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
 - **DNS Diagnostic Tool:** a one-off query from the navbar (forward and reverse resolution, with an optional DNS server to query against) to check a single DNS server on the fly without creating a monitor — persists nothing, available to any logged-in role.
 
 ---
@@ -238,3 +239,10 @@ Recommended relationship between artifacts:
 
 - Every release in `CHANGELOG.md` should have a corresponding Git tag.
 - If Docker images are published, use the same version tag (e.g. `v1.0.0`) to maintain traceability.
+
+### 1.x line (MongoDB)
+
+Since 2.0.0 Azkin uses SQLite. The last MongoDB release, 1.6.0, lives on the
+[`release/1.x`](https://github.com/athomo001/azkin/tree/release/1.x) branch and the `v1.6.0` tag (images `ghcr.io/athomo001/azkin-*:1.6.0`). That branch gets no
+new features. Moving from 1.x to 2.0 requires a one-time data migration: see
+[`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §7b.

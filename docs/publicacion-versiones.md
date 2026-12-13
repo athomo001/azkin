@@ -47,6 +47,9 @@ como 1.7.0.
   después la versión que corresponda. Una 1.x que salte directo a 2.1 o posterior no tiene con qué
   migrar (el backend se niega a arrancar sin la base SQLite).
 - Las notas de 2.0.0 deben incluir los pasos de actualización (`docs/instalacion-docker.md` §7b).
+- La versión 1.6.0 (MongoDB) se conserva en la rama `release/1.x` (y en el tag `v1.6.0`), creada desde
+  `main` antes de que 2.0 llegue a `main`. La CI no publica desde esa rama: un arreglo urgente
+  sobre 1.x se construye localmente o se publica a mano.
 
 ## Configuración única en GitHub
 
