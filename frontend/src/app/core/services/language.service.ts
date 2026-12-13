@@ -8,6 +8,7 @@ import { Injectable, signal, effect } from '@angular/core';
 const TRANSLATIONS = {
       'app.title': { es: 'Azkin', en: 'Azkin' },
       'nav.dashboard': { es: 'Dashboard', en: 'Dashboard' },
+      'nav.security': { es: 'Seguridad', en: 'Security' },
       'nav.settings': { es: 'Configuración', en: 'Settings' },
       'nav.logout': { es: 'Salir', en: 'Logout' },
       'sidebar.newMonitor': { es: 'Añadir Nuevo Monitor', en: 'Add New Monitor' },
@@ -349,7 +350,26 @@ const TRANSLATIONS = {
       },
       'settings.system.instanceIdCopy': { es: 'Copiar ID', en: 'Copy ID' },
       'settings.system.instanceIdCopied': { es: 'ID de instancia copiado al portapapeles.', en: 'Instance ID copied to clipboard.' },
-      'settings.system.sponsorVerified': { es: 'Patrocinio verificado', en: 'Sponsor verified' }
+      'settings.system.sponsorVerified': { es: 'Patrocinio verificado', en: 'Sponsor verified' },
+
+      // Panel de Seguridad / Alertas CVE (spec 11)
+      'security.title': { es: 'Seguridad (CVE)', en: 'Security (CVE)' },
+      'security.subtitle': {
+        es: 'Inventario pasivo de software detectado en tus sitios y alertas de CVEs críticos.',
+        en: 'Passive software inventory detected on your sites and critical CVE alerts.',
+      },
+      'security.tabSummary': { es: 'Resumen', en: 'Summary' },
+      'security.tabFindings': { es: 'Hallazgos', en: 'Findings' },
+      'security.tabInventory': { es: 'Inventario', en: 'Inventory' },
+      'security.tabSite': { es: 'Por sitio', en: 'By site' },
+      'security.tabSettings': { es: 'Ajustes', en: 'Settings' },
+      'security.disabledNotice': {
+        es: 'La detección y revisión de CVEs está desactivada. Actívala en Ajustes cuando quieras comenzar.',
+        en: 'CVE detection and checking is currently disabled. Enable it in Settings when ready.',
+      },
+      'security.runVulnCheck': { es: 'Revisar CVEs ahora', en: 'Check CVEs now' },
+      'security.detectAll': { es: 'Detectar todos los sitios', en: 'Detect all sites' },
+      'security.detectSite': { es: 'Detectar ahora', en: 'Detect now' }
 } as const;
 
 export type TranslationKey = keyof typeof TRANSLATIONS;

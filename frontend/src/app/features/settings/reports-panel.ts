@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  ChangeDetectorRef,
+  computed,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -526,7 +533,7 @@ function pad2(n: number): string {
       </div>
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {
@@ -551,6 +558,7 @@ export class ReportsPanelComponent {
   private readonly fileDownload = inject(FileDownloadService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly dayOptions = DAY_LABELS.map((label, value) => ({ value, label }));
   readonly dayOfMonthOptions = Array.from({ length: 31 }, (_, i) => i + 1);
@@ -706,6 +714,7 @@ export class ReportsPanelComponent {
     this.isEditing.set(false);
     this.editingId = null;
     this.form = this.getEmptyForm();
+    this.cdr.markForCheck();
   }
 
   onEdit(definition: IReportDefinition): void {

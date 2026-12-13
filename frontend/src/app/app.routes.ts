@@ -47,6 +47,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/settings/settings').then(m => m.SettingsComponent)
   },
   {
+    path: 'security',
+    // Solo Admin (spec 11, D8): los Viewers nunca acceden a inventario ni hallazgos CVE.
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./features/security/security').then(m => m.SecurityComponent)
+  },
+  {
     path: 'profile',
     // Disponible para cualquier rol autenticado: solo cambio de la propia contraseña.
     canActivate: [authGuard],

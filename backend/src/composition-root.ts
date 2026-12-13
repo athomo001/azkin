@@ -44,6 +44,16 @@ import {
 import { HttpFingerprinter } from "./infrastructure/vulnerability/http-fingerprinter";
 import { SnmpFingerprinter } from "./infrastructure/vulnerability/snmp-fingerprinter";
 import { NvdCpeDictionary } from "./infrastructure/vulnerability/nvd-cpe-dictionary";
+import { NvdClient } from "./infrastructure/vulnerability/nvd-client";
+import { NvdCveSource } from "./infrastructure/vulnerability/nvd-cve-source";
+import { CisaKevCatalog } from "./infrastructure/vulnerability/kev-catalog";
+import { OpenCtiClient } from "./infrastructure/vulnerability/opencti-client";
+import { CveAlertSender } from "./infrastructure/notifier/cve-alert-sender";
+import { RunVulnCheckUseCase } from "./application/use-cases/vulnerabilities/run-vuln-check.usecase";
+import { VulnerabilityAdminUseCase } from "./application/use-cases/vulnerabilities/vulnerability-admin.usecase";
+import { VulnerabilityController } from "./infrastructure/http/controllers/vulnerability.controller";
+import { monitorComponentRoutes, vulnerabilityRoutes } from "./infrastructure/http/routes/vulnerability.routes";
+import { buildCpe } from "./infrastructure/vulnerability/cpe";
 import { MonitorFingerprinter } from "./infrastructure/vulnerability/monitor-fingerprinter";
 import { loadDefaultCatalog } from "./infrastructure/vulnerability/fingerprint-catalog";
 import { RunFingerprintsUseCase } from "./application/use-cases/vulnerabilities/run-fingerprints.usecase";
@@ -496,9 +506,12 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const monitorFingerprintsRepo = new SqliteMonitorFingerprintRepository(db);
   const cveFindingsRepo = new SqliteCveFindingRepository(db);
   const vulnerabilitySettingsRepo = new SqliteVulnerabilitySettingsRepository(db, storedSecrets);
-  // La API key de NVD se lee en cada tick: el diccionario la pide de forma síncrona.
+  // La API key de NVD se lee en cada tick: el cliente la pide de forma síncrona. La del panel gana
+  // a la de `AZKIN_NVD_API_KEY`. Un solo cliente: el límite de NVD es por proceso, no por consulta.
   let nvdApiKey: string | null = null;
-  const cpeDictionary = new NvdCpeDictionary(new SqliteCpeLookupCache(db), { apiKey: () => nvdApiKey });
+  const nvdClient = new NvdClient({ apiKey: () => nvdApiKey ?? env.nvdApiKey });
+  const cpeDictionary = new NvdCpeDictionary(new SqliteCpeLookupCache(db), { client: nvdClient });
+  const openCtiClient = new OpenCtiClient();
   const fingerprintCatalog = loadDefaultCatalog();
   const runFingerprints = new RunFingerprintsUseCase(
     monitors,
@@ -508,9 +521,45 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
     vulnerabilitySettingsRepo,
     new MonitorFingerprinter(new HttpFingerprinter(fingerprintCatalog), new SnmpFingerprinter(fingerprintCatalog), cpeDictionary),
   );
+  const runVulnCheck = new RunVulnCheckUseCase({
+    settings: vulnerabilitySettingsRepo,
+    components: monitorComponentsRepo,
+    findings: cveFindingsRepo,
+    monitors,
+    cveSource: new NvdCveSource(nvdClient),
+    alertSender: new CveAlertSender(mailer, notifier, notifications),
+    defaultRecipients: () => defaultAlertRecipients.resolve(),
+    timeZone: env.reportsDefaultTimeZone,
+    kevCatalog: new CisaKevCatalog(),
+    openCti: openCtiClient,
+  });
+  const vulnerabilityController = new VulnerabilityController(
+    new VulnerabilityAdminUseCase({
+      settings: vulnerabilitySettingsRepo,
+      components: monitorComponentsRepo,
+      fingerprints: monitorFingerprintsRepo,
+      findings: cveFindingsRepo,
+      monitors,
+      auditLog,
+      runFingerprints,
+      runVulnCheck,
+      cpeDictionary,
+      openCti: openCtiClient,
+      smtp: smtpConfigResolver,
+      defaultRecipients: () => defaultAlertRecipients.resolve(),
+      timeZone: env.reportsDefaultTimeZone,
+      buildCpe,
+    }),
+  );
   const runFingerprintTick = async (): Promise<void> => {
     nvdApiKey = (await vulnerabilitySettingsRepo.get()).nvdApiKey;
-    await runFingerprints.execute();
+    // La detección y la revisión de CVEs no se esperan entre sí: cada una se protege de solaparse.
+    await Promise.all([
+      runFingerprints.execute(),
+      runVulnCheck.tick().catch((err) => {
+        logger.error(`[Vulnerabilidades] Fallo inesperado en la revisión de CVEs: ${getErrorMessage(err)}`);
+      }),
+    ]);
   };
 
   // Instanciación de Use cases de Viewers y Backup
@@ -523,10 +572,11 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const deleteAdmin = new DeleteAdminUseCase(users, auditLog);
   const updateViewerPermissions = new UpdateViewerPermissionsUseCase(users, auditLog);
   const deleteViewer = new DeleteViewerUseCase(users, auditLog);
-  const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users);
+  const backupVulnerabilities = { settings: vulnerabilitySettingsRepo, components: monitorComponentsRepo };
+  const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users, backupVulnerabilities);
   const listBackups = new ListBackupsUseCase(backupsRepo);
   const getBackup = new GetBackupUseCase(backupsRepo, auditLog);
-  const importBackup = new ImportBackupUseCase(monitors, scheduler, notifications, users, auditLog);
+  const importBackup = new ImportBackupUseCase(monitors, scheduler, notifications, users, auditLog, backupVulnerabilities);
   const purgeInstance = new PurgeInstanceUseCase(
     users,
     monitors,
@@ -834,7 +884,10 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   app.use("/api/v1/auth", authRoutes(authController));
   // Monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
   app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
+  // Antes que /monitors: el inventario de un monitor es solo de Admin (spec 11 §7).
+  app.use("/api/v1/monitors/:id/components", authGuard, monitorComponentRoutes(vulnerabilityController));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
+  app.use("/api/v1/vulnerabilities", authGuard, vulnerabilityRoutes(vulnerabilityController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
   app.use("/api/v1/users", authGuard, userRoutes(userController));
   app.use("/api/v1/backup", authGuard, backupRoutes(backupController));

@@ -33,7 +33,7 @@ export interface RecentEvent {
   selector: 'app-quick-stats-panel',
   standalone: true,
   imports: [CommonModule, BadgeStatusComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6 flex-1">
       <div>

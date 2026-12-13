@@ -42,6 +42,7 @@ function testEnv(sqlitePath: string): Env {
     smtp: { port: 587, secure: false },
     themeModesPath: path.join(sqlitePath, "..", "huevo"),
     reportsDefaultTimeZone: "UTC",
+    nvdApiKey: null,
     auditRetentionDays: 180,
     sqlitePath,
     dbBackupKeep: 0,

@@ -20,7 +20,7 @@ import { BadgeStatusComponent } from '../../shared/components/badge-status';
   selector: 'app-group-dashboard',
   standalone: true,
   imports: [CommonModule, RouterModule, BadgeStatusComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
       <!-- Navbar -->

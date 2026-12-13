@@ -55,7 +55,7 @@ const AUTO_REFRESH_MS = 30 * 1000;
   selector: 'app-federated-comparison',
   standalone: true,
   imports: [CommonModule, BadgeStatusComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (result() && (result()!.regions.length > 0 || hasData())) {
       <div

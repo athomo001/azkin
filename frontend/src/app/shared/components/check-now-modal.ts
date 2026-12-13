@@ -26,7 +26,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
   selector: 'app-check-now-modal',
   standalone: true,
   imports: [CommonModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
       class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"

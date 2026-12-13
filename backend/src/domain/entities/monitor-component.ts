@@ -121,6 +121,8 @@ export interface IMonitorComponent {
   matchOs: boolean;
   versionDrift: VersionDrift | null;
   inheritFromMonitorId: string | null;
+  /** CPE con el que ya se hizo la carga inicial de CVEs (§5.2); `null` si falta. */
+  cveCheckedCpe: string | null;
   firstSeenAt: Date;
   lastSeenAt: Date;
   confirmedAt: Date | null;

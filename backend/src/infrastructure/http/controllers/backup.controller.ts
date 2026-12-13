@@ -76,6 +76,7 @@ export class BackupController {
       notifications: body?.notifications,
       admins: body?.admins,
       viewers: body?.viewers,
+      vulnerabilities: body?.vulnerabilities,
     });
     res.status(200).json(result);
   };

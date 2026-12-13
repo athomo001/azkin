@@ -17,7 +17,7 @@ import { ToastService } from '../../core/services/toast.service';
       </div>
     }
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {

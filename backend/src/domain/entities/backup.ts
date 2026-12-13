@@ -38,6 +38,8 @@ export interface IBackupPayload {
   notifications?: unknown[];
   admins?: IBackupAdmin[];
   viewers?: IBackupViewer[];
+  /** Alertas de CVE (2.0): configuración y componentes confirmados o ignorados (spec 10 §11.3). */
+  vulnerabilities?: unknown;
 }
 
 /**

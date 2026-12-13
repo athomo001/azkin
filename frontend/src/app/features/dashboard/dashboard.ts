@@ -93,7 +93,7 @@ interface SelectedGroup {
     CheckNowModalComponent,
   ],
   templateUrl: './dashboard.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {

@@ -299,7 +299,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
       </div>
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes slide-in {

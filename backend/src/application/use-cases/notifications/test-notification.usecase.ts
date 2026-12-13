@@ -6,10 +6,10 @@ import { NotFoundError, ValidationError } from "../../../domain/errors/domain-er
 import { IMonitor } from "../../../domain/entities/monitor";
 import { IHeartbeat } from "../../../domain/entities/heartbeat";
 import { MonitorStatus } from "../../../domain/value-objects/monitor-status";
-import { AlertEventType } from "../../../domain/value-objects/alert-event-type";
+import { AlertEventType, StatusAlertEventType } from "../../../domain/value-objects/alert-event-type";
 import { getErrorMessage } from "../../services/get-error-message";
 
-const EVENT_TO_TRANSITION: Record<AlertEventType, { from: MonitorStatus; to: MonitorStatus }> = {
+const EVENT_TO_TRANSITION: Record<StatusAlertEventType, { from: MonitorStatus; to: MonitorStatus }> = {
   DOWN: { from: MonitorStatus.UP, to: MonitorStatus.DOWN },
   RECOVERED: { from: MonitorStatus.DOWN, to: MonitorStatus.UP },
   DEGRADED: { from: MonitorStatus.DOWN, to: MonitorStatus.DEGRADED },
@@ -31,6 +31,35 @@ export class TestNotificationUseCase {
     const notification = await this.notifications.findById(id);
     if (!notification) {
       throw new NotFoundError("Canal de notificación no encontrado");
+    }
+
+    if (eventType === "CVE_CRITICAL") {
+      try {
+        await this.notifier.notify({
+          notificationId: id,
+          eventType,
+          cve: {
+            cveId: "CVE-2024-12345",
+            score: 9.8,
+            severity: "CRITICAL",
+            vector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            description: "Mensaje de prueba exitoso: Canal de notificación operativo para alertas de CVE",
+            affected: [{ name: "nginx", version: "1.18.0" }],
+            kev: false,
+            epssScore: null,
+            openCtiScore: null,
+            backportPossible: false,
+            nvdUrl: "https://nvd.nist.gov/vuln/detail/CVE-2024-12345",
+            escalation: null,
+          },
+          monitors: [{ id: "test-monitor-id", name: "Monitor de Prueba Azkin", target: "https://ejemplo-prueba.azkin.io" }],
+          findingIds: [],
+          isTest: true,
+        });
+      } catch (err) {
+        throw new ValidationError(`Error al enviar la notificación de prueba: ${getErrorMessage(err)}`);
+      }
+      return;
     }
 
     const dummyMonitor: IMonitor = {

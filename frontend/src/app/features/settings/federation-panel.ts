@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -25,7 +25,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
   selector: 'app-federation-panel',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-8">
       <!-- ================= CONFIGURACIÓN DE RED PROPIA ================= -->
@@ -435,6 +435,7 @@ export class FederationPanelComponent {
   readonly monitorService = inject(MonitorService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly generatedCode = signal<string | null>(null);
   readonly codeExpiresAt = signal<string>('');
@@ -571,6 +572,7 @@ export class FederationPanelComponent {
       next: (instance) => {
         this.toast.show(`Federación con "${instance.label}" enlazada exitosamente.`);
         this.joinForm = { code: '', peerLabel: '', ownLabel: '' };
+        this.cdr.markForCheck();
         // Gatillar auto-vinculación asíncrona de monitores coincidentes
         this.onAutoLink(instance);
       },

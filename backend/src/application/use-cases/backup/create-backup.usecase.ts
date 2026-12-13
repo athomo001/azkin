@@ -6,6 +6,15 @@ import { IAuditLogRepository } from "../../ports/repositories/audit-log-reposito
 import { INotificationRepository } from "../../ports/repositories/notification-repository";
 import { IUserRepository } from "../../ports/repositories/user-repository";
 import { BackupStrategy, IBackup, IBackupAdmin, IBackupViewer } from "../../../domain/entities/backup";
+import { IMonitorComponentRepository } from "../../ports/repositories/monitor-component-repository";
+import { IVulnerabilitySettingsRepository } from "../../ports/repositories/vulnerability-settings-repository";
+import { exportVulnerabilities } from "../../services/vulnerability-backup";
+
+/** Repositorios de las alertas de CVE, para la sección `vulnerabilities` del respaldo. */
+export interface BackupVulnerabilityRepos {
+  settings: IVulnerabilitySettingsRepository;
+  components: IMonitorComponentRepository;
+}
 
 export interface CreateBackupInput {
   userId: string;
@@ -30,6 +39,7 @@ export class CreateBackupUseCase {
     private readonly auditLog: IAuditLogRepository,
     private readonly notifications: INotificationRepository,
     private readonly users: IUserRepository,
+    private readonly vulnerabilities?: BackupVulnerabilityRepos,
   ) {}
 
   async execute(input: CreateBackupInput): Promise<CreateBackupOutput> {
@@ -84,6 +94,9 @@ export class CreateBackupUseCase {
         notifications: mappedNotifications,
         admins: mappedAdmins,
         viewers: mappedViewers,
+        ...(this.vulnerabilities
+          ? { vulnerabilities: await exportVulnerabilities(this.vulnerabilities.settings, this.vulnerabilities.components, monitorList) }
+          : {}),
       },
     });
 

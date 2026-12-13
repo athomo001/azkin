@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { z } from "zod";
 import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-type";
-import { renderTemplate, sampleTemplateContext } from "../../notifier/template-renderer";
+import { renderTemplate, sampleTemplateContext, sampleCveTemplateContext } from "../../notifier/template-renderer";
 import { alwaysBlockedTargetReason, describeBlockedEgress } from "../../../application/services/egress-policy";
 import { SECRET_MASK_PREFIX } from "../../../application/services/notification-secrets";
 
@@ -55,9 +55,10 @@ function validateTemplatesForType(
 ): void {
   if (!templates) return;
   const sample = sampleTemplateContext();
+  const cveSample = sampleCveTemplateContext();
 
   for (const [eventType, template] of Object.entries(templates)) {
-    const rendered = renderTemplate(template.body, sample);
+    const rendered = renderTemplate(template.body, eventType === "CVE_CRITICAL" ? cveSample : sample);
 
     if (type === "webhook") {
       try {

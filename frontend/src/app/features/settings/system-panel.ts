@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -48,7 +48,7 @@ interface MonitoringEngineSettings {
   selector: 'app-system-panel',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-6xl mx-auto space-y-6">
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">
@@ -242,7 +242,7 @@ interface MonitoringEngineSettings {
                   type="number"
                   [(ngModel)]="monitoringForm.degradedLatencyMs"
                   [placeholder]="
-                    $safeNavigationMigration(monitoringDefaults()?.degradedLatencyMs) + ''
+                    '' + (monitoringDefaults()?.degradedLatencyMs ?? '')
                   "
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
@@ -274,7 +274,7 @@ interface MonitoringEngineSettings {
                   type="number"
                   [(ngModel)]="monitoringForm.acceleratedIntervalSeconds"
                   [placeholder]="
-                    $safeNavigationMigration(monitoringDefaults()?.acceleratedIntervalSeconds) + ''
+                    '' + (monitoringDefaults()?.acceleratedIntervalSeconds ?? '')
                   "
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
@@ -306,7 +306,7 @@ interface MonitoringEngineSettings {
                 <input
                   type="number"
                   [(ngModel)]="monitoringForm.flapThreshold"
-                  [placeholder]="$safeNavigationMigration(monitoringDefaults()?.flapThreshold) + ''"
+                  [placeholder]="'' + (monitoringDefaults()?.flapThreshold ?? '')"
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
                 <button
@@ -339,7 +339,7 @@ interface MonitoringEngineSettings {
                   type="number"
                   [(ngModel)]="monitoringForm.flapWindowSeconds"
                   [placeholder]="
-                    $safeNavigationMigration(monitoringDefaults()?.flapWindowSeconds) + ''
+                    '' + (monitoringDefaults()?.flapWindowSeconds ?? '')
                   "
                   class="flex-1 bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
                 />
@@ -434,6 +434,7 @@ export class SystemPanelComponent {
   private readonly toast = inject(ToastService);
   private readonly notificationService = inject(NotificationService);
   private readonly systemService = inject(SystemService);
+  private readonly cdr = inject(ChangeDetectorRef);
   public readonly lang = inject(LanguageService);
 
   readonly generatedTlsKey = signal<string | null>(null);
@@ -529,6 +530,7 @@ export class SystemPanelComponent {
           flapWindowSeconds: res.flapWindowSeconds,
         };
         this.monitoringDefaults.set(res.defaults);
+        this.cdr.markForCheck();
       },
       error: () => {},
     });

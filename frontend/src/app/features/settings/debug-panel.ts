@@ -46,7 +46,7 @@ import { TooltipParam } from '../../shared/charts/tooltip-params';
   selector: 'app-debug-panel',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
       <!-- ======================= LISTA ======================= -->

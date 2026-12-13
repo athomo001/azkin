@@ -10,6 +10,10 @@ import { logger } from "../logger";
  */
 export class LogNotifier implements INotifier {
   async notify(event: NotificationEvent): Promise<void> {
+    if (event.eventType === "CVE_CRITICAL") {
+      logger.warn(`[ALERT] Canal ${event.notificationId} - ${event.cve.cveId} (${event.cve.score}) en ${event.monitors.map((m) => m.name).join(", ")}`);
+      return;
+    }
     logger.warn(
       `[ALERT] Canal ${event.notificationId} - "${event.monitor.name}" ${MonitorStatus[event.from]} -> ${MonitorStatus[event.to]} (${event.beat.msg ?? "sin mensaje"})`,
     );

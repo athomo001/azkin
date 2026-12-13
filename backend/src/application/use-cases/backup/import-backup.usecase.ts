@@ -9,6 +9,8 @@ import { IAuditLogRepository } from "../../ports/repositories/audit-log-reposito
 import { QuotaExceededError, ValidationError } from "../../../domain/errors/domain-error";
 import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-type";
 import crypto from "crypto";
+import { BackupVulnerabilityRepos } from "./create-backup.usecase";
+import { importVulnerabilities, VulnerabilityImportResult } from "../../services/vulnerability-backup";
 
 export interface ImportBackupInput {
   userId: string;
@@ -16,6 +18,7 @@ export interface ImportBackupInput {
   notifications?: unknown[];
   admins?: unknown[];
   viewers?: unknown[];
+  vulnerabilities?: unknown;
 }
 
 export interface ImportSectionResult {
@@ -33,6 +36,7 @@ export interface ImportBackupOutput {
   admins: ImportSectionResult;
   viewers: ImportSectionResult;
   notifications: ImportSectionResult;
+  vulnerabilities?: VulnerabilityImportResult;
 }
 
 // PasswordHash debe tener forma de hash bcrypt real (el formato que produce
@@ -114,6 +118,7 @@ export class ImportBackupUseCase {
     private readonly notifications: INotificationRepository,
     private readonly users: IUserRepository,
     private readonly auditLog: IAuditLogRepository,
+    private readonly vulnerabilities?: BackupVulnerabilityRepos,
   ) {}
 
   async execute(input: ImportBackupInput): Promise<ImportBackupOutput> {
@@ -122,6 +127,17 @@ export class ImportBackupUseCase {
     const viewers = await this.importViewers(input.viewers ?? [], admins.identifierToId);
     const notificationsResult = await this.importNotifications(input.notifications ?? [], input.userId);
     const { importedCount, updatedCount } = await this.importMonitors(input);
+    // Después de los monitores: los componentes se cuelgan de ellos por nombre y objetivo.
+    const vulnerabilities =
+      this.vulnerabilities && input.vulnerabilities !== undefined && input.vulnerabilities !== null
+        ? await importVulnerabilities(
+            input.vulnerabilities,
+            input.userId,
+            this.vulnerabilities.settings,
+            this.vulnerabilities.components,
+            await this.monitors.findAll(),
+          )
+        : undefined;
 
     await this.auditLog.record({
       actorId: input.userId,
@@ -132,6 +148,9 @@ export class ImportBackupUseCase {
         admins: { createdCount: admins.result.createdCount, updatedCount: admins.result.updatedCount },
         viewers: { createdCount: viewers.createdCount, updatedCount: viewers.updatedCount },
         notifications: { createdCount: notificationsResult.createdCount, updatedCount: notificationsResult.updatedCount },
+        ...(vulnerabilities
+          ? { vulnerabilities: { createdCount: vulnerabilities.createdCount, updatedCount: vulnerabilities.updatedCount } }
+          : {}),
       },
     });
 
@@ -141,6 +160,7 @@ export class ImportBackupUseCase {
       admins: admins.result,
       viewers,
       notifications: notificationsResult,
+      ...(vulnerabilities ? { vulnerabilities } : {}),
     };
   }
 

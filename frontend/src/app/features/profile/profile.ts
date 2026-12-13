@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, signal, inject, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -227,7 +227,7 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
       </main>
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {
@@ -248,6 +248,7 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
 })
 export class ProfileComponent {
   private readonly http = inject(HttpClient);
+  private readonly cdr = inject(ChangeDetectorRef);
   public readonly authService = inject(AuthService);
   public readonly lang = inject(LanguageService);
   public readonly themeService = inject(ThemeService);
@@ -288,6 +289,7 @@ export class ProfileComponent {
           this.authService.adoptSession(res);
           this.profileForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
           this.showToastFeedback('Contraseña actualizada exitosamente.');
+          this.cdr.markForCheck();
         },
         error: (err) => {
           this.showToastFeedback(extractApiErrorMessage(err, 'Error al cambiar la contraseña.'));

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -403,7 +403,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
       </div>
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {
@@ -428,6 +428,7 @@ export class MaintenancePanelComponent {
   readonly lang = inject(LanguageService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isEditing = signal(false);
   editingId: string | null = null;
@@ -521,6 +522,7 @@ export class MaintenancePanelComponent {
     this.editingWindowEndAt.set(null);
     this.submitAttempted.set(false);
     this.form = this.getEmptyForm();
+    this.cdr.markForCheck();
   }
 
   onEdit(window: IMaintenanceWindow): void {

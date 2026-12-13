@@ -501,8 +501,7 @@
                     [title]="
                       selectedMonitor()?.debugUntil
                         ? 'Modo debug hasta ' +
-                          ($safeNavigationMigration(selectedMonitor()?.debugUntil)
-                            | date: 'dd/MM HH:mm')
+                          ((selectedMonitor()?.debugUntil ?? null) | date: 'dd/MM HH:mm')
                         : 'Modo debug sin vencimiento'
                     "
                   >
@@ -708,8 +707,7 @@
               }}</span>
               <span class="text-2xl font-black text-orange-500 mt-0.5 block">
                 {{
-                  $safeNavigationMigration(selectedMonitor()?.uptime24h) !== null &&
-                  $safeNavigationMigration(selectedMonitor()?.uptime24h) !== undefined
+                  (selectedMonitor()?.uptime24h ?? null) !== null
                     ? (selectedMonitor()!.uptime24h! * 100).toFixed(2) + '%'
                     : '--'
                 }}
@@ -779,8 +777,7 @@
                     [class.text-emerald-500]="(selectedMonitor()?.certExpiry ?? 999) >= 30"
                   >
                     {{
-                      $safeNavigationMigration(selectedMonitor()?.certExpiry) !== null &&
-                      $safeNavigationMigration(selectedMonitor()?.certExpiry) !== undefined
+                      (selectedMonitor()?.certExpiry ?? null) !== null
                         ? selectedMonitor()!.certExpiry + ' ' + lang.t('monitor.detail.days')
                         : selectedMonitor()?.lastCheckedAt
                           ? lang.t('monitor.detail.unavailable')
@@ -826,8 +823,7 @@
                     [class.text-emerald-500]="(selectedMonitor()?.domainExpiry ?? 999) >= 60"
                   >
                     {{
-                      $safeNavigationMigration(selectedMonitor()?.domainExpiry) !== null &&
-                      $safeNavigationMigration(selectedMonitor()?.domainExpiry) !== undefined
+                      (selectedMonitor()?.domainExpiry ?? null) !== null
                         ? selectedMonitor()!.domainExpiry + ' ' + lang.t('monitor.detail.days')
                         : selectedMonitor()?.lastCheckedAt
                           ? lang.t('monitor.detail.unavailable')
@@ -1297,7 +1293,7 @@
               }}</span>
               <span class="text-2xl font-black text-orange-500 mt-1 block">
                 {{
-                  (getGroupUptime($safeNavigationMigration(selectedGroup()?.group)) * 100).toFixed(
+                  (getGroupUptime(selectedGroup()?.group ?? undefined) * 100).toFixed(
                     2
                   )
                 }}%

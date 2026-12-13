@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -503,7 +503,7 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
       (save)="onConfirmViewerPassword()"
     />
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {
@@ -530,6 +530,7 @@ export class ViewersPanelComponent {
   readonly lang = inject(LanguageService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isEditingViewer = signal(false);
   editingViewerId: string | null = null;
@@ -626,6 +627,7 @@ export class ViewersPanelComponent {
     this.isEditingViewer.set(false);
     this.editingViewerId = null;
     this.viewerForm = this.getEmptyViewerForm();
+    this.cdr.markForCheck();
   }
 
   onPromptChangeViewerPassword(viewer: IViewer): void {

@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  ChangeDetectorRef,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -27,7 +33,7 @@ import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
   selector: 'app-alerts-panel',
   standalone: true,
   imports: [CommonModule, FormsModule, EmojiPickerComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="grid grid-cols-1 xl:grid-cols-5 gap-8">
       <!-- Formulario de canal: layout de 2 columnas basado en el ancho real de la
@@ -317,7 +323,7 @@ import { EmojiPickerComponent } from '../../shared/components/emoji-picker';
 
                 <!-- Cheatsheet de variables clickeable -->
                 <div class="flex flex-wrap gap-1">
-                  @for (v of templateVariableChips; track v.name) {
+                  @for (v of activeVariableChips(); track v.name) {
                     <button
                       type="button"
                       (click)="insertAtCursor(v.token)"
@@ -545,6 +551,7 @@ export class AlertsPanelComponent {
   public readonly lang = inject(LanguageService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly isEditingChannel = signal(false);
   editingChannelId: string | null = null;
@@ -566,6 +573,25 @@ export class AlertsPanelComponent {
     detail: 'Ejemplo de detalle',
   };
 
+  private readonly cvePreviewSampleContext: Record<string, string> = {
+    cveId: 'CVE-2024-12345',
+    score: '9.8',
+    severity: 'CRITICAL',
+    vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+    product: 'nginx',
+    version: '1.18.0',
+    monitors: 'Monitor de ejemplo',
+    monitorCount: '1',
+    description: 'Ejemplo de descripción del CVE',
+    nvdUrl: 'https://nvd.nist.gov/vuln/detail/CVE-2024-12345',
+    kev: 'No',
+    epss: '42.0 %',
+    openCtiScore: 'N/D',
+    backportPossible: 'No',
+    escalation: 'Alerta nueva',
+    datetime: new Date().toISOString(),
+  };
+
   // ================= Cheatsheet de variables + selector de emojis =================
   readonly templateVariableChips = [
     'monitor',
@@ -577,6 +603,29 @@ export class AlertsPanelComponent {
     'ping',
     'detail',
   ].map((name) => ({ name, token: `{{${name}}}` }));
+
+  readonly cveVariableChips = [
+    'cveId',
+    'score',
+    'severity',
+    'vector',
+    'product',
+    'version',
+    'monitors',
+    'monitorCount',
+    'description',
+    'nvdUrl',
+    'kev',
+    'epss',
+    'backportPossible',
+    'escalation',
+  ].map((name) => ({ name, token: `{{${name}}}` }));
+
+  activeVariableChips() {
+    return this.channelForm.activeTemplateEvent === 'CVE_CRITICAL'
+      ? this.cveVariableChips
+      : this.templateVariableChips;
+  }
 
   readonly emojiOptions = [
     '🚨',
@@ -692,16 +741,22 @@ export class AlertsPanelComponent {
   }
 
   templateBodyPlaceholder(): string {
+    if (this.channelForm.activeTemplateEvent === 'CVE_CRITICAL') {
+      return this.channelForm.type === 'webhook'
+        ? '{"cve": "{{cveId}}", "score": "{{score}}", "monitors": "{{monitors}}"}'
+        : 'Mensaje con variables {{cveId}}, {{score}}, {{product}}, {{version}}, {{monitors}}...';
+    }
     return this.channelForm.type === 'webhook'
       ? '{"monitor": "{{monitor}}", "status": "{{status}}"}'
       : 'Mensaje con variables {{monitor}}, {{url}}, {{status}}...';
   }
 
   renderPreview(body: string): string {
-    return body.replace(
-      /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g,
-      (match, key: string) => this.previewSampleContext[key] ?? match,
-    );
+    const ctx =
+      this.channelForm.activeTemplateEvent === 'CVE_CRITICAL'
+        ? this.cvePreviewSampleContext
+        : this.previewSampleContext;
+    return body.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key: string) => ctx[key] ?? match);
   }
 
   setActiveTemplateField(el: HTMLInputElement | HTMLTextAreaElement): void {
@@ -765,6 +820,7 @@ export class AlertsPanelComponent {
     this.isEditingChannel.set(false);
     this.editingChannelId = null;
     this.channelForm = this.getEmptyChannelForm();
+    this.cdr.markForCheck();
   }
 
   onEditChannel(channel: INotificationChannel): void {

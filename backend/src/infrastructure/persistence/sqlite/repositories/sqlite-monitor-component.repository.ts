@@ -45,6 +45,7 @@ interface ComponentRow {
   match_os: number;
   version_drift: string | null;
   inherit_from_monitor_id: string | null;
+  cve_checked_cpe: string | null;
   first_seen_at: number;
   last_seen_at: number;
   confirmed_at: number | null;
@@ -105,6 +106,7 @@ function toDomain(row: ComponentRow): IMonitorComponent {
     matchOs: fromBool(row.match_os),
     versionDrift: drift ? { detectedVersion: drift.detectedVersion, detectedAt: new Date(drift.detectedAt) } : null,
     inheritFromMonitorId: row.inherit_from_monitor_id,
+    cveCheckedCpe: row.cve_checked_cpe,
     firstSeenAt: fromMsRequired(row.first_seen_at),
     lastSeenAt: fromMsRequired(row.last_seen_at),
     confirmedAt: fromMs(row.confirmed_at),
@@ -135,6 +137,7 @@ function patchColumns(patch: MonitorComponentPatch): Record<string, SqlValue | u
     match_os: patch.matchOs === undefined ? undefined : toBool(patch.matchOs),
     version_drift: patch.versionDrift === undefined ? undefined : driftToJson(patch.versionDrift),
     inherit_from_monitor_id: patch.inheritFromMonitorId === undefined ? undefined : patch.inheritFromMonitorId === null ? null : requireId(patch.inheritFromMonitorId, "inheritFromMonitorId"),
+    cve_checked_cpe: patch.cveCheckedCpe,
     first_seen_at: patch.firstSeenAt === undefined ? undefined : toMs(patch.firstSeenAt),
     last_seen_at: patch.lastSeenAt === undefined ? undefined : toMs(patch.lastSeenAt),
     confirmed_at: patch.confirmedAt === undefined ? undefined : toMs(patch.confirmedAt),

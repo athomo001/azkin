@@ -7,7 +7,7 @@ import { CommonModule } from '@angular/common';
   selector: 'app-skeleton-loader',
   standalone: true,
   imports: [CommonModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- Contenedor de n skeletons que simulan tarjetas de monitor durante la carga -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

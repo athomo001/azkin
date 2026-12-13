@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  ChangeDetectorRef,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -152,7 +158,7 @@ interface ApiKeyEntry {
       </div>
     }
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {
@@ -175,6 +181,7 @@ export class ApiKeysPanelComponent {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly apiKeys = signal<ApiKeyEntry[]>([]);
   readonly newlyCreatedApiKey = signal<{ plainKey: string; name: string } | null>(null);
@@ -206,6 +213,7 @@ export class ApiKeysPanelComponent {
         next: (res) => {
           this.newlyCreatedApiKey.set({ plainKey: res.plainKey, name: res.name });
           this.apiKeyForm = { name: '', canWrite: false };
+          this.cdr.markForCheck();
           this.loadApiKeys();
         },
         error: (err) => {

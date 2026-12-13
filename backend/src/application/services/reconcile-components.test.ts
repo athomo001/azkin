@@ -53,6 +53,7 @@ function stored(overrides: Partial<IMonitorComponent> = {}): IMonitorComponent {
     matchOs: false,
     versionDrift: null,
     inheritFromMonitorId: null,
+    cveCheckedCpe: null,
     firstSeenAt: T0,
     lastSeenAt: T0,
     confirmedAt: null,

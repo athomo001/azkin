@@ -18,7 +18,7 @@ import { ThemeModeAdminSummary } from '../../core/services/theme-mode.service';
   selector: 'app-theme-modes-panel',
   standalone: true,
   imports: [CommonModule],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-3xl mx-auto space-y-6">
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">

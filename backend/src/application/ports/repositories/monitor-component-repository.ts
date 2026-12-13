@@ -5,7 +5,16 @@ import { ComponentKind, ComponentStatus, IMonitorComponent } from "../../../doma
 /** Alta de un componente (detectado o manual). */
 export type NewMonitorComponent = Omit<
   IMonitorComponent,
-  "id" | "createdAt" | "updatedAt" | "versionHistory" | "missedRuns" | "versionDrift" | "confirmedAt" | "confirmedById" | "inheritFromMonitorId"
+  | "id"
+  | "createdAt"
+  | "updatedAt"
+  | "versionHistory"
+  | "missedRuns"
+  | "versionDrift"
+  | "confirmedAt"
+  | "confirmedById"
+  | "inheritFromMonitorId"
+  | "cveCheckedCpe"
 > &
   Partial<Pick<IMonitorComponent, "versionHistory" | "missedRuns" | "versionDrift" | "confirmedAt" | "confirmedById" | "inheritFromMonitorId">>;
 

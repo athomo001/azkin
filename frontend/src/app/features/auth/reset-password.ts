@@ -128,7 +128,7 @@ import { isPasswordStrong } from '../../core/utils/password-policy.util';
       </div>
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       @keyframes fade-in {

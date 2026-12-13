@@ -28,6 +28,9 @@ CREATE TABLE monitor_components (
   match_os                 INTEGER NOT NULL DEFAULT 0 CHECK (match_os IN (0, 1)),
   version_drift            TEXT    CHECK (version_drift IS NULL OR json_valid(version_drift)),
   inherit_from_monitor_id  TEXT    REFERENCES monitors (id) ON DELETE SET NULL,
+  -- CPE con el que ya se hizo la carga inicial de CVEs (spec 11 §5.2). Si el CPE cambia (otra
+  -- versión, otro vendor), la carga se repite.
+  cve_checked_cpe          TEXT,
   first_seen_at            INTEGER NOT NULL,
   last_seen_at             INTEGER NOT NULL,
   confirmed_at             INTEGER,

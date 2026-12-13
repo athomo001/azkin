@@ -6,8 +6,12 @@
  * aunque todavía no existe un checker que los produzca. DEGRADED sí tiene productor real
  * (ver ExecuteCheckUseCase: heurística post-caída y umbral de latencia alta).
  */
-export const ALERT_EVENT_TYPES = ["DOWN", "RECOVERED", "DEGRADED", "LATENCY_HIGH", "DEFACEMENT"] as const;
+export const STATUS_ALERT_EVENT_TYPES = ["DOWN", "RECOVERED", "DEGRADED", "LATENCY_HIGH", "DEFACEMENT"] as const;
 
+/** Eventos de estado de un monitor; `CVE_CRITICAL` es el de las alertas de CVE (spec 11 §5.4). */
+export const ALERT_EVENT_TYPES = [...STATUS_ALERT_EVENT_TYPES, "CVE_CRITICAL"] as const;
+
+export type StatusAlertEventType = (typeof STATUS_ALERT_EVENT_TYPES)[number];
 export type AlertEventType = (typeof ALERT_EVENT_TYPES)[number];
 
 export function isAlertEventType(value: unknown): value is AlertEventType {
