@@ -372,10 +372,10 @@ test("S11-21 carga: 500 monitores × 3 componentes frente a 200 CVEs mantiene el
         ["jquery", "jquery", "3.4.1"],
         ["wordpress", "wordpress", "6.4.2"],
       ] as const).entries()) {
-        const safeCid = (i * 10 + idx + 1).toString(16).padStart(24, "a");
+        const safeCid = `c${(i * 10 + idx + 1).toString(16).padStart(23, "0")}`;
         s.db.run(
-          `INSERT INTO monitor_components (id, monitor_id, kind, name, vendor, product, version, version_confidence, cpe, status, source, evidence, version_history, missed_runs, match_os, first_seen_at, last_seen_at)
-           VALUES (?, ?, 'application', ?, ?, ?, ?, 'exact', ?, 'auto', 'http_header', '[]', '[]', 0, 0, 0, 0)`,
+          `INSERT INTO monitor_components (id, monitor_id, kind, name, vendor, product, version, version_confidence, cpe, status, source, evidence, version_history, missed_runs, match_os, first_seen_at, last_seen_at, created_at, updated_at)
+           VALUES (?, ?, 'application', ?, ?, ?, ?, 'exact', ?, 'auto', 'http_header', '[]', '[]', 0, 0, 0, 0, 0, 0)`,
           [safeCid, id, prod, vendor, prod, ver, `cpe:2.3:a:${vendor}:${prod}:${ver}`],
         );
       }
