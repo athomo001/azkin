@@ -655,7 +655,10 @@ resúmenes y listados no cuentan monitores omitidos.
 
 **Persistencia.** Migraciones `002-vulnerabilities.sql` (componentes, programación, hallazgos,
 configuración singleton y caché de CPE, con FK en cascada al monitor), `003-euvd-source.sql`,
-`004-monitor-skip-cve.sql` y `005-finding-euvd-id.sql`. La API key de NVD y el token de OpenCTI se
+`004-monitor-skip-cve.sql`, `005-finding-euvd-id.sql` y `006-below-threshold-findings.sql`. Los CVE de severidad
+baja en adelante se guardan como hallazgos aunque estén bajo el umbral (sin avisos). Cuando la
+detección ve software nuevo o con otra versión, `RunVulnCheckUseCase.recheckInventory()` lo cruza al
+momento (solo carga inicial, sin ventanas) y resuelve lo que ya no aplica. La API key de NVD y el token de OpenCTI se
 guardan sellados y entran en la rotación de clave; los respaldos llevan la configuración y los
 componentes confirmados o ignorados.
 

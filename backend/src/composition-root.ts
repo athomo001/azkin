@@ -562,7 +562,14 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
     nvdApiKey = (await vulnerabilitySettingsRepo.get()).nvdApiKey;
     // La detección y la revisión de CVEs no se esperan entre sí: cada una se protege de solaparse.
     await Promise.all([
-      runFingerprints.execute(),
+      runFingerprints.execute().then((results) => {
+        // Software nuevo o con otra versión: se cruza ya, sin esperar la próxima revisión.
+        if (results.some((r) => r.inventoryChanged)) {
+          void runVulnCheck.recheckInventory().catch((err) => {
+            logger.error(`[Vulnerabilidades] Fallo inesperado al revisar el inventario: ${getErrorMessage(err)}`);
+          });
+        }
+      }),
       runVulnCheck.tick().catch((err) => {
         logger.error(`[Vulnerabilidades] Fallo inesperado en la revisión de CVEs: ${getErrorMessage(err)}`);
       }),

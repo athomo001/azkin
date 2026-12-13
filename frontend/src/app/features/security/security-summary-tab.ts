@@ -738,7 +738,7 @@ export class SecuritySummaryTabComponent {
   onSyncNow(s: IVulnerabilitySummary): void {
     this.confirm.ask(
       '¿Forzar la descarga de CVEs?',
-      `Azkin descargará ahora los CVE nuevos o modificados de ${this.sourcesLabel(s)} y los cruzará con el software detectado en tus sitios. La descarga programada sigue en su horario. Puede tardar unos minutos.`,
+      `Azkin descargará ahora los CVE nuevos o modificados de ${this.sourcesLabel(s)} y los cruzará con el software detectado en tus sitios. La siguiente descarga programada se cuenta desde ésta. Puede tardar unos minutos.`,
       () => this.startSync(),
     );
   }

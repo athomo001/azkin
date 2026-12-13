@@ -255,3 +255,19 @@ test("detección forzada: informa el avance, no admite otra a la vez y al termin
   assert.equal((await s.fingerprints.get(id(1)))?.lastRunAt !== null, true);
   s.db.close();
 });
+
+test("inventoryChanged: software nuevo o con otra versión sí; la misma versión otra vez no", async () => {
+  const s = setup();
+  addMonitor(s.db, id(1), "http");
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  await s.useCase.execute(T0);
+  const monitor = (await new SqliteMonitorRepository(s.db, PLAINTEXT_SECRETS).findById(id(1)))!;
+  const run = async (version: string) => {
+    s.fake.respond = () => ({ components: [nginx(version)], osContext: null, requestsMade: 1 });
+    return (await s.useCase.runOne(monitor, 20, T0)).inventoryChanged;
+  };
+  assert.equal(await run("1.24.0"), true, "nuevo");
+  assert.equal(await run("1.24.0"), false, "igual");
+  assert.equal(await run("1.26.0"), true, "otra versión");
+  s.db.close();
+});

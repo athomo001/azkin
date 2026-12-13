@@ -29,6 +29,8 @@ export interface FingerprintRunSummary {
   inserted: number;
   updated: number;
   gone: number;
+  /** Apareció software nuevo o cambió una versión: hay que cruzarlo de nuevo con los CVE. */
+  inventoryChanged?: boolean;
 }
 
 /** Avance de una detección forzada de todos los sitios (botón del panel). */
@@ -169,10 +171,16 @@ export class RunFingerprintsUseCase {
       });
       requestsMade = detected.requestsMade;
       const existing = await this.components.findByMonitor(monitor.id);
-      const { changes, goneIds } = reconcileComponents(monitor.id, existing, detected.components, now);
+      const { changes, goneIds, versionChangedIds } = reconcileComponents(monitor.id, existing, detected.components, now);
       await this.components.applyChanges(changes);
       if (goneIds.length > 0) await this.findings.resolveByComponents(goneIds, GONE_RESOLUTION_REASON);
-      Object.assign(summary, { success: true, inserted: changes.inserts.length, updated: changes.updates.length, gone: goneIds.length });
+      Object.assign(summary, {
+        success: true,
+        inserted: changes.inserts.length,
+        updated: changes.updates.length,
+        gone: goneIds.length,
+        inventoryChanged: changes.inserts.length > 0 || versionChangedIds.length > 0,
+      });
     } catch (err) {
       error = getErrorMessage(err);
       summary.error = error;
