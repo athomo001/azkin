@@ -50,6 +50,7 @@ const FIELDS: Record<string, { column: string; kind: FieldKind }> = {
   headers: { column: "headers", kind: "json" },
   userAgent: { column: "user_agent", kind: "text" },
   ignoreTls: { column: "ignore_tls", kind: "bool" },
+  skipCveAnalysis: { column: "skip_cve_analysis", kind: "bool" },
   sameHostAsAzkin: { column: "same_host_as_azkin", kind: "bool" },
   integrityEnabled: { column: "integrity_enabled", kind: "bool" },
   integrityProfile: { column: "integrity_profile", kind: "text" },
@@ -97,6 +98,7 @@ interface MonitorRow {
   headers: string;
   user_agent: string | null;
   ignore_tls: number;
+  skip_cve_analysis: number;
   same_host_as_azkin: number;
   integrity_enabled: number;
   integrity_profile: IMonitor["integrityProfile"] | null;
@@ -253,6 +255,7 @@ export class SqliteMonitorRepository implements IMonitorRepository {
       headers: this.secrets.openHeaders(fromJson<Record<string, string>>(row.headers, {})),
       userAgent: row.user_agent ?? undefined,
       ignoreTls: fromBool(row.ignore_tls),
+      skipCveAnalysis: fromBool(row.skip_cve_analysis),
       sameHostAsAzkin: fromBool(row.same_host_as_azkin),
       integrityEnabled: fromBool(row.integrity_enabled),
       integrityProfile: row.integrity_profile ?? undefined,
@@ -317,8 +320,32 @@ function toColumn(value: unknown, kind: FieldKind): SqlValue {
     case "jsonArray":
       return toJson(value);
     case "date":
-      return (value as Date).getTime();
+      return parseDateColumn(value);
     default:
       return String(value);
   }
+}
+
+/**
+ * Acepta tanto `Date` en memoria como cadenas ISO o milisegundos de un JSON deserializado
+ * (p. ej. al importar respaldos 1.x/2.0 donde `lastOutageStartedAt` llega como string).
+ */
+function parseDateColumn(value: unknown): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    if (Number.isNaN(ms)) throw new Error("Fecha inválida: no se puede guardar");
+    return ms;
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Fecha inválida: no se puede guardar");
+    return Math.trunc(value);
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const ms = Date.parse(trimmed);
+    if (Number.isNaN(ms)) throw new Error("Fecha inválida: no se puede guardar");
+    return ms;
+  }
+  throw new Error("Fecha inválida: no se puede guardar");
 }

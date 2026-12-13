@@ -9,7 +9,14 @@ import { IMonitorComponentRepository } from "../../ports/repositories/monitor-co
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IVulnerabilitySettingsRepository } from "../../ports/repositories/vulnerability-settings-repository";
 import { CveAlert, CveAlertTarget, ICveAlertSender } from "../../ports/services/cve-alert-sender";
-import { CveRecord, ICveSource, IKevCatalog, IOpenCtiClient, OpenCtiEnrichment } from "../../ports/services/cve-source";
+import {
+  CveQueryTooBroadError,
+  CveRecord,
+  ICveSource,
+  IKevCatalog,
+  IOpenCtiClient,
+  OpenCtiEnrichment,
+} from "../../ports/services/cve-source";
 import { CveAlertInfo } from "../../ports/services/notifier";
 import { ComponentIndex, indexComponents, isMatchable, matchCve, severityOf } from "../../services/cve-match";
 import { getErrorMessage } from "../../services/get-error-message";
@@ -49,6 +56,8 @@ export interface RunVulnCheckDeps {
   findings: ICveFindingRepository;
   monitors: IMonitorRepository;
   cveSource: ICveSource;
+  /** Fuente europea alternativa/respaldo (ENISA EUVD). */
+  euvdSource?: ICveSource;
   alertSender: ICveAlertSender;
   /** Destinatarios de `default_alert_email` (el correo global de alertas). */
   defaultRecipients: () => Promise<string[]>;
@@ -70,6 +79,17 @@ function productKey(component: IMonitorComponent): string | null {
   if (!component.cpe) return null;
   const f = component.cpe.split(/(?<!\\):/);
   return f.length >= 5 ? `${f[2]}:${f[3]}:${f[4]}` : null;
+}
+
+function latest(a: Date | null, b: Date | null): Date | null {
+  if (!a) return b;
+  if (!b) return a;
+  return a.getTime() >= b.getTime() ? a : b;
+}
+
+/** Agrega el hallazgo a la lista de avisos si todavía no está (NVD y EUVD pueden traer el mismo CVE). */
+function pushOnce(list: ICveFinding[], finding: ICveFinding): void {
+  if (!list.some((f) => f.id === finding.id)) list.push(finding);
 }
 
 function unescapeCpe(value: string): string {
@@ -112,9 +132,50 @@ export class RunVulnCheckUseCase {
       const pending: PendingAlerts = { fresh: [], initial: [], escalations: [] };
       const components = (await this.deps.components.findMatchable()).filter(isMatchable);
 
-      if (settings.nvdEnabled) {
-        await this.processWindow(settings, components, now, pending, result);
-        await this.processInitialLoads(settings, components, pending, result);
+      if (settings.nvdEnabled || (settings.euvdEnabled && this.deps.euvdSource)) {
+        const index = indexComponents(components);
+        let nvdWindowFailed = false;
+        if (settings.nvdEnabled) {
+          nvdWindowFailed = !(await this.processWindow(
+            "NVD",
+            this.deps.cveSource,
+            settings.nvdWindowEnd,
+            settings.vulnCheckIntervalHours,
+            (expected, end) => this.deps.settings.advanceNvdWindow(expected, end),
+            index,
+            settings.scoreThreshold,
+            now,
+            pending,
+            result,
+          ));
+        }
+
+        const shouldRunEuvd =
+          this.deps.euvdSource &&
+          settings.euvdEnabled &&
+          (!settings.nvdEnabled || settings.cveSourceMode === "both" || nvdWindowFailed);
+        if (shouldRunEuvd && this.deps.euvdSource) {
+          // Como respaldo de NVD, EUVD cubre desde donde quedó NVD: si NVD funcionó semanas desde
+          // la última vez que EUVD lo reemplazó, su cursor viejo pediría todo ese tramo de nuevo.
+          const euvdInitialCursor = nvdWindowFailed
+            ? latest(settings.euvdWindowEnd, settings.nvdWindowEnd)
+            : settings.euvdWindowEnd;
+          await this.processWindow(
+            "ENISA EUVD",
+            this.deps.euvdSource,
+            euvdInitialCursor,
+            settings.vulnCheckIntervalHours,
+            (expected, end) => this.deps.settings.advanceEuvdWindow(expected, end),
+            index,
+            settings.scoreThreshold,
+            now,
+            pending,
+            result,
+            settings.euvdWindowEnd,
+          );
+        }
+
+        await this.processInitialLoads(settings, components, nvdWindowFailed, pending, result);
       }
       await this.processKevCatalog(now, pending, result);
 
@@ -135,36 +196,42 @@ export class RunVulnCheckUseCase {
 
   /** §5.1: desde el fin de la ventana anterior (menos 15 min) hasta ahora, en tramos de 7 días. */
   private async processWindow(
-    settings: IVulnerabilitySettings,
-    components: IMonitorComponent[],
+    sourceLabel: string,
+    source: ICveSource,
+    cursorStart: Date | null,
+    intervalHours: number,
+    advanceCursor: (expected: Date | null, end: Date) => Promise<boolean>,
+    index: ComponentIndex,
+    threshold: number,
     now: Date,
     pending: PendingAlerts,
     result: VulnCheckResult,
-  ): Promise<void> {
-    const index = indexComponents(components);
-    let windowEnd = settings.nvdWindowEnd;
-    let from = windowEnd ?? new Date(now.getTime() - settings.vulnCheckIntervalHours * HOUR);
+    expectedLockCursor: Date | null = cursorStart,
+  ): Promise<boolean> {
+    let windowEnd = expectedLockCursor;
+    let from = cursorStart ?? new Date(now.getTime() - intervalHours * HOUR);
     if (now.getTime() - from.getTime() > NVD_MAX_WINDOW_MS) {
-      logger.warn(`[Vulnerabilidades] NVD tiene ${Math.round((now.getTime() - from.getTime()) / DAY)} días sin revisar: se pide en tramos de 7 días`);
+      logger.warn(`[Vulnerabilidades] ${sourceLabel} tiene ${Math.round((now.getTime() - from.getTime()) / DAY)} días sin revisar: se pide en tramos de 7 días`);
     }
     while (from.getTime() < now.getTime()) {
       const start = new Date(from.getTime() - NVD_WINDOW_OVERLAP_MS);
       const end = new Date(Math.min(now.getTime(), from.getTime() + NVD_MAX_WINDOW_MS));
       let records: CveRecord[];
       try {
-        records = await this.deps.cveSource.fetchModified(start, end);
+        records = await source.fetchModified(start, end);
       } catch (err) {
         // La ventana no avanza: la próxima corrida pide desde el último fin correcto.
-        result.errors.push(`NVD: ${getErrorMessage(err)}`);
-        return;
+        result.errors.push(`${sourceLabel}: ${getErrorMessage(err)}`);
+        return false;
       }
       result.cvesFetched += records.length;
-      await this.processRecords(records, index, settings.scoreThreshold, pending.fresh, pending, result);
-      if (!(await this.deps.settings.advanceNvdWindow(windowEnd, end))) return; // otra réplica la tomó
+      await this.processRecords(records, index, threshold, pending.fresh, pending, result);
+      if (!(await advanceCursor(windowEnd, end))) return true; // otra réplica la tomó
       result.window = { start: result.window?.start ?? start, end };
       windowEnd = end;
       from = end;
     }
+    return true;
   }
 
   /** Cruza los CVE con el inventario, guarda los hallazgos y anota qué avisar. */
@@ -176,22 +243,44 @@ export class RunVulnCheckUseCase {
     pending: PendingAlerts,
     result: VulnCheckResult,
     onMatch?: (component: IMonitorComponent, findingId: string) => void,
+    onBelowThresholdMatch?: (component: IMonitorComponent, cveId: string) => void,
   ): Promise<void> {
+    const euvdPairs = records
+      .filter((r): r is CveRecord & { euvdId: string } => Boolean(r.euvdId && r.euvdId !== r.cveId))
+      .map((r) => ({ cveId: r.cveId, euvdId: r.euvdId }));
+    if (euvdPairs.length > 0) {
+      await this.deps.findings.attachEuvdIds(euvdPairs);
+    }
+
     for (const [i, record] of records.entries()) {
       if (i > 0 && i % RECORDS_PER_SLICE === 0) await yieldToEventLoop();
-      if (!record.best || record.best.score < threshold) continue;
-      for (const component of matchCve(record, components)) {
+      let matched = matchCve(record, components);
+      if (matched.length === 0) continue;
+      if (record.source === "euvd") {
+        matched = await this.supplementNvdFindings(record, matched, pending, onMatch);
+        if (matched.length === 0) continue;
+      }
+      if (!record.best || record.best.score < threshold) {
+        if (onBelowThresholdMatch) {
+          for (const component of matched) {
+            onBelowThresholdMatch(component, record.cveId);
+          }
+        }
+        continue;
+      }
+      for (const component of matched) {
         const { finding, previous } = await this.deps.findings.upsert({
           monitorId: component.monitorId,
           componentId: component.id,
           cveId: record.cveId,
+          euvdId: record.euvdId ?? null,
           score: record.best.score,
           scoreSource: record.best.source,
           cvssVersion: record.best.cvssVersion,
           vector: record.best.vector,
           description: record.description,
           kev: record.kev || (this.kevIds?.has(record.cveId) ?? false),
-          epssScore: null,
+          epssScore: record.epssScore ?? null,
           backportPossible: component.osContext !== null,
           source: record.source,
           publishedAt: record.publishedAt,
@@ -200,13 +289,13 @@ export class RunVulnCheckUseCase {
         result.findingsUpserted++;
         onMatch?.(component, finding.id);
         if (!previous) {
-          freshList.push(finding);
+          pushOnce(freshList, finding);
         } else if (previous.status === "resolved") {
-          freshList.push(...(await this.deps.findings.reopenResolved([finding.id])));
+          for (const reopened of await this.deps.findings.reopenResolved([finding.id])) pushOnce(freshList, reopened);
         } else if (finding.status === "ignored") {
           continue;
         } else if (!finding.notifiedAt) {
-          freshList.push(finding);
+          pushOnce(freshList, finding);
         } else if (!previous.kev && finding.kev) {
           pending.escalations.push({ finding, reason: "kev" });
         } else if (previous.score < threshold && finding.score >= threshold) {
@@ -217,6 +306,54 @@ export class RunVulnCheckUseCase {
   }
 
   /**
+   * Un registro de ENISA EUVD sobre un hallazgo que ya vino de NVD no reemplaza la puntuación, el
+   * vector ni la descripción de NVD (la fuente principal): solo suma lo que NVD no trae (código
+   * EUVD, KEV, EPSS), aunque su puntuación quede bajo el umbral, y no vuelve a avisar. Devuelve los
+   * componentes que no tenían hallazgo de NVD, que siguen el camino normal.
+   */
+  private async supplementNvdFindings(
+    record: CveRecord,
+    matched: IMonitorComponent[],
+    pending: PendingAlerts,
+    onMatch?: (component: IMonitorComponent, findingId: string) => void,
+  ): Promise<IMonitorComponent[]> {
+    const fromNvd = new Map(
+      (await this.deps.findings.find({ cveId: record.cveId }))
+        .filter((f) => f.source === "nvd")
+        .map((f) => [f.monitorId, f] as const),
+    );
+    if (fromNvd.size === 0) return matched;
+    const rest: IMonitorComponent[] = [];
+    for (const component of matched) {
+      const finding = fromNvd.get(component.monitorId);
+      if (!finding) {
+        rest.push(component);
+        continue;
+      }
+      const kev = record.kev && !finding.kev;
+      const epss = finding.epssScore === null && record.epssScore != null ? record.epssScore : undefined;
+      if (kev || epss !== undefined) {
+        await this.deps.findings.applyEnrichment(finding.id, { kev: kev || undefined, epssScore: epss });
+        // La copia que ya espera su aviso en esta corrida (de NVD) sale con los datos sumados.
+        for (const queued of [...pending.fresh, ...pending.initial].filter((f) => f.id === finding.id)) {
+          if (epss !== undefined) queued.epssScore = epss;
+          if (kev) queued.kev = true;
+        }
+        if (epss !== undefined) finding.epssScore = epss;
+        if (kev) {
+          finding.kev = true;
+          const active = finding.status === "open" || finding.status === "acknowledged";
+          if (active && finding.notifiedAt && !pending.escalations.some((e) => e.finding.id === finding.id)) {
+            pending.escalations.push({ finding, reason: "kev" });
+          }
+        }
+      }
+      onMatch?.(component, finding.id);
+    }
+    return rest;
+  }
+
+  /**
    * §5.2: los componentes que nunca se revisaron con su CPE actual piden el historial de su
    * producto una vez. Lo que encuentran va a una alerta resumen; los hallazgos del componente que
    * ya no están en el rango de su versión se resuelven (§5.3).
@@ -224,6 +361,7 @@ export class RunVulnCheckUseCase {
   private async processInitialLoads(
     settings: IVulnerabilitySettings,
     components: IMonitorComponent[],
+    nvdWindowFailed: boolean,
     pending: PendingAlerts,
     result: VulnCheckResult,
   ): Promise<void> {
@@ -234,28 +372,84 @@ export class RunVulnCheckUseCase {
       if (!key) continue;
       byProduct.set(key, [...(byProduct.get(key) ?? []), component]);
     }
+    const useNvd = settings.nvdEnabled;
+    const useEuvdAlways = Boolean(this.deps.euvdSource && settings.euvdEnabled && (!useNvd || settings.cveSourceMode === "both"));
+    const useEuvdFallback = Boolean(this.deps.euvdSource && settings.euvdEnabled && useNvd && settings.cveSourceMode === "fallback");
+
     let done = 0;
     for (const [key, group] of byProduct) {
       if (done >= INITIAL_LOADS_PER_RUN) break;
       const [part, vendor, product] = key.split(":");
-      let records: CveRecord[];
-      try {
-        records = await this.deps.cveSource.fetchByProduct(part as "a" | "o" | "h", unescapeCpe(vendor), unescapeCpe(product));
-      } catch (err) {
-        result.errors.push(`NVD (carga inicial de ${group[0].name}): ${getErrorMessage(err)}`);
-        return;
+      const unVendor = unescapeCpe(vendor);
+      const unProduct = unescapeCpe(product);
+      const collected = new Map<string, CveRecord>();
+      let anySucceeded = false;
+      let nvdFailed = nvdWindowFailed;
+
+      if (useNvd && !nvdWindowFailed) {
+        try {
+          for (const rec of await this.deps.cveSource.fetchByProduct(part as "a" | "o" | "h", unVendor, unProduct)) {
+            collected.set(rec.cveId, rec);
+          }
+          anySucceeded = true;
+        } catch (err) {
+          nvdFailed = true;
+          result.errors.push(`NVD (carga inicial de ${group[0].name}): ${getErrorMessage(err)}`);
+          if (!useEuvdAlways && !useEuvdFallback) return;
+        }
       }
+
+      if (this.deps.euvdSource && (useEuvdAlways || (useEuvdFallback && nvdFailed))) {
+        try {
+          for (const rec of await this.deps.euvdSource.fetchByProduct(part as "a" | "o" | "h", unVendor, unProduct)) {
+            const existing = collected.get(rec.cveId);
+            if (!existing) {
+              collected.set(rec.cveId, rec);
+            } else {
+              // En modo paralelo conserva el registro de NVD y fusiona el código europeo EUVD (+ EPSS/KEV si faltaban).
+              if (rec.euvdId && !existing.euvdId) existing.euvdId = rec.euvdId;
+              if (!existing.best && rec.best) existing.best = rec.best;
+              if (rec.kev) existing.kev = true;
+              if (existing.epssScore === undefined || existing.epssScore === null) {
+                existing.epssScore = rec.epssScore ?? null;
+              }
+            }
+          }
+          anySucceeded = true;
+        } catch (err) {
+          result.errors.push(`ENISA EUVD (carga inicial de ${group[0].name}): ${getErrorMessage(err)}`);
+          // Un producto con demasiados resultados queda pendiente sin frenar a los demás; una caída
+          // de EUVD sí corta la carga inicial hasta la próxima corrida.
+          if (!anySucceeded && !(err instanceof CveQueryTooBroadError)) return;
+        }
+      }
+
+      if (!anySucceeded) continue;
+      const records = [...collected.values()];
       done++;
       result.initialLoads++;
       result.cvesFetched += records.length;
       const matchedByComponent = new Map<string, Set<string>>();
-      await this.processRecords(records, indexComponents(group), settings.scoreThreshold, pending.initial, pending, result, (component, findingId) => {
-        matchedByComponent.set(component.id, (matchedByComponent.get(component.id) ?? new Set()).add(findingId));
-      });
+      const matchedCvesByComponent = new Map<string, Set<string>>();
+      await this.processRecords(
+        records,
+        indexComponents(group),
+        settings.scoreThreshold,
+        pending.initial,
+        pending,
+        result,
+        (component, findingId) => {
+          matchedByComponent.set(component.id, (matchedByComponent.get(component.id) ?? new Set()).add(findingId));
+        },
+        (component, cveId) => {
+          matchedCvesByComponent.set(component.id, (matchedCvesByComponent.get(component.id) ?? new Set()).add(cveId));
+        },
+      );
       for (const component of group) {
         const still = matchedByComponent.get(component.id) ?? new Set<string>();
+        const stillCves = matchedCvesByComponent.get(component.id) ?? new Set<string>();
         const stale = (await this.deps.findings.find({ componentIds: [component.id], statuses: ["open", "acknowledged"] })).filter(
-          (f) => !still.has(f.id),
+          (f) => !still.has(f.id) && !stillCves.has(f.cveId),
         );
         if (stale.length > 0) {
           await this.deps.findings.resolveMany(
@@ -370,7 +564,9 @@ export class RunVulnCheckUseCase {
         epssScore: top.epssScore,
         openCtiScore: extra?.score != null && extra.score > top.score ? extra.score : null,
         backportPossible: findings.some((f) => f.backportPossible),
-        nvdUrl: `https://nvd.nist.gov/vuln/detail/${top.cveId}`,
+        nvdUrl: top.cveId.startsWith("EUVD-")
+          ? `https://euvd.enisa.europa.eu/vulnerability/${top.cveId}`
+          : `https://nvd.nist.gov/vuln/detail/${top.cveId}`,
         escalation,
       };
     };

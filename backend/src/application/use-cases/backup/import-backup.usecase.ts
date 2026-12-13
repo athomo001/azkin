@@ -11,6 +11,7 @@ import { ALERT_EVENT_TYPES } from "../../../domain/value-objects/alert-event-typ
 import crypto from "crypto";
 import { BackupVulnerabilityRepos } from "./create-backup.usecase";
 import { importVulnerabilities, VulnerabilityImportResult } from "../../services/vulnerability-backup";
+import { applySkipCveTransition, MonitorVulnCleanup } from "../../services/monitor-vuln-cleanup";
 
 export interface ImportBackupInput {
   userId: string;
@@ -119,6 +120,7 @@ export class ImportBackupUseCase {
     private readonly users: IUserRepository,
     private readonly auditLog: IAuditLogRepository,
     private readonly vulnerabilities?: BackupVulnerabilityRepos,
+    private readonly vulnCleanup?: MonitorVulnCleanup,
   ) {}
 
   async execute(input: ImportBackupInput): Promise<ImportBackupOutput> {
@@ -362,6 +364,7 @@ export class ImportBackupUseCase {
           } else {
             this.scheduler.unschedule(updated.id);
           }
+          await applySkipCveTransition(this.vulnCleanup, updated.id, Boolean(found.skipCveAnalysis), Boolean(updated.skipCveAnalysis));
           updatedCount++;
         }
       } else {

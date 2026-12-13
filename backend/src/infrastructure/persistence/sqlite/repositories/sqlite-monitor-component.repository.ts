@@ -189,8 +189,19 @@ export class SqliteMonitorComponentRepository implements IMonitorComponentReposi
     return this.db.all<ComponentRow>(sql, params).map(toDomain);
   }
 
+  async resetCveChecksByMonitor(monitorId: string): Promise<number> {
+    const key = normalizeId(monitorId);
+    if (!key) return 0;
+    return this.db.run("UPDATE monitor_components SET cve_checked_cpe = NULL, updated_at = ? WHERE monitor_id = ?", [this.now(), key]).changes;
+  }
+
   async findMatchable(): Promise<IMonitorComponent[]> {
-    return this.find({ statuses: [...MATCHABLE_COMPONENT_STATUSES] });
+    const sql = `SELECT c.* FROM monitor_components c
+      JOIN monitors m ON m.id = c.monitor_id
+      WHERE c.status IN (${MATCHABLE_COMPONENT_STATUSES.map(() => "?").join(", ")})
+        AND m.skip_cve_analysis = 0
+      ORDER BY c.monitor_id, c.kind, c.name, c.version`;
+    return this.db.all<ComponentRow>(sql, [...MATCHABLE_COMPONENT_STATUSES]).map(toDomain);
   }
 
   async create(data: NewMonitorComponent): Promise<IMonitorComponent> {
@@ -234,7 +245,10 @@ export class SqliteMonitorComponentRepository implements IMonitorComponentReposi
 
   async countByStatus(): Promise<Record<ComponentStatus, number>> {
     const counts = Object.fromEntries(COMPONENT_STATUSES.map((s) => [s, 0])) as Record<ComponentStatus, number>;
-    for (const row of this.db.all<{ status: ComponentStatus; n: number }>("SELECT status, count(*) AS n FROM monitor_components GROUP BY status")) {
+    const sql = `SELECT c.status, count(*) AS n FROM monitor_components c
+      JOIN monitors m ON m.id = c.monitor_id AND m.skip_cve_analysis = 0
+      GROUP BY c.status`;
+    for (const row of this.db.all<{ status: ComponentStatus; n: number }>(sql)) {
       counts[row.status] = row.n;
     }
     return counts;

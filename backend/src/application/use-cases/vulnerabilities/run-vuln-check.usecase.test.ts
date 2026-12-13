@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { NewMonitorComponent } from "../../ports/repositories/monitor-component-repository";
 import { CveAlert, ICveAlertSender } from "../../ports/services/cve-alert-sender";
-import { CveRecord, ICveSource, IKevCatalog, IOpenCtiClient } from "../../ports/services/cve-source";
+import { CveQueryTooBroadError, CveRecord, ICveSource, IKevCatalog, IOpenCtiClient } from "../../ports/services/cve-source";
 import { PLAINTEXT_SECRETS } from "../../../infrastructure/persistence/stored-secrets";
 import { SqliteDb } from "../../../infrastructure/persistence/sqlite/sqlite-db";
 import { SqliteCveFindingRepository } from "../../../infrastructure/persistence/sqlite/repositories/sqlite-cve-finding.repository";
@@ -63,6 +63,7 @@ class FakeSender implements ICveAlertSender {
 interface Setup {
   db: SqliteDb;
   source: FakeSource;
+  euvd: FakeSource;
   sender: FakeSender;
   useCase: RunVulnCheckUseCase;
   settings: SqliteVulnerabilitySettingsRepository;
@@ -82,6 +83,7 @@ function setup(extra: { kev?: IKevCatalog; openCti?: IOpenCtiClient } = {}): Set
     ]);
   }
   const source = new FakeSource();
+  const euvd = new FakeSource();
   const sender = new FakeSender();
   const settings = new SqliteVulnerabilitySettingsRepository(db, PLAINTEXT_SECRETS);
   const components = new SqliteMonitorComponentRepository(db);
@@ -92,13 +94,14 @@ function setup(extra: { kev?: IKevCatalog; openCti?: IOpenCtiClient } = {}): Set
     findings,
     monitors: new SqliteMonitorRepository(db, PLAINTEXT_SECRETS),
     cveSource: source,
+    euvdSource: euvd,
     alertSender: sender,
     defaultRecipients: async () => ["alertas@azkin.test"],
     timeZone: "UTC",
     kevCatalog: extra.kev,
     openCti: extra.openCti,
   });
-  return { db, source, sender, useCase, settings, components, findings };
+  return { db, source, euvd, sender, useCase, settings, components, findings };
 }
 
 function nginx(monitorId: string, version = "1.24.0", overrides: Partial<NewMonitorComponent> = {}): NewMonitorComponent {
@@ -400,5 +403,145 @@ test("S11-21 carga: 500 monitores × 3 componentes frente a 200 CVEs mantiene el
   const p99Ms = loop.percentile(99) / 1e6;
   assert.ok(res && res.findingsUpserted === 500, `Esperados 500 hallazgos, obtenidos ${res?.findingsUpserted}`);
   assert.ok(p99Ms < 50, `Event loop p99 excedido: ${p99Ms.toFixed(2)} ms`);
+  s.db.close();
+});
+
+test("EUVD: modo fallback solo consulta EUVD si NVD falla; modo solo-EUVD y modo both funcionan independientes", async () => {
+  const s = setup();
+  const comp = await s.components.create(nginx(WEB1));
+  await s.components.update(comp.id, { cveCheckedCpe: comp.cpe });
+
+  // 1) Ambos habilitados en 'fallback' y NVD sano: NO consulta EUVD.
+  await s.settings.update({ updatedById: ADMIN, enabled: true, nvdEnabled: true, euvdEnabled: true, cveSourceMode: "fallback" });
+  s.source.modified = [cve("CVE-2026-10001")];
+  s.euvd.modified = [cve("EUVD-2026-20001", { source: "euvd", best: { score: 9.5, source: "euvd", cvssVersion: "4.0", vector: "CVSS:4.0/AV:N" } })];
+  await s.useCase.run(NOW);
+  assert.equal(s.source.windows.length, 1);
+  assert.equal(s.euvd.windows.length, 0);
+
+  // 2) NVD cae en 'fallback': EUVD toma la posta y guarda el hallazgo EUVD-*.
+  s.source.failWindow = true;
+  await s.useCase.run(new Date(NOW.getTime() + 2 * HOUR));
+  assert.equal(s.euvd.windows.length, 1);
+  const afterFallback = await s.findings.find();
+  assert.ok(afterFallback.some((f) => f.cveId === "EUVD-2026-20001" && f.source === "euvd"));
+
+  // 3) Solo EUVD (NVD apagado).
+  await s.settings.update({ updatedById: ADMIN, nvdEnabled: false, euvdEnabled: true });
+  await s.useCase.run(new Date(NOW.getTime() + 4 * HOUR));
+  assert.equal(s.euvd.windows.length, 2);
+
+  // 4) Modo 'both': corre NVD + EUVD en paralelo y conserva el código europeo euvdId.
+  s.source.failWindow = false;
+  await s.settings.update({ updatedById: ADMIN, nvdEnabled: true, euvdEnabled: true, cveSourceMode: "both" });
+  s.euvd.modified = [
+    cve("CVE-2026-10001", { euvdId: "EUVD-2026-11111", source: "euvd", best: { score: 9.8, source: "euvd", cvssVersion: "3.1", vector: "CVSS:3.1/AV:N" } }),
+    cve("CVE-LOW-2026", { euvdId: "EUVD-2026-22222", source: "euvd", best: { score: 6.5, source: "euvd", cvssVersion: "3.1", vector: "CVSS:3.1/AV:N" } }),
+  ];
+  await s.useCase.run(new Date(NOW.getTime() + 6 * HOUR));
+  assert.equal(s.euvd.windows.length, 3);
+  const withEuvd = (await s.findings.find({ cveId: "CVE-2026-10001" }))[0];
+  assert.equal(withEuvd?.euvdId, "EUVD-2026-11111");
+
+  // 5) Al subir el umbral y re-correr carga inicial, los hallazgos previos bajo el nuevo umbral
+  //    conservan su estado abierto y reciben igualmente su código europeo euvdId.
+  await s.components.update(comp.id, { cveCheckedCpe: null });
+  await s.settings.update({ updatedById: ADMIN, scoreThreshold: 9.9 });
+  s.source.byProduct = [cve("CVE-2026-33333", { best: { score: 6.5, source: "nvd_primary", cvssVersion: "3.1", vector: "CVSS:3.1/AV:N" } })];
+  s.euvd.byProduct = [cve("CVE-2026-33333", { euvdId: "EUVD-2026-33333", source: "euvd", best: { score: 6.5, source: "euvd", cvssVersion: "3.1", vector: "CVSS:3.1/AV:N" } })];
+  const lowExisting = (await s.findings.upsert({
+    monitorId: WEB1,
+    componentId: comp.id,
+    cveId: "CVE-2026-33333",
+    score: 6.5,
+    scoreSource: "nvd_primary",
+    cvssVersion: "3.1",
+    vector: "CVSS:3.1/AV:N",
+    description: "Bajo umbral",
+    kev: false,
+    epssScore: null,
+    backportPossible: false,
+    source: "nvd",
+    publishedAt: NOW,
+    lastModifiedAt: NOW,
+  })).finding;
+  await s.useCase.run(new Date(NOW.getTime() + 8 * HOUR));
+  const afterRaise = await s.findings.findById(lowExisting.id);
+  assert.equal(afterRaise?.status, "open");
+  assert.equal(afterRaise?.euvdId, "EUVD-2026-33333");
+  s.db.close();
+});
+
+test("QA-065: en modo 'both' EUVD no pisa los datos de NVD ni duplica el aviso; suma KEV y EPSS aunque su puntuación quede bajo el umbral", async () => {
+  const s = setup();
+  await checked(s, nginx(WEB1));
+  await s.settings.update({ updatedById: ADMIN, enabled: true, nvdEnabled: true, euvdEnabled: true, cveSourceMode: "both", scoreThreshold: 9 });
+  s.source.modified = [cve("CVE-2026-10001", { description: "Texto de NVD" })];
+  s.euvd.modified = [
+    cve("CVE-2026-10001", {
+      euvdId: "EUVD-2026-11111",
+      source: "euvd",
+      description: "Texto de EUVD",
+      kev: true,
+      epssScore: 0.42,
+      best: { score: 5.1, source: "euvd", cvssVersion: "4.0", vector: "CVSS:4.0/AV:L" },
+    }),
+  ];
+  const result = await s.useCase.run(NOW);
+  assert.equal(result?.alertsSent, 1, "una sola alerta por el CVE");
+  assert.equal(s.sender.alerts.length, 1);
+  assert.equal(s.sender.alerts[0].alert.cve.kev, true, "el aviso de NVD sale con la marca KEV de EUVD");
+
+  const [finding] = await s.findings.find({ cveId: "CVE-2026-10001" });
+  assert.equal(finding.source, "nvd");
+  assert.equal(finding.score, 9.8);
+  assert.equal(finding.scoreSource, "nvd_primary");
+  assert.equal(finding.vector, "CVSS:3.1/AV:N");
+  assert.equal(finding.description, "Texto de NVD");
+  assert.equal(finding.euvdId, "EUVD-2026-11111");
+  assert.equal(finding.kev, true);
+  assert.equal(finding.epssScore, 0.42);
+  s.db.close();
+});
+
+test("QA-075: en 'fallback', EUVD arranca desde donde quedó NVD y no desde su cursor viejo", async () => {
+  const s = setup();
+  await checked(s, nginx(WEB1));
+  const oldEuvd = new Date(NOW.getTime() - 30 * 24 * HOUR);
+  const recentNvd = new Date(NOW.getTime() - 3 * HOUR);
+  await s.settings.update({ updatedById: ADMIN, enabled: true, nvdEnabled: true, euvdEnabled: true, cveSourceMode: "fallback" });
+  assert.ok(await s.settings.advanceEuvdWindow(null, oldEuvd));
+  assert.ok(await s.settings.advanceNvdWindow(null, recentNvd));
+  s.source.failWindow = true;
+  await s.useCase.run(NOW);
+  assert.equal(s.euvd.windows.length, 1, "un solo tramo, no 30 días en tramos de 7");
+  assert.equal(s.euvd.windows[0].start.getTime(), recentNvd.getTime() - 15 * 60 * 1000);
+  assert.equal((await s.settings.get()).euvdWindowEnd?.getTime(), NOW.getTime());
+  s.db.close();
+});
+
+test("QA-066: un producto demasiado amplio en EUVD queda pendiente sin frenar la carga inicial de los demás", async () => {
+  const s = setup();
+  await s.components.create(nginx(WEB1));
+  await s.components.create({
+    ...nginx(WEB2, "2.4.58"),
+    name: "Apache",
+    vendor: "apache",
+    product: "http_server",
+    cpe: "cpe:2.3:a:apache:http_server:2.4.58:*:*:*:*:*:*:*",
+    detectionKey: "apache:http_server",
+  });
+  await s.settings.update({ updatedById: ADMIN, enabled: true, nvdEnabled: false, euvdEnabled: true });
+  s.euvd.fetchByProduct = async (part: string, vendor: string, product: string) => {
+    s.euvd.products.push(`${part}:${vendor}:${product}`);
+    if (product === "nginx") throw new CveQueryTooBroadError("demasiados resultados");
+    return [];
+  };
+  const result = await s.useCase.run(NOW);
+  assert.equal(s.euvd.products.length, 2, "siguió con el segundo producto");
+  assert.equal(result?.initialLoads, 1);
+  const comps = await s.components.find();
+  assert.equal(comps.find((c) => c.product === "nginx")?.cveCheckedCpe, null, "nginx queda pendiente");
+  assert.ok(comps.find((c) => c.product === "http_server")?.cveCheckedCpe);
   s.db.close();
 });

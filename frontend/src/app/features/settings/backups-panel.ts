@@ -10,9 +10,10 @@ import { FileDownloadService } from '../../core/services/file-download.service';
 import { MonitorService } from '../../core/services/monitor.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ConfirmService } from '../../core/services/confirm.service';
+import { VulnerabilityService } from '../../core/services/vulnerability.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
-const BACKUP_PASSPHRASE_MIN_LENGTH = 12;
+const BACKUP_PASSPHRASE_MIN_LENGTH = 6;
 
 function isEncryptedBackup(data: unknown): boolean {
   return (
@@ -54,7 +55,12 @@ interface BackupImportResult {
   admins: ImportSectionResult;
   viewers: ImportSectionResult;
   notifications: ImportSectionResult;
-  tlsConfig: { applied: boolean; skippedReason?: string };
+  vulnerabilities?: {
+    settingsRestored: boolean;
+    createdCount: number;
+    updatedCount: number;
+    errors: { index: number; message: string }[];
+  };
 }
 
 interface PurgePreview {
@@ -279,19 +285,28 @@ interface PurgeResult {
                     >
                   }
                 </p>
-                <p class="text-zinc-500">
-                  TLS:
-                  {{
-                    result.tlsConfig.applied
-                      ? 'restaurado'
-                      : result.tlsConfig.skippedReason || 'no aplicado'
-                  }}
-                </p>
+                @if (result.vulnerabilities; as vuln) {
+                  <p class="text-zinc-300">
+                    Vulnerabilidades:
+                    <span class="font-bold text-emerald-500">{{ vuln.createdCount }}</span>
+                    componentes nuevos,
+                    <span class="font-bold text-orange-400">{{ vuln.updatedCount }}</span>
+                    actualizados · ajustes
+                    {{ vuln.settingsRestored ? 'restaurados' : 'sin cambios' }}
+                    @if (vuln.errors.length > 0) {
+                      ·
+                      <span class="font-bold text-rose-500"
+                        >{{ vuln.errors.length }} con error</span
+                      >
+                    }
+                  </p>
+                }
 
                 @if (
                   result.admins.errors.length > 0 ||
                   result.viewers.errors.length > 0 ||
-                  result.notifications.errors.length > 0
+                  result.notifications.errors.length > 0 ||
+                  (result.vulnerabilities?.errors?.length ?? 0) > 0
                 ) {
                   <div class="max-h-32 overflow-y-auto space-y-1 border-t border-zinc-900 pt-2">
                     @for (e of result.admins.errors; track $index) {
@@ -307,6 +322,12 @@ interface PurgeResult {
                     @for (e of result.notifications.errors; track $index) {
                       <p class="text-rose-400 font-mono text-[10px]">
                         Canal #{{ e.index + 1 }}: {{ e.message }}
+                      </p>
+                    }
+                    @for (e of result.vulnerabilities?.errors ?? []; track $index) {
+                      <p class="text-rose-400 font-mono text-[10px]">
+                        Vulnerabilidades{{ e.index >= 0 ? ' #' + (e.index + 1) : '' }}:
+                        {{ e.message }}
                       </p>
                     }
                   </div>
@@ -642,6 +663,7 @@ export class BackupsPanelComponent {
   private readonly monitorService = inject(MonitorService);
   private readonly authService = inject(AuthService);
   private readonly confirm = inject(ConfirmService);
+  private readonly vulnerabilityService = inject(VulnerabilityService);
   public readonly lang = inject(LanguageService);
 
   backupStrategy: 'accumulate' | 'replace' = 'accumulate';
@@ -702,7 +724,8 @@ export class BackupsPanelComponent {
           );
           this.loadBackups();
         },
-        error: () => this.toast.show('Error al generar el respaldo.'),
+        error: (err) =>
+          this.toast.show(extractApiErrorMessage(err, 'Error al generar el respaldo.')),
       });
   }
 
@@ -711,7 +734,8 @@ export class BackupsPanelComponent {
     if (!passphrase) return;
     this.http.post(`/api/v1/backup/${id}/download`, { passphrase }).subscribe({
       next: (payload) => this.fileDownload.downloadJson(payload, 'azkin-backup'),
-      error: () => this.toast.show('Error al descargar el respaldo.'),
+      error: (err) =>
+        this.toast.show(extractApiErrorMessage(err, 'Error al descargar el respaldo.')),
     });
   }
 
@@ -841,13 +865,17 @@ export class BackupsPanelComponent {
           this.isImportingBackup.set(false);
           this.backupImportResult.set(res);
           const totalErrors =
-            res.admins.errors.length + res.viewers.errors.length + res.notifications.errors.length;
+            res.admins.errors.length +
+            res.viewers.errors.length +
+            res.notifications.errors.length +
+            (res.vulnerabilities?.errors.length ?? 0);
           this.toast.show(
             totalErrors > 0
               ? `Importado con ${totalErrors} error(es) — revisa el detalle bajo el botón de importar.`
               : 'Importación completada correctamente.',
           );
           this.monitorService.loadMonitors().subscribe();
+          this.vulnerabilityService.loadSummary().subscribe({ error: () => {} });
           input.value = '';
         },
         error: (err) => {

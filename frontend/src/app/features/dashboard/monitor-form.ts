@@ -238,6 +238,28 @@ type MonitorType = 'http' | 'ping' | 'port' | 'dns' | 'push' | 'snmp';
               </div>
             }
 
+            @if (formModel.type === 'http' || formModel.type === 'snmp') {
+              <div class="animate-fade-in">
+                <div class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="formModel.skipCveAnalysis"
+                    id="skipCveAnalysis"
+                    class="rounded border-zinc-800 text-amber-500 focus:ring-0 cursor-pointer"
+                  />
+                  <label
+                    for="skipCveAnalysis"
+                    class="text-xs text-zinc-300 font-bold cursor-pointer select-none"
+                  >
+                    {{ lang.t('monitor.modal.skipCveLabel') }}
+                  </label>
+                </div>
+                <p class="mt-1 ml-6 text-[11px] text-zinc-500 leading-relaxed">
+                  {{ lang.t('monitor.modal.skipCveHint') }}
+                </p>
+              </div>
+            }
+
             <!-- Modo debug — sin alertas, registra cada chequeo con el máximo detalle. -->
             @if (formModel.type !== 'push') {
               <div
@@ -1015,6 +1037,7 @@ export class MonitorFormComponent implements OnInit {
       snmpV3PrivKey: '',
 
       ignoreTls: false,
+      skipCveAnalysis: false,
       sameHostAsAzkin: false,
       userAgent: '',
       integrityEnabled: false,
@@ -1056,6 +1079,7 @@ export class MonitorFormComponent implements OnInit {
       snmpV3PrivKey: monitor.snmpV3PrivKey || '',
 
       ignoreTls: monitor.ignoreTls || false,
+      skipCveAnalysis: monitor.skipCveAnalysis || false,
       sameHostAsAzkin: monitor.sameHostAsAzkin || false,
       userAgent: monitor.userAgent || '',
       integrityEnabled: monitor.integrityEnabled || false,
@@ -1076,6 +1100,10 @@ export class MonitorFormComponent implements OnInit {
   onTypeChange(type: MonitorType): void {
     if (type === 'dns' && !this.formModel.target.trim()) {
       this.formModel.target = 'example.com';
+    }
+    // La opción solo existe en HTTP y SNMP: al salir de ellos se apaga y no reaparece marcada.
+    if (type !== 'http' && type !== 'snmp') {
+      this.formModel.skipCveAnalysis = false;
     }
   }
 
@@ -1195,6 +1223,12 @@ export class MonitorFormComponent implements OnInit {
       sameHostAsAzkin: ['http', 'ping', 'port'].includes(this.formModel.type)
         ? this.formModel.sameHostAsAzkin
         : undefined,
+      // Explícito también en los demás tipos: un monitor HTTP/SNMP con el análisis omitido que
+      // pasa a ping/port/dns/push no debe arrastrar el flag guardado.
+      skipCveAnalysis:
+        this.formModel.type === 'http' || this.formModel.type === 'snmp'
+          ? this.formModel.skipCveAnalysis
+          : false,
     };
 
     if (this.formModel.type === 'http') {

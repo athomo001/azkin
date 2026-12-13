@@ -42,6 +42,8 @@ export interface IMonitorComponentRepository {
   find(filters?: MonitorComponentFilters): Promise<IMonitorComponent[]>;
   /** Componentes que se contrastan con los CVE: `auto` y `confirmed` (§4.1). */
   findMatchable(): Promise<IMonitorComponent[]>;
+  /** Olvida qué CPE se revisó en los componentes del monitor: la próxima revisión repite su carga inicial (§5.2). */
+  resetCveChecksByMonitor(monitorId: string): Promise<number>;
   /** Lanza `ConflictError` si el monitor ya tiene ese vendor, producto y versión. */
   create(data: NewMonitorComponent): Promise<IMonitorComponent>;
   /** Lanza `ConflictError` si el cambio choca con otro componente del monitor. */

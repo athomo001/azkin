@@ -32,7 +32,7 @@ export interface FingerprintRunSummary {
 }
 
 function isFingerprintable(monitor: IMonitor): boolean {
-  return (FINGERPRINTABLE_MONITOR_TYPES as readonly string[]).includes(monitor.type);
+  return (FINGERPRINTABLE_MONITOR_TYPES as readonly string[]).includes(monitor.type) && !monitor.skipCveAnalysis;
 }
 
 /**
@@ -114,6 +114,7 @@ export class RunFingerprintsUseCase {
     let requestsMade = 0;
     let error: string | null = null;
     try {
+      if (monitor.skipCveAnalysis) throw new Error("El análisis CVE está omitido para este monitor");
       if (!isFingerprintable(monitor)) throw new Error(`Los monitores ${monitor.type} no tienen detección automática`);
       const detected = await this.fingerprinter.fingerprint(monitor, { maxAssets }).catch((err: unknown) => {
         const failure = this.fingerprinter.describeFailure(err);

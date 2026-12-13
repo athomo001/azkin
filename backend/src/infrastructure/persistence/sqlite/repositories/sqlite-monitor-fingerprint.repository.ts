@@ -65,7 +65,7 @@ export class SqliteMonitorFingerprintRepository implements IMonitorFingerprintRe
               updated_at = :now
         WHERE monitor_id IN (
           SELECT f.monitor_id FROM monitor_fingerprints f JOIN monitors m ON m.id = f.monitor_id
-           WHERE f.next_run_at <= :now AND m.is_active = 1 AND m.type IN (${TYPES_SQL})
+           WHERE f.next_run_at <= :now AND m.is_active = 1 AND m.skip_cve_analysis = 0 AND m.type IN (${TYPES_SQL})
            ORDER BY f.next_run_at LIMIT :limit)
           AND next_run_at <= :now
         RETURNING monitor_id`,
@@ -117,7 +117,11 @@ export class SqliteMonitorFingerprintRepository implements IMonitorFingerprintRe
 
   async pruneNonFingerprintable(): Promise<number> {
     return this.db.run(
-      `DELETE FROM monitor_fingerprints WHERE monitor_id IN (SELECT id FROM monitors WHERE type NOT IN (${TYPES_SQL}))`,
+      `DELETE FROM monitor_fingerprints WHERE monitor_id IN (SELECT id FROM monitors WHERE type NOT IN (${TYPES_SQL}) OR skip_cve_analysis = 1)`,
     ).changes;
+  }
+
+  async deleteByMonitor(monitorId: string): Promise<void> {
+    this.db.run("DELETE FROM monitor_fingerprints WHERE monitor_id = ?", [requireId(monitorId, "monitorId")]);
   }
 }

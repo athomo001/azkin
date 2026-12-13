@@ -207,3 +207,23 @@ test("cambio de intervalo: reprograma a todos dentro del intervalo nuevo", async
   }
   s.db.close();
 });
+
+test("skipCveAnalysis: omite detección programada y rechaza detección manual", async () => {
+  const s = setup();
+  addMonitor(s.db, id(1), "http");
+  addMonitor(s.db, id(2), "http");
+  s.db.run("UPDATE monitors SET skip_cve_analysis = 1 WHERE id = ?", [id(2)]);
+  await s.fingerprints.ensure(id(2), T0);
+  await s.settings.update({ updatedById: ADMIN, enabled: true, fingerprintIntervalHours: 1 });
+
+  await s.useCase.syncSchedule(HOUR, T0);
+  assert.equal(await s.fingerprints.get(id(2)), null, "debe podar programación previa del monitor omitido");
+  assert.ok(await s.fingerprints.get(id(1)));
+
+  const skipped = (await new SqliteMonitorRepository(s.db, PLAINTEXT_SECRETS).findById(id(2)))!;
+  const manual = await s.useCase.runOne(skipped, 20, T0);
+  assert.equal(manual.success, false);
+  assert.match(manual.error ?? "", /omitido/);
+  assert.deepEqual(s.fake.calls, []);
+  s.db.close();
+});

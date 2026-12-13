@@ -46,6 +46,7 @@ import { SnmpFingerprinter } from "./infrastructure/vulnerability/snmp-fingerpri
 import { NvdCpeDictionary } from "./infrastructure/vulnerability/nvd-cpe-dictionary";
 import { NvdClient } from "./infrastructure/vulnerability/nvd-client";
 import { NvdCveSource } from "./infrastructure/vulnerability/nvd-cve-source";
+import { EuvdCveSource } from "./infrastructure/vulnerability/euvd-cve-source";
 import { CisaKevCatalog } from "./infrastructure/vulnerability/kev-catalog";
 import { OpenCtiClient } from "./infrastructure/vulnerability/opencti-client";
 import { CveAlertSender } from "./infrastructure/notifier/cve-alert-sender";
@@ -449,9 +450,17 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
     loadAzkinLogo(),
   );
   const resetPassword = new ResetPasswordUseCase(users, hasher, auditLog);
+  const monitorComponentsRepo = new SqliteMonitorComponentRepository(db);
+  const monitorFingerprintsRepo = new SqliteMonitorFingerprintRepository(db);
+  const cveFindingsRepo = new SqliteCveFindingRepository(db);
+  const monitorVulnCleanup = {
+    deleteFingerprint: (monitorId: string) => monitorFingerprintsRepo.deleteByMonitor(monitorId),
+    resolveByMonitor: (monitorId: string, reason: string) => cveFindingsRepo.resolveByMonitor(monitorId, reason),
+    resetCveChecks: (monitorId: string) => monitorComponentsRepo.resetCveChecksByMonitor(monitorId),
+  };
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
-  const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog);
+  const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   // Modo debug y "Probar ahora".
   const expireDebugModes = new ExpireDebugModesUseCase(monitors, scheduler, auditLog);
   const debugController = new DebugController(
@@ -469,9 +478,9 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const bulkDeleteMonitors = new BulkDeleteMonitorsUseCase(monitors, heartbeats, scheduler, auditLog);
   const bulkImportMonitorsFromCsv = new BulkImportMonitorsFromCsvUseCase(monitors, scheduler, auditLog);
   const exportMonitorAssets = new ExportMonitorAssetsUseCase(monitors);
-  const importMonitorAssets = new ImportMonitorAssetsUseCase(monitors, scheduler, auditLog);
+  const importMonitorAssets = new ImportMonitorAssetsUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   const bulkAssignNotification = new BulkAssignNotificationUseCase(monitors, scheduler, auditLog);
-  const bulkUpdateMonitors = new BulkUpdateMonitorsUseCase(monitors, scheduler, auditLog);
+  const bulkUpdateMonitors = new BulkUpdateMonitorsUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   const getHistory = new GetHistoryUseCase(monitors, heartbeats);
   const getGroups = new GetGroupsUseCase(monitors);
   const getGroupOverview = new GetGroupOverviewUseCase(monitors, heartbeats);
@@ -502,14 +511,11 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const runScheduledReports = new RunScheduledReportsUseCase(reportDefinitionsRepo, sendReportEmail);
 
   // Alertas de CVE (spec 11): inventario de software y detección de versiones programada.
-  const monitorComponentsRepo = new SqliteMonitorComponentRepository(db);
-  const monitorFingerprintsRepo = new SqliteMonitorFingerprintRepository(db);
-  const cveFindingsRepo = new SqliteCveFindingRepository(db);
   const vulnerabilitySettingsRepo = new SqliteVulnerabilitySettingsRepository(db, storedSecrets);
-  // La API key de NVD se lee en cada tick: el cliente la pide de forma síncrona. La del panel gana
-  // a la de `AZKIN_NVD_API_KEY`. Un solo cliente: el límite de NVD es por proceso, no por consulta.
+  // La API key de NVD solo se configura en Ajustes → Seguridad (CVE) y se relee en cada tick: el
+  // cliente la pide de forma síncrona. Un solo cliente: el límite de NVD es por proceso, no por consulta.
   let nvdApiKey: string | null = null;
-  const nvdClient = new NvdClient({ apiKey: () => nvdApiKey ?? env.nvdApiKey });
+  const nvdClient = new NvdClient({ apiKey: () => nvdApiKey });
   const cpeDictionary = new NvdCpeDictionary(new SqliteCpeLookupCache(db), { client: nvdClient });
   const openCtiClient = new OpenCtiClient();
   const fingerprintCatalog = loadDefaultCatalog();
@@ -527,6 +533,7 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
     findings: cveFindingsRepo,
     monitors,
     cveSource: new NvdCveSource(nvdClient),
+    euvdSource: new EuvdCveSource(),
     alertSender: new CveAlertSender(mailer, notifier, notifications),
     defaultRecipients: () => defaultAlertRecipients.resolve(),
     timeZone: env.reportsDefaultTimeZone,
@@ -576,7 +583,15 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users, backupVulnerabilities);
   const listBackups = new ListBackupsUseCase(backupsRepo);
   const getBackup = new GetBackupUseCase(backupsRepo, auditLog);
-  const importBackup = new ImportBackupUseCase(monitors, scheduler, notifications, users, auditLog, backupVulnerabilities);
+  const importBackup = new ImportBackupUseCase(
+    monitors,
+    scheduler,
+    notifications,
+    users,
+    auditLog,
+    backupVulnerabilities,
+    monitorVulnCleanup,
+  );
   const purgeInstance = new PurgeInstanceUseCase(
     users,
     monitors,

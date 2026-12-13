@@ -27,6 +27,8 @@ export interface IMonitorFingerprintRepository {
   setAllNextRunAt(at: Date): Promise<number>;
   /** Recalcula la programación de todos (cambio de intervalo, §3.0). */
   reschedule(compute: (monitorId: string) => Date): Promise<number>;
-  /** Borra el estado de los monitores que ya no son `http` ni `snmp`. */
+  /** Borra el estado de los monitores que ya no son `http` ni `snmp` (o tienen análisis CVE omitido). */
   pruneNonFingerprintable(): Promise<number>;
+  /** Elimina la programación de detección de un monitor puntual. */
+  deleteByMonitor(monitorId: string): Promise<void>;
 }

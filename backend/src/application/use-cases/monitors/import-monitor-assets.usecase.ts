@@ -6,6 +6,7 @@ import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
 import { QuotaExceededError } from "../../../domain/errors/domain-error";
 import crypto from "crypto";
+import { applySkipCveTransition, MonitorVulnCleanup } from "../../services/monitor-vuln-cleanup";
 
 export interface ImportMonitorAssetsInput {
   userId: string;
@@ -69,6 +70,7 @@ const monitorAssetSchema = z
     headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
+    skipCveAnalysis: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
     integrityEnabled: z.boolean().optional(),
     integrityProfile: z.enum(["static", "dynamic"]).optional(),
@@ -98,6 +100,7 @@ export class ImportMonitorAssetsUseCase {
     private readonly monitors: IMonitorRepository,
     private readonly scheduler: IScheduler,
     private readonly auditLog: IAuditLogRepository,
+    private readonly vulnCleanup?: MonitorVulnCleanup,
   ) {}
 
   async execute(input: ImportMonitorAssetsInput): Promise<ImportMonitorAssetsOutput> {
@@ -145,13 +148,22 @@ export class ImportMonitorAssetsUseCase {
         // notificationIds e id/userId/pushToken del origen se descartan siempre: nunca se leen
         // del JSON importado, sin importar qué haya venido en el archivo (ver docstring del
         // schema más arriba).
-        const payload = { ...data, target, group: data.group ?? null, notificationIds: [] as string[] };
+        // La exportación omite `skipCveAnalysis` cuando está apagado (contrato de 1.6): ausente
+        // es `false`, si no, un activo importado sobre un monitor que lo tenía activo no lo apagaba.
+        const payload = {
+          ...data,
+          target,
+          group: data.group ?? null,
+          skipCveAnalysis: data.skipCveAnalysis ?? false,
+          notificationIds: [] as string[],
+        };
 
         if (found) {
           const updated = await this.monitors.update(found.id, payload);
           if (updated) {
             if (updated.isActive) this.scheduler.reschedule(updated);
             else this.scheduler.unschedule(updated.id);
+            await applySkipCveTransition(this.vulnCleanup, updated.id, Boolean(found.skipCveAnalysis), Boolean(updated.skipCveAnalysis));
             updatedCount++;
           }
         } else {

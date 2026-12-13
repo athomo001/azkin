@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
+  CveSourceMode,
   OpenCtiConnectionReport,
   OpenCtiMode,
   VulnerabilityEmailRecipientMode,
@@ -56,7 +57,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           </div>
           <div>
             <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
-              Máximo de recursos por sitio (0 – 50)
+              Archivos JS/CSS a inspeccionar por sitio web (0 – 50)
             </label>
             <input
               type="number"
@@ -65,11 +66,31 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               [(ngModel)]="form.fingerprintMaxAssets"
               class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500"
             />
+            <p class="text-[10px] text-zinc-500 mt-1">
+              Tope de scripts/CSS del HTML de los que se leen solo 4 KB (para jQuery, Bootstrap, plugins). 0 = solo cabeceras y HTML.
+            </p>
           </div>
           <div>
-            <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
-              Cada cuántas horas detectar versiones (1 – 168)
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                Escaneo de software por monitor (horas, 1 – 168)
+              </label>
+              <div class="flex gap-1">
+                @for (preset of fingerprintPresets; track preset.hours) {
+                  <button
+                    type="button"
+                    (click)="setFingerprintHours(preset.hours)"
+                    [class]="
+                      form.fingerprintIntervalHours === preset.hours
+                        ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-600 text-white'
+                        : 'px-1.5 py-0.5 rounded text-[10px] bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+                    "
+                  >
+                    {{ preset.label }}
+                  </button>
+                }
+              </div>
+            </div>
             <input
               type="number"
               min="1"
@@ -77,11 +98,31 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               [(ngModel)]="form.fingerprintIntervalHours"
               class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500"
             />
+            <p class="text-[10px] text-zinc-500 mt-1">
+              Cada cuántas horas vuelve a revisar versiones en cada sitio/SNMP (se reparte en cola a máx. 10 sitios/min).
+            </p>
           </div>
           <div>
-            <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">
-              Cada cuántas horas revisar CVEs (1 – 24)
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                Descarga y cruce de CVEs (horas, 1 – 24)
+              </label>
+              <div class="flex gap-1">
+                @for (preset of vulnCheckPresets; track preset.hours) {
+                  <button
+                    type="button"
+                    (click)="setVulnCheckHours(preset.hours)"
+                    [class]="
+                      form.vulnCheckIntervalHours === preset.hours
+                        ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-600 text-white'
+                        : 'px-1.5 py-0.5 rounded text-[10px] bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+                    "
+                  >
+                    {{ preset.label }}
+                  </button>
+                }
+              </div>
+            </div>
             <input
               type="number"
               min="1"
@@ -89,6 +130,9 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               [(ngModel)]="form.vulnCheckIntervalHours"
               class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500"
             />
+            <p class="text-[10px] text-zinc-500 mt-1">
+              Solo descarga la ventana incremental desde la última corrida (NVD/EUVD) y actualiza sin duplicar hallazgos.
+            </p>
             @if (form.vulnCheckIntervalHours === 1) {
               <p class="text-[10px] text-amber-400 mt-1">
                 Aviso: NVD recomienda esperar al menos 2 horas entre revisiones globales.
@@ -123,27 +167,74 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
         </div>
       </div>
 
-      <!-- Fuente NVD -->
-      <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl p-6 space-y-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h3 class="text-sm font-bold text-white">NVD (National Vulnerability Database)</h3>
-            <p class="text-[11px] text-zinc-500">Sin API key: 5 peticiones / 30 s. Con API key: 50 peticiones / 30 s.</p>
+      <!-- Fuentes de CVEs: NVD y ENISA EUVD -->
+      <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl p-6 space-y-5">
+        <div class="border-b border-zinc-850 pb-4">
+          <h3 class="text-sm font-bold text-white">Fuentes de vulnerabilidades</h3>
+          <p class="text-[11px] text-zinc-500 mt-0.5">
+            Activa una sola o ambas bases (NVD de EE. UU. y ENISA EUVD de la Unión Europea).
+          </p>
+        </div>
+
+        @if (form.enabled && !form.nvdEnabled && !form.euvdEnabled) {
+          <div class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-300">
+            No hay ninguna fuente de CVEs habilitada. La detección pasiva de software seguirá activa, pero no se cruzarán vulnerabilidades nuevas.
           </div>
-          <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-            <input type="checkbox" [(ngModel)]="form.nvdEnabled" class="rounded border-zinc-700 bg-zinc-950 text-orange-500" />
-            <span>Habilitada</span>
-          </label>
+        }
+
+        <!-- NVD -->
+        <div class="bg-zinc-950/40 border border-zinc-800/70 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <h4 class="text-xs font-bold text-white">NVD (National Vulnerability Database)</h4>
+              <p class="text-[11px] text-zinc-500">Sin API key: 5 peticiones / 30 s. Con API key: 50 peticiones / 30 s.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input type="checkbox" [(ngModel)]="form.nvdEnabled" class="rounded border-zinc-700 bg-zinc-950 text-orange-500" />
+              <span>Habilitada</span>
+            </label>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">API Key de NVD (opcional)</label>
+            <input
+              type="text"
+              [(ngModel)]="form.nvdApiKey"
+              placeholder="Dejar vacío para quitar o mantener enmascarada"
+              class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
+            />
+          </div>
         </div>
-        <div>
-          <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1">API Key de NVD (opcional)</label>
-          <input
-            type="text"
-            [(ngModel)]="form.nvdApiKey"
-            placeholder="Dejar vacío para quitar o mantener enmascarada"
-            class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500"
-          />
+
+        <!-- ENISA EUVD -->
+        <div class="bg-zinc-950/40 border border-zinc-800/70 rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <h4 class="text-xs font-bold text-white">ENISA EUVD (Base Europea de Vulnerabilidades)</h4>
+              <p class="text-[11px] text-zinc-500">
+                API pública europea sin API key. Unifica alias <span class="font-mono text-zinc-400">CVE-*</span> y conserva <span class="font-mono text-zinc-400">EUVD-*</span> si aún no tiene CVE.
+              </p>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input type="checkbox" [(ngModel)]="form.euvdEnabled" class="rounded border-zinc-700 bg-zinc-950 text-orange-500" />
+              <span>Habilitada</span>
+            </label>
+          </div>
         </div>
+
+        @if (form.nvdEnabled && form.euvdEnabled) {
+          <div class="pt-1 space-y-2">
+            <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+              Comportamiento al tener NVD y ENISA EUVD activas
+            </label>
+            <select
+              [(ngModel)]="form.cveSourceMode"
+              class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500"
+            >
+              <option value="fallback">Respaldo automático (usa NVD; si NVD falla, consulta ENISA EUVD)</option>
+              <option value="both">Ambas fuentes en paralelo (consulta NVD y ENISA EUVD en cada corrida)</option>
+            </select>
+          </div>
+        }
       </div>
 
       <!-- OpenCTI -->
@@ -232,6 +323,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 export class SecuritySettingsTabComponent {
   private readonly vulnService = inject(VulnerabilityService);
   private readonly toast = inject(ToastService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly saved = output<void>();
 
@@ -239,6 +331,19 @@ export class SecuritySettingsTabComponent {
   readonly isTestingOpenCti = signal(false);
   readonly openCtiReport = signal<OpenCtiConnectionReport | null>(null);
   readonly openCtiSupportsPrimary = signal(false);
+
+  readonly fingerprintPresets = [
+    { hours: 6, label: '6h' },
+    { hours: 12, label: '12h' },
+    { hours: 24, label: '1/día' },
+    { hours: 168, label: '7d' },
+  ];
+  readonly vulnCheckPresets = [
+    { hours: 2, label: '2h' },
+    { hours: 6, label: '6h' },
+    { hours: 12, label: '12h' },
+    { hours: 24, label: '1/día' },
+  ];
 
   customEmailsText = '';
   form: {
@@ -250,6 +355,8 @@ export class SecuritySettingsTabComponent {
     emailRecipientMode: VulnerabilityEmailRecipientMode;
     nvdEnabled: boolean;
     nvdApiKey: string;
+    euvdEnabled: boolean;
+    cveSourceMode: CveSourceMode;
     openCti: {
       enabled: boolean;
       url: string;
@@ -266,11 +373,21 @@ export class SecuritySettingsTabComponent {
     emailRecipientMode: 'default_alert_email',
     nvdEnabled: true,
     nvdApiKey: '',
+    euvdEnabled: false,
+    cveSourceMode: 'fallback',
     openCti: { enabled: false, url: '', mode: 'enrichment', verifyTls: true, token: '' },
   };
 
   constructor() {
     this.load();
+  }
+
+  setFingerprintHours(hours: number): void {
+    this.form.fingerprintIntervalHours = hours;
+  }
+
+  setVulnCheckHours(hours: number): void {
+    this.form.vulnCheckIntervalHours = hours;
   }
 
   load(): void {
@@ -285,6 +402,8 @@ export class SecuritySettingsTabComponent {
           emailRecipientMode: s.emailRecipientMode,
           nvdEnabled: s.nvdEnabled,
           nvdApiKey: s.nvdApiKey ?? '',
+          euvdEnabled: s.euvdEnabled,
+          cveSourceMode: s.cveSourceMode,
           openCti: {
             enabled: s.openCti.enabled,
             url: s.openCti.url ?? '',
@@ -294,6 +413,7 @@ export class SecuritySettingsTabComponent {
           },
         };
         this.customEmailsText = s.emailRecipients.join(', ');
+        this.cdr.markForCheck();
       },
       error: (err) => this.toast.show(extractApiErrorMessage(err, 'No se pudo cargar la configuración.')),
     });
@@ -340,6 +460,8 @@ export class SecuritySettingsTabComponent {
         emailRecipients: this.form.emailRecipientMode === 'custom_list' ? emailRecipients : undefined,
         nvdEnabled: this.form.nvdEnabled,
         nvdApiKey: this.form.nvdApiKey.trim() || null,
+        euvdEnabled: this.form.euvdEnabled,
+        cveSourceMode: this.form.cveSourceMode,
         openCti: {
           enabled: this.form.openCti.enabled,
           url: this.form.openCti.url.trim() || null,

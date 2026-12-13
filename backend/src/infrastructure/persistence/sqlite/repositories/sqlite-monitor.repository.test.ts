@@ -193,3 +193,37 @@ test("monitores: credenciales SNMP y cabeceras se guardan cifradas", async () =>
     assert.equal(updated?.snmpCommunity, "comunidad");
   }, secrets);
 });
+
+test("monitores: fechas serializadas como string ISO (importación de respaldo) se guardan sin fallar", async () => {
+  await withRepo(async (repo) => {
+    const iso = "2026-12-01T15:30:00.000Z";
+    const m = await repo.create({
+      ...httpMonitor(),
+      lastOutageStartedAt: iso,
+      ongoingOutageStartedAt: null,
+      outageRecoveryUpSince: "",
+    } as unknown as Parameters<typeof repo.create>[0]);
+    assert.equal(m.lastOutageStartedAt?.toISOString(), iso);
+    assert.equal(m.ongoingOutageStartedAt, null);
+    assert.equal(m.outageRecoveryUpSince, null);
+
+    const updatedIso = "2026-12-02T08:00:00.000Z";
+    const updated = await repo.update(m.id, { ongoingOutageStartedAt: updatedIso as unknown as Date });
+    assert.equal(updated?.ongoingOutageStartedAt?.toISOString(), updatedIso);
+  });
+});
+
+test("monitores: persiste y actualiza skipCveAnalysis correctamente", async () => {
+  await withRepo(async (repo) => {
+    const m = await repo.create({
+      ...httpMonitor(),
+      name: "Sitio Externo",
+      target: "https://external.example",
+      skipCveAnalysis: true,
+    });
+    assert.equal(m.skipCveAnalysis, true);
+
+    const toggled = await repo.update(m.id, { skipCveAnalysis: false });
+    assert.equal(toggled?.skipCveAnalysis, false);
+  });
+});

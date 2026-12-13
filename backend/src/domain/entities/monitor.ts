@@ -52,6 +52,7 @@ export interface IMonitor {
   headers?: Record<string, string>; // Cabeceras personalizadas de petición HTTP
   userAgent?: string; // User-Agent específico (evita bloqueos de firewall WAF)
   ignoreTls?: boolean; // Permite omitir la validación de certificados SSL/TLS
+  skipCveAnalysis?: boolean; // Omite detección pasiva de software y alertas CVE (sitios externos)
   // Declarado explícitamente por quien configura el monitor: el target vive en el mismo
   // servidor físico que Azkin. Los checkers HTTP/Puerto/Ping lo usan para reintentar vía
   // host.docker.internal ante cualquier fallo de conexión, no solo cuando el target es una

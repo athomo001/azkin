@@ -36,6 +36,7 @@ export interface CreateMonitorData {
   headers?: Record<string, string>;
   userAgent?: string;
   ignoreTls?: boolean;
+  skipCveAnalysis?: boolean;
   sameHostAsAzkin?: boolean;
   integrityEnabled?: boolean;
   integrityProfile?: "static" | "dynamic";
@@ -79,6 +80,7 @@ export interface UpdateMonitorData {
   headers?: Record<string, string>;
   userAgent?: string;
   ignoreTls?: boolean;
+  skipCveAnalysis?: boolean;
   sameHostAsAzkin?: boolean;
   integrityEnabled?: boolean;
   integrityProfile?: "static" | "dynamic";

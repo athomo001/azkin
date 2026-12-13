@@ -1,12 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, OnInit, signal, inject, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  signal,
+  inject,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MonitorService } from '../../core/services/monitor.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { VulnerabilityService } from '../../core/services/vulnerability.service';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
 import { ToastComponent } from '../../shared/components/toast';
 import { SystemPanelComponent } from './system-panel';
@@ -20,6 +29,7 @@ import { ReportsPanelComponent } from './reports-panel';
 import { FederationPanelComponent } from './federation-panel';
 import { ThemeModesPanelComponent } from './theme-modes-panel';
 import { DebugPanelComponent } from './debug-panel';
+import { SecuritySettingsTabComponent } from '../security/security-settings-tab';
 
 @Component({
   selector: 'app-settings',
@@ -41,6 +51,7 @@ import { DebugPanelComponent } from './debug-panel';
     FederationPanelComponent,
     ThemeModesPanelComponent,
     DebugPanelComponent,
+    SecuritySettingsTabComponent,
   ],
   template: `
     <div class="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
@@ -140,7 +151,7 @@ import { DebugPanelComponent } from './debug-panel';
         </div>
 
         <!-- Pestañas de subnavegación estilo Vercel -->
-        <div class="flex border-b border-zinc-800/80 gap-6 text-sm">
+        <div class="flex flex-wrap border-b border-zinc-800/80 gap-x-6 gap-y-2 text-sm">
           <button
             (click)="activeTab.set('alerts')"
             [class]="
@@ -262,6 +273,17 @@ import { DebugPanelComponent } from './debug-panel';
           >
             {{ lang.t('settings.tabThemeModes') }}
           </button>
+          <button
+            (click)="activeTab.set('security')"
+            [class]="
+              activeTab() === 'security'
+                ? 'border-b-2 border-orange-500 text-white font-bold pb-3 -mb-[2px]'
+                : 'text-zinc-400 hover:text-zinc-200 pb-3 -mb-[2px] transition-colors'
+            "
+            class="transition-all relative z-10 px-1"
+          >
+            {{ lang.t('security.title') }}
+          </button>
         </div>
 
         <div class="pt-2 animate-fade-in">
@@ -319,6 +341,11 @@ import { DebugPanelComponent } from './debug-panel';
           @if (activeTab() === 'themeModes') {
             <app-theme-modes-panel />
           }
+
+          <!-- ================= PESTAÑA: SEGURIDAD (CVE) ================= -->
+          @if (activeTab() === 'security') {
+            <app-security-settings-tab (saved)="onSecuritySaved()" />
+          }
         </div>
 
         <footer class="pt-6 mt-6 border-t border-zinc-900">
@@ -356,7 +383,9 @@ import { DebugPanelComponent } from './debug-panel';
 })
 export class SettingsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly monitorService = inject(MonitorService);
+  private readonly vulnService = inject(VulnerabilityService);
   public readonly lang = inject(LanguageService);
   public readonly themeService = inject(ThemeService);
 
@@ -371,15 +400,19 @@ export class SettingsComponent implements OnInit {
     | 'api'
     | 'audit'
     | 'themeModes'
+    | 'security'
     | 'debug'
   >('alerts');
+
+  onSecuritySaved(): void {
+    this.vulnService.loadSummary().subscribe({ error: () => {} });
+  }
 
   ngOnInit(): void {
     // Estado compartido leido por varios paneles (Viewers, Backups) — se carga aqui, a nivel de
     // orquestador, en vez de en cada panel por separado.
     this.monitorService.loadMonitors().subscribe();
 
-    const requestedTab = this.route.snapshot.queryParamMap.get('tab');
     const validTabs = [
       'alerts',
       'viewers',
@@ -391,10 +424,15 @@ export class SettingsComponent implements OnInit {
       'api',
       'audit',
       'themeModes',
+      'security',
       'debug',
     ] as const;
-    if (requestedTab && (validTabs as readonly string[]).includes(requestedTab)) {
-      this.activeTab.set(requestedTab as (typeof validTabs)[number]);
-    }
+    // Suscrito, no `snapshot`: responde a /settings?tab=... con la ruta ya activa y al historial.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
+      const requestedTab = qp.get('tab');
+      if (requestedTab && (validTabs as readonly string[]).includes(requestedTab)) {
+        this.activeTab.set(requestedTab as (typeof validTabs)[number]);
+      }
+    });
   }
 }

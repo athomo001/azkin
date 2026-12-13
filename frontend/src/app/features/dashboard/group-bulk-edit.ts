@@ -114,6 +114,37 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
             }
           </div>
 
+          <!-- Análisis de vulnerabilidades (CVE) -->
+          <div class="space-y-3 border border-zinc-800 rounded-xl p-4">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [(ngModel)]="applySkipCve"
+                class="rounded border-zinc-800 text-orange-500 focus:ring-0 cursor-pointer"
+              />
+              <span class="text-xs font-bold text-zinc-300 uppercase tracking-wider"
+                >Análisis de vulnerabilidades (CVE)</span
+              >
+            </label>
+            @if (applySkipCve) {
+              <div class="pl-6 space-y-2 animate-fade-in">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="skipCveValue"
+                    class="rounded border-zinc-800 text-orange-500 focus:ring-0 cursor-pointer"
+                  />
+                  <span class="text-xs text-zinc-300 font-bold">Omitir análisis CVE</span>
+                </label>
+                <p class="text-[11px] text-zinc-500">
+                  Solo aplica a monitores HTTP y SNMP. Al omitirlo se deja de detectar software y
+                  sus hallazgos abiertos pasan a resueltos; al quitarlo, la próxima revisión vuelve
+                  a evaluarlos.
+                </p>
+              </div>
+            }
+          </div>
+
           <!-- Sección 3: Agrupación y Clasificación (solo Etiquetas) -->
           <div class="space-y-3 border border-zinc-800 rounded-xl p-4">
             <label class="flex items-center gap-2 cursor-pointer select-none">
@@ -369,6 +400,9 @@ export class GroupBulkEditComponent implements OnInit {
   applyIgnoreTls = false;
   ignoreTlsValue = false;
 
+  applySkipCve = false;
+  skipCveValue = false;
+
   applyTags = false;
   tagsValue: string[] = [];
 
@@ -387,6 +421,7 @@ export class GroupBulkEditComponent implements OnInit {
     // (los parciales se muestran con [indeterminate] en el template, no se marcan aquí).
     const list = this.monitors();
     if (list.length > 0) {
+      this.skipCveValue = list.every((m) => !!m.skipCveAnalysis);
       this.notificationIdsValue = this.notificationChannels()
         .filter((ch) => list.every((m) => (m.notificationIds ?? []).includes(ch.id)))
         .map((ch) => ch.id);
@@ -435,6 +470,7 @@ export class GroupBulkEditComponent implements OnInit {
 
     if (
       !this.applyIgnoreTls &&
+      !this.applySkipCve &&
       !this.applyTags &&
       !this.applyNotifications &&
       !this.applyIntegrity
@@ -445,6 +481,7 @@ export class GroupBulkEditComponent implements OnInit {
 
     const patch: Partial<IMonitor> = {};
     if (this.applyIgnoreTls) patch.ignoreTls = this.ignoreTlsValue;
+    if (this.applySkipCve) patch.skipCveAnalysis = this.skipCveValue;
     if (this.applyTags) patch.tags = this.tagsValue;
     if (this.applyNotifications) patch.notificationIds = this.notificationIdsValue;
     if (this.applyIntegrity) {

@@ -187,3 +187,37 @@ test("ImportMonitorAssetsUseCase rechaza la importación completa si excede la c
     QuotaExceededError,
   );
 });
+
+test("QA-069: un activo sin skipCveAnalysis lo apaga en el monitor existente y repite su carga inicial; con true lo limpia", async () => {
+  const existing = makeMonitor({ skipCveAnalysis: true });
+  const updates: UpdateMonitorData[] = [];
+  const repo = stub<IMonitorRepository>({
+    findAll: async () => [existing],
+    update: async (id, data) => {
+      updates.push(data);
+      return makeMonitor({ id, skipCveAnalysis: data.skipCveAnalysis });
+    },
+  });
+  const calls: string[] = [];
+  const cleanup = {
+    deleteFingerprint: async (id: string) => void calls.push(`deleteFingerprint:${id}`),
+    resolveByMonitor: async (id: string) => (calls.push(`resolveByMonitor:${id}`), 0),
+    resetCveChecks: async (id: string) => (calls.push(`resetCveChecks:${id}`), 0),
+  };
+  const useCase = new ImportMonitorAssetsUseCase(repo, scheduler, auditLog, cleanup);
+  await useCase.execute({ userId: "admin-1", monitors: [{ name: "Existing", type: "http", target: "https://existing.test", interval: 60, retries: 0, retryInterval: 60 }] });
+  assert.equal(updates[0].skipCveAnalysis, false);
+  assert.deepEqual(calls, ["resetCveChecks:m-existing"]);
+
+  calls.length = 0;
+  const fresh = makeMonitor({ skipCveAnalysis: false });
+  const repo2 = stub<IMonitorRepository>({
+    findAll: async () => [fresh],
+    update: async (id, data) => makeMonitor({ id, skipCveAnalysis: data.skipCveAnalysis }),
+  });
+  await new ImportMonitorAssetsUseCase(repo2, scheduler, auditLog, cleanup).execute({
+    userId: "admin-1",
+    monitors: [{ name: "Existing", type: "http", target: "https://existing.test", interval: 60, retries: 0, retryInterval: 60, skipCveAnalysis: true }],
+  });
+  assert.deepEqual(calls, ["deleteFingerprint:m-existing", "resolveByMonitor:m-existing"]);
+});

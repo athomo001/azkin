@@ -100,9 +100,6 @@ const schema = z.object({
   // Solo aplica a informes sin zona propia (definidos sin zona horaria, p. ej. vía API sin `timezone`).
   // Si se omite: la zona del proceso (TZ), y si tampoco hay, UTC.
   AZKIN_TIMEZONE: z.string().optional(),
-  // API key de NVD para las alertas de CVE (spec 11 §5.1). La que guarde el Admin en el panel de
-  // Seguridad tiene prioridad. Sin key NVD permite 5 peticiones cada 30 s; con key, 50.
-  AZKIN_NVD_API_KEY: z.string().trim().optional(),
   // Política de conexiones salientes (checkers, webhooks, federación). La metadata de la nube y
   // las direcciones link-local/multicast se bloquean siempre.
   //   BLOCK_INTERNAL: loopback y red propia del contenedor. "auto" = solo si corre en Docker.
@@ -174,8 +171,6 @@ export interface Env {
   appUrl?: string;
   themeModesPath: string;
   reportsDefaultTimeZone: string;
-  /** `AZKIN_NVD_API_KEY` (spec 11 §5.1); la que guarde el Admin tiene prioridad. */
-  nvdApiKey: string | null;
   /** Días que se conserva la auditoría; 0 = sin límite. */
   auditRetentionDays: number;
   sqlitePath: string;
@@ -223,7 +218,6 @@ export const env: Env = {
   appUrl: raw.AZKIN_APP_URL || (raw.AZKIN_CORS_ORIGIN !== "*" ? raw.AZKIN_CORS_ORIGIN : undefined),
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
-  nvdApiKey: raw.AZKIN_NVD_API_KEY || null,
   auditRetentionDays: raw.AZKIN_AUDIT_RETENTION_DAYS,
   sqlitePath: path.resolve(raw.AZKIN_SQLITE_PATH),
   dbBackupKeep: raw.AZKIN_DB_BACKUP_KEEP,

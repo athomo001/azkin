@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UpdateMonitorUseCase } from "./update-monitor.usecase";
+import { MonitorVulnCleanup, SKIP_CVE_RESOLUTION_REASON, UpdateMonitorUseCase } from "./update-monitor.usecase";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository, RecordAuditLogData } from "../../ports/repositories/audit-log-repository";
@@ -119,4 +119,65 @@ test("UpdateMonitorUseCase reprograma el monitor al reactivarlo", async () => {
 
   assert.equal(scheduleCalls, 1, "al reactivar debe volver a agendarse");
   assert.equal(triggerCheckCalls, 1, "al reactivar debe disparar un beat inmediato");
+});
+
+test("UpdateMonitorUseCase limpia fingerprint y resuelve hallazgos al activar skipCveAnalysis", async () => {
+  const before = makeMonitor({ skipCveAnalysis: false });
+  const after = makeMonitor({ skipCveAnalysis: true });
+  const deletedFingerprints: string[] = [];
+  const resolvedMonitors: { id: string; reason: string }[] = [];
+  const cleanup: MonitorVulnCleanup = {
+    deleteFingerprint: async (monitorId) => {
+      deletedFingerprints.push(monitorId);
+    },
+    resolveByMonitor: async (monitorId, reason) => {
+      resolvedMonitors.push({ id: monitorId, reason });
+      return 2;
+    },
+    resetCveChecks: async () => 0,
+  };
+  const monitors: IMonitorRepository = {
+    findById: async () => before,
+    update: async () => after,
+  } as unknown as IMonitorRepository;
+  const { auditLog } = makeAuditLogSpy();
+
+  const useCase = new UpdateMonitorUseCase(monitors, scheduler, auditLog, cleanup);
+  await useCase.execute("actor-1", "m-1", { skipCveAnalysis: true });
+
+  assert.deepEqual(deletedFingerprints, ["m-1"]);
+  assert.deepEqual(resolvedMonitors, [{ id: "m-1", reason: SKIP_CVE_RESOLUTION_REASON }]);
+});
+
+test("UpdateMonitorUseCase al desactivar skipCveAnalysis repite la carga inicial de sus componentes", async () => {
+  const before = makeMonitor({ skipCveAnalysis: true });
+  const after = makeMonitor({ skipCveAnalysis: false });
+  const calls: string[] = [];
+  const cleanup: MonitorVulnCleanup = {
+    deleteFingerprint: async () => {
+      calls.push("deleteFingerprint");
+    },
+    resolveByMonitor: async () => {
+      calls.push("resolveByMonitor");
+      return 0;
+    },
+    resetCveChecks: async (monitorId) => {
+      calls.push(`resetCveChecks:${monitorId}`);
+      return 3;
+    },
+  };
+  const monitors: IMonitorRepository = {
+    findById: async () => before,
+    update: async () => after,
+  } as unknown as IMonitorRepository;
+  const { auditLog } = makeAuditLogSpy();
+
+  await new UpdateMonitorUseCase(monitors, scheduler, auditLog, cleanup).execute("actor-1", "m-1", { skipCveAnalysis: false });
+  assert.deepEqual(calls, ["resetCveChecks:m-1"]);
+
+  // Sin cambio del flag no toca nada.
+  calls.length = 0;
+  const same: IMonitorRepository = { findById: async () => after, update: async () => after } as unknown as IMonitorRepository;
+  await new UpdateMonitorUseCase(same, scheduler, auditLog, cleanup).execute("actor-1", "m-1", { name: "x" });
+  assert.deepEqual(calls, []);
 });

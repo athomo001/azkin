@@ -32,6 +32,7 @@ import { FileDownloadService } from '../../core/services/file-download.service';
 import { AuthService } from '../../core/services/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { VulnerabilityService, IMonitorInventory } from '../../core/services/vulnerability.service';
 import { FederationService } from '../../core/services/federation.service';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader';
 import { HttpClient } from '@angular/common/http';
@@ -39,6 +40,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { normalizeMonitorStatus } from '../../core/utils/monitor-status.util';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { cvssBadgeClass, vulnerabilityUrl } from '../../core/utils/cvss.util';
 import { QuickStatsPanelComponent, RecentEvent } from './quick-stats-panel';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
@@ -174,6 +176,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private readonly fileDownload = inject(FileDownloadService);
   private readonly realtimeService = inject(RealtimeService);
   readonly notificationService = inject(NotificationService);
+  readonly vulnService = inject(VulnerabilityService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   public readonly lang = inject(LanguageService);
@@ -510,6 +513,35 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Resumen de caídas cortas (24 h) del monitor seleccionado. */
   readonly monitorFlapping = signal<MonitorFlappingSummary | null>(null);
   readonly isLoadingFlapping = signal(false);
+  /** Inventario y hallazgos CVE del monitor seleccionado (solo Admin en HTTP/SNMP). */
+  readonly monitorVulnInventory = signal<IMonitorInventory | null>(null);
+  readonly isLoadingMonitorVulns = signal(false);
+  /** Motivo por el que no cargó el inventario CVE del monitor (null = sin error). */
+  readonly monitorVulnError = signal<string | null>(null);
+  readonly cvssBadgeClass = cvssBadgeClass;
+  readonly vulnerabilityUrl = vulnerabilityUrl;
+  readonly monitorVulnSummary = computed(() => {
+    const monitor = this.selectedMonitor();
+    const inv = this.monitorVulnInventory();
+    const threshold = this.vulnService.summary()?.scoreThreshold ?? 9;
+    if (!monitor || !inv) return null;
+    const open = inv.findings.filter((f) => f.status === 'open');
+    const critical = open.filter((f) => f.score >= threshold).sort((a, b) => b.score - a.score);
+    const below = open.filter((f) => f.score < threshold).sort((a, b) => b.score - a.score);
+    const activeComponents = inv.components.filter(
+      (c) => c.status !== 'ignored' && c.status !== 'gone',
+    );
+    return {
+      threshold,
+      openTotal: open.length,
+      criticalCount: critical.length,
+      belowCount: below.length,
+      kevCount: critical.filter((f) => f.kev).length,
+      componentsCount: activeComponents.length,
+      fingerprint: inv.fingerprint,
+      previewFindings: [...critical, ...below].slice(0, 6),
+    };
+  });
   /** Monitores en modo debug (sin alertas). */
   readonly debugMonitorsCount = computed(
     () => this.monitorService.monitors().filter((m) => m.debugMode).length,
@@ -839,6 +871,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedGroup.set(null);
     this.monitorFlapping.set(null);
     this.isLoadingFlapping.set(false);
+    this.monitorVulnInventory.set(null);
+    this.isLoadingMonitorVulns.set(false);
+    this.monitorVulnError.set(null);
     this.historyPoints.set([]);
     this.eventsTableRows.set([]);
     this.singleRunnersOverlay.destroy();
@@ -875,6 +910,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedMonitor.set(monitor);
     this.historyPoints.set([]);
     this.monitorFlapping.set(null);
+    this.monitorVulnInventory.set(null);
     this.federatedSeriesMap.set(new Map());
     this.singleRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
@@ -882,6 +918,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.chart = null;
 
     this.loadMonitorFlapping(monitor.id);
+    this.loadMonitorVulns(monitor);
 
     // Cargar historial de latencia según la ventana de tiempo seleccionada
     this.monitorService.getHistory(monitor.id, this.selectedHistoryDurationMs()).subscribe({
@@ -972,6 +1009,41 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+  private loadMonitorVulns(monitor: IMonitor): void {
+    this.monitorVulnError.set(null);
+    if (!this.authService.isAdmin() || (monitor.type !== 'http' && monitor.type !== 'snmp')) {
+      this.monitorVulnInventory.set(null);
+      this.isLoadingMonitorVulns.set(false);
+      return;
+    }
+    // El umbral sale del resumen: se refresca en cada sitio por si cambió en Ajustes.
+    this.vulnService.loadSummary().subscribe({ error: () => {} });
+    if (monitor.skipCveAnalysis) {
+      this.monitorVulnInventory.set(null);
+      this.isLoadingMonitorVulns.set(false);
+      return;
+    }
+    this.isLoadingMonitorVulns.set(true);
+    this.vulnService.getMonitorInventory(monitor.id).subscribe({
+      next: (inv) => {
+        if (this.selectedMonitorId() !== monitor.id) return;
+        this.monitorVulnInventory.set(inv);
+        this.isLoadingMonitorVulns.set(false);
+      },
+      error: (err) => {
+        if (this.selectedMonitorId() !== monitor.id) return;
+        this.monitorVulnInventory.set(null);
+        this.monitorVulnError.set(extractApiErrorMessage(err, ''));
+        this.isLoadingMonitorVulns.set(false);
+      },
+    });
+  }
+
+  retryMonitorVulns(): void {
+    const monitor = this.selectedMonitor();
+    if (monitor) this.loadMonitorVulns(monitor);
+  }
+
   /**
    * Selecciona un grupo en el sidebar y carga las estadísticas combinadas
    */
@@ -979,6 +1051,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedMonitor.set(null);
     this.monitorFlapping.set(null);
     this.isLoadingFlapping.set(false);
+    this.monitorVulnInventory.set(null);
+    this.isLoadingMonitorVulns.set(false);
+    this.monitorVulnError.set(null);
     this.isGroupIncidentDrawerOpen.set(true);
     this.historyPoints.set([]);
     this.singleRunnersOverlay.destroy();
@@ -1005,16 +1080,27 @@ export class DashboardComponent implements OnInit, OnDestroy {
   onGroupBulkEditSaved(): void {
     this.showGroupBulkEdit.set(false);
     this.showSuccessToast('Cambios aplicados a los monitores del grupo.');
-    this.monitorService.loadMonitors().subscribe();
+    // Forzado: lo que cambia una edición masiva (etiquetas, TLS, CVE...) no entra en la
+    // comparación barata que se hace en cada latido.
+    this.monitorService.loadMonitors().subscribe({
+      next: () => this.syncSelectedMonitorAndGroupFromService(true),
+    });
   }
 
-  private syncSelectedMonitorAndGroupFromService(): void {
+  private syncSelectedMonitorAndGroupFromService(force = false): void {
     const selectedId = this.selectedMonitorId();
     if (selectedId) {
       const latestMonitor = this.monitorService.monitors().find((m) => m.id === selectedId);
       if (latestMonitor) {
         const previousMonitor = this.selectedMonitor();
+        const vulnScopeChanged =
+          !!previousMonitor &&
+          previousMonitor.id === latestMonitor.id &&
+          (previousMonitor.type !== latestMonitor.type ||
+            !!previousMonitor.skipCveAnalysis !== !!latestMonitor.skipCveAnalysis);
         if (
+          force ||
+          vulnScopeChanged ||
           !previousMonitor ||
           previousMonitor.id !== latestMonitor.id ||
           previousMonitor.status !== latestMonitor.status ||
@@ -1025,6 +1111,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         ) {
           this.selectedMonitor.set(latestMonitor);
         }
+        if (vulnScopeChanged) this.loadMonitorVulns(latestMonitor);
       }
     }
 
@@ -1046,6 +1133,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     const previousMonitors: IMonitor[] = previousGroup?.monitors ?? [];
     const groupChanged =
+      force ||
       !previousGroup ||
       previousGroup.group !== nextGroup.group ||
       previousGroup.overallStatus !== nextGroup.overallStatus ||
@@ -1740,6 +1828,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.showForm.set(false);
     if (this.editingMonitor()) {
       this.selectedMonitor.set(monitor);
+      this.loadMonitorVulns(monitor);
+      if (this.authService.isAdmin()) {
+        this.vulnService.loadSummary().subscribe({ error: () => {} });
+      }
       this.showSuccessToast('Monitor actualizado con éxito.');
     } else {
       this.selectMonitor(monitor);
