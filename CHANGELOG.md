@@ -13,6 +13,14 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Canales Email: opción «Usar el SMTP de la aplicación» para no repetir host, usuario y contraseña en cada canal. Toma el SMTP de Ajustes → Sistema al momento de enviar, así que sigue sus cambios. Un canal nuevo la trae marcada si ese SMTP ya está configurado. El canal del que sale el SMTP de aplicación sigue necesitando servidor propio, y no se puede elegir como fuente uno que use esta opción.
 - Resumen de Seguridad (CVE): cuenta regresiva en horas y minutos para la próxima descarga de CVEs y la próxima revisión de sitios. Al hacer clic se pide confirmación para forzarla, y mientras corre se ve una animación con el tiempo transcurrido (y el avance «n de N» en los sitios). Al terminar avisa cuántos hallazgos quedaron abiertos.
 
+### Fixed
+
+- Los CVE bajo el umbral no se guardaban, así que «Bajo el umbral» y «Todos los CVEs abiertos registrados» quedaban siempre en 0. Ahora se guarda todo lo que se encuentra de severidad baja en adelante (los informativos, 0.0, no), como hallazgo abierto y sin aviso; si después NVD le sube la puntuación sobre el umbral, avisa como uno nuevo. La pestaña Hallazgos los muestra por defecto. Al actualizar, cada componente vuelve a revisar su historial una vez (20 productos por revisión) para traer los que antes se descartaban, sin repetir los avisos ya enviados.
+- Los CVE siguen la versión de cada sitio: cuando la detección ve software nuevo o una versión distinta (o el Admin cambia un componente), se cruza al momento en vez de esperar la próxima revisión. Lo que ya no aplica a la versión nueva se resuelve y lo que sigue aplicando no se vuelve a avisar. Antes, un componente que dejaba de poder contrastarse (pasaba a sugerencia o se quedaba sin CPE) dejaba sus CVE abiertos para siempre; ahora se resuelven.
+- En modo «NVD principal + EUVD respaldo», con NVD funcionando, los hallazgos no traían el código europeo: la carga inicial de cada producto ahora también lo pide a ENISA EUVD (solo el código; los CVE siguen saliendo de NVD), para verlo junto al CVE en las tablas.
+- La descarga de CVEs no respetaba «cada X horas»: corría a horas fijas del reloj en la zona del servidor (con 12 h, a las 00:07 y 12:07, aunque la última hubiera sido hace una hora) y forzarla no movía la siguiente. Ahora la siguiente va a X horas de la última, también si fue forzada.
+- Un registro con un identificador mal formado que mande NVD o EUVD se salta y deja aviso en el log, en vez de cortar la revisión completa.
+
 ### Changed
 
 - «Revisar todos los sitios» ya no los encola de a 10 por minuto: los revisa todos al momento (de a 3 a la vez) y al terminar corre la revisión de CVEs, así los hallazgos de lo detectado aparecen sin esperar la próxima revisión programada. No se puede lanzar una revisión de sitios o de CVEs mientras otra igual sigue corriendo.

@@ -18,7 +18,7 @@ test("abrir: crea la base y aplica el esquema; la segunda vez no aplica nada", (
   const file = path.join(dir, "sub", "azkin.db");
   try {
     const first = openDatabase({ path: file });
-    assert.deepEqual(first.appliedMigrations, [1, 2, 3, 4, 5]);
+    assert.deepEqual(first.appliedMigrations, [1, 2, 3, 4, 5, 6]);
     first.db.close();
     const second = openDatabase({ path: file, mongoUri: "mongodb://azkin-db:27017/azkin" });
     assert.deepEqual(second.appliedMigrations, []);
@@ -67,7 +67,7 @@ test("S11-21: aplica 002-vulnerabilities.sql sobre una base 2.0 con datos existe
 
     const upgraded = openDatabase({ path: file });
     upgradedDb = upgraded.db;
-    assert.deepEqual(upgraded.appliedMigrations, [2, 3, 4, 5]);
+    assert.deepEqual(upgraded.appliedMigrations, [2, 3, 4, 5, 6]);
 
     const userCount = upgraded.db.get<{ c: number }>("SELECT COUNT(*) AS c FROM users")?.c;
     const monitorCount = upgraded.db.get<{ c: number }>("SELECT COUNT(*) AS c FROM monitors")?.c;

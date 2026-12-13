@@ -32,6 +32,8 @@ export const NVD_WINDOW_OVERLAP_MS = 15 * MINUTE;
 export const NVD_MAX_WINDOW_MS = 7 * DAY;
 /** Productos con carga inicial pendiente que se consultan por corrida (§5.2). */
 export const INITIAL_LOADS_PER_RUN = 20;
+/** Mismo formato que exige el CHECK de `cve_findings.cve_id`. */
+const VULNERABILITY_ID = /^(CVE|EUVD)-\d{4}-\d+/;
 /** El catálogo KEV de CISA se baja como mucho una vez al día (§5.4, F4). */
 export const KEV_REFRESH_MS = DAY;
 /** CVE cruzados entre una cesión y otra del event loop: SQLite es síncrono (spec 10 §3.8). */
@@ -99,12 +101,13 @@ function unescapeCpe(value: string): string {
 /**
  * Revisión de CVEs (spec 11 §5): la ventana global de NVD cada N horas, la carga inicial de los
  * componentes nuevos, el catálogo KEV y el contexto de OpenCTI; deja los hallazgos y manda las
- * alertas. `tick` la llama el cron de cada minuto y solo corre al minuto 07 de la hora que toca,
- * con el reclamo atómico; `run` la corre ya (botón "Revisar ahora", §7).
+ * alertas. `tick` la llama el cron de cada minuto y corre cuando pasó el intervalo desde la
+ * última revisión, con el reclamo atómico; `run` la corre ya (botón "Revisar ahora", §7).
  */
 export class RunVulnCheckUseCase {
   private running = false;
   private runningSince: Date | null = null;
+  private recheckPending = false;
   private kevIds: Set<string> | null = null;
   private kevFetchedAt = 0;
 
@@ -113,12 +116,13 @@ export class RunVulnCheckUseCase {
   async tick(now: Date = new Date()): Promise<VulnCheckResult | null> {
     const settings = await this.deps.settings.get();
     if (!settings.enabled) return null;
-    const next = nextVulnCheckAt(settings.vulnCheckIntervalHours, now, this.deps.timeZone);
     if (!settings.nextVulnCheckAt) {
-      await this.deps.settings.claimVulnCheck(null, next);
+      await this.deps.settings.claimVulnCheck(null, nextVulnCheckAt(settings.vulnCheckIntervalHours, settings.lastVulnCheckAt, now));
       return null;
     }
     if (settings.nextVulnCheckAt.getTime() > now.getTime()) return null;
+    // El reclamo deja ya la siguiente a un intervalo de ésta: una sola réplica gana.
+    const next = nextVulnCheckAt(settings.vulnCheckIntervalHours, now, now);
     if (!(await this.deps.settings.claimVulnCheck(settings.nextVulnCheckAt, next))) return null;
     return this.run(now);
   }
@@ -131,6 +135,29 @@ export class RunVulnCheckUseCase {
   /** Corre la revisión ahora. Si ya hay una en curso en este proceso, no hace nada. */
   async run(now: Date = new Date()): Promise<VulnCheckResult | null> {
     if (this.running) return null;
+    return this.execute(true, now);
+  }
+
+  /**
+   * Revisa ya solo el inventario que cambió (componentes nuevos o con otra versión), sin esperar la
+   * próxima revisión: trae los CVE de la versión nueva y resuelve los que ya no aplican. Si hay una
+   * revisión en curso, corre al terminar esa.
+   */
+  async recheckInventory(now: Date = new Date()): Promise<VulnCheckResult | null> {
+    if (this.running) {
+      this.recheckPending = true;
+      return null;
+    }
+    if (!(await this.deps.settings.get()).enabled) return null;
+    if (this.running) {
+      this.recheckPending = true;
+      return null;
+    }
+    return this.execute(false, now);
+  }
+
+  /** `withWindows`: la revisión completa (ventanas de NVD/EUVD y KEV); si no, solo el inventario. */
+  private async execute(withWindows: boolean, now: Date): Promise<VulnCheckResult> {
     this.running = true;
     this.runningSince = new Date();
     const result: VulnCheckResult = { window: null, cvesFetched: 0, findingsUpserted: 0, alertsSent: 0, initialLoads: 0, errors: [] };
@@ -138,8 +165,13 @@ export class RunVulnCheckUseCase {
       const settings = await this.deps.settings.get();
       const pending: PendingAlerts = { fresh: [], initial: [], escalations: [] };
       const components = (await this.deps.components.findMatchable()).filter(isMatchable);
+      await this.resolveUncheckable(components);
 
-      if (settings.nvdEnabled || (settings.euvdEnabled && this.deps.euvdSource)) {
+      if (!withWindows) {
+        if (settings.nvdEnabled || (settings.euvdEnabled && this.deps.euvdSource)) {
+          await this.processInitialLoads(settings, components, false, pending, result);
+        }
+      } else if (settings.nvdEnabled || (settings.euvdEnabled && this.deps.euvdSource)) {
         const index = indexComponents(components);
         let nvdWindowFailed = false;
         if (settings.nvdEnabled) {
@@ -184,21 +216,56 @@ export class RunVulnCheckUseCase {
 
         await this.processInitialLoads(settings, components, nvdWindowFailed, pending, result);
       }
-      await this.processKevCatalog(now, pending, result);
+      if (withWindows) await this.processKevCatalog(now, pending, result);
 
       const enrichment = await this.enrich(settings, pending, now, result);
       result.alertsSent = await this.dispatch(settings, pending, enrichment, now, result);
-      await this.deps.settings.recordVulnCheck(now, result.errors.length ? result.errors.join(" · ").slice(0, 500) : null);
+      // La revisión de solo el inventario no cuenta como "última revisión" (no trae lo nuevo de las fuentes).
+      if (withWindows) {
+        await this.deps.settings.recordVulnCheck(now, result.errors.length ? result.errors.join(" · ").slice(0, 500) : null);
+        // También una revisión forzada reinicia la cuenta: la siguiente va a un intervalo de ésta.
+        await this.deps.settings.claimVulnCheck(settings.nextVulnCheckAt, nextVulnCheckAt(settings.vulnCheckIntervalHours, now, now));
+      } else if (result.errors.length > 0) {
+        logger.warn(`[Vulnerabilidades] Revisión del inventario con avisos: ${result.errors.join(" · ")}`);
+      }
       return result;
     } catch (err) {
       const message = getErrorMessage(err);
       logger.error(`[Vulnerabilidades] La revisión de CVEs falló: ${message}`);
       result.errors.push(message);
-      await this.deps.settings.recordVulnCheck(now, message.slice(0, 500)).catch(() => undefined);
+      if (withWindows) await this.deps.settings.recordVulnCheck(now, message.slice(0, 500)).catch(() => undefined);
       return result;
     } finally {
       this.running = false;
       this.runningSince = null;
+      if (this.recheckPending) {
+        this.recheckPending = false;
+        void this.recheckInventory().catch((err: unknown) => {
+          logger.error(`[Vulnerabilidades] La revisión del inventario falló: ${getErrorMessage(err)}`);
+        });
+      }
+    }
+  }
+
+  /**
+   * Resuelve los hallazgos activos de componentes que ya no se pueden cruzar (pasaron a sugerencia,
+   * se quedaron sin CPE con otra versión, el Admin apagó el cruce del SO…): sin esto quedarían
+   * abiertos para siempre con la versión vieja. Un componente que perdió la versión no se toca:
+   * puede ser una lectura fallida y no hay con qué decidir.
+   */
+  private async resolveUncheckable(matchable: IMonitorComponent[]): Promise<void> {
+    const checkable = new Set(matchable.filter((c) => productKey(c) !== null).map((c) => c.id));
+    const active = await this.deps.findings.find({ statuses: ["open", "acknowledged"] });
+    const suspects = [...new Set(active.filter((f) => f.componentId && !checkable.has(f.componentId)).map((f) => f.componentId!))];
+    const toResolve: string[] = [];
+    for (const componentId of suspects) {
+      const component = await this.deps.components.findById(componentId);
+      // Sin CPE pero contrastable: lo sigue cruzando la ventana periódica.
+      if (!component || component.version === null || isMatchable(component)) continue;
+      toResolve.push(componentId);
+    }
+    if (toResolve.length > 0) {
+      await this.deps.findings.resolveByComponents(toResolve, "El componente ya no se puede contrastar con su versión actual");
     }
   }
 
@@ -264,11 +331,17 @@ export class RunVulnCheckUseCase {
       if (i > 0 && i % RECORDS_PER_SLICE === 0) await yieldToEventLoop();
       let matched = matchCve(record, components);
       if (matched.length === 0) continue;
+      if (!VULNERABILITY_ID.test(record.cveId.trim().toUpperCase())) {
+        // La base no lo admitiría y cortaría toda la revisión: se salta solo este registro.
+        logger.warn(`[Vulnerabilidades] Se ignora un registro con identificador inválido: ${record.cveId}`);
+        continue;
+      }
       if (record.source === "euvd") {
         matched = await this.supplementNvdFindings(record, matched, pending, onMatch);
         if (matched.length === 0) continue;
       }
-      if (!record.best || record.best.score < threshold) {
+      if (!record.best || record.best.score <= 0) {
+        // Sin puntuación o informativo (0.0): no se guarda, pero cuenta como vigente para la versión.
         if (onBelowThresholdMatch) {
           for (const component of matched) {
             onBelowThresholdMatch(component, record.cveId);
@@ -276,6 +349,8 @@ export class RunVulnCheckUseCase {
         }
         continue;
       }
+      // De severidad baja en adelante se guarda para verlo en el panel; bajo el umbral nunca se avisa.
+      const alertable = record.best.score >= threshold;
       for (const component of matched) {
         const { finding, previous } = await this.deps.findings.upsert({
           monitorId: component.monitorId,
@@ -296,6 +371,10 @@ export class RunVulnCheckUseCase {
         });
         result.findingsUpserted++;
         onMatch?.(component, finding.id);
+        if (!alertable) {
+          if (previous?.status === "resolved") await this.deps.findings.reopenResolved([finding.id]);
+          continue;
+        }
         if (!previous) {
           pushOnce(freshList, finding);
         } else if (previous.status === "resolved") {
@@ -429,6 +508,18 @@ export class RunVulnCheckUseCase {
           // Un producto con demasiados resultados queda pendiente sin frenar a los demás; una caída
           // de EUVD sí corta la carga inicial hasta la próxima corrida.
           if (!anySucceeded && !(err instanceof CveQueryTooBroadError)) return;
+        }
+      }
+
+      if (this.deps.euvdSource && useEuvdFallback && !nvdFailed && collected.size > 0) {
+        // Respaldo con NVD sano: EUVD no aporta CVE, pero sí el código europeo de los que trajo NVD.
+        try {
+          for (const rec of await this.deps.euvdSource.fetchByProduct(part as "a" | "o" | "h", unVendor, unProduct)) {
+            const existing = collected.get(rec.cveId);
+            if (existing && rec.euvdId && !existing.euvdId) existing.euvdId = rec.euvdId;
+          }
+        } catch (err) {
+          logger.warn(`[Vulnerabilidades] ENISA EUVD (códigos de ${group[0].name}): ${getErrorMessage(err)}`);
         }
       }
 

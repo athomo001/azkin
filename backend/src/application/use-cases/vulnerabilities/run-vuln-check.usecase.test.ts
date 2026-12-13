@@ -134,13 +134,13 @@ async function checked(s: Setup, data: NewMonitorComponent) {
   return c;
 }
 
-test("tick: apagado no hace nada; la primera vez solo programa; luego corre al minuto 07 y una sola réplica gana", async () => {
+test("tick: apagado no hace nada; corre al pasar el intervalo desde la última, una sola réplica gana y forzar reinicia la cuenta", async () => {
   const s = setup();
   assert.equal(await s.useCase.tick(NOW), null);
   await s.settings.update({ updatedById: ADMIN, enabled: true, vulnCheckIntervalHours: 3 });
-  assert.equal(await s.useCase.tick(new Date("2026-12-12T04:00:00Z")), null);
-  assert.equal((await s.settings.get()).nextVulnCheckAt?.toISOString(), "2026-12-12T06:07:00.000Z");
-  assert.equal(await s.useCase.tick(new Date("2026-12-12T06:06:00Z")), null);
+  // Nunca corrió: el primer tick la programa para ya y el siguiente la corre.
+  assert.equal(await s.useCase.tick(NOW), null);
+  assert.equal((await s.settings.get()).nextVulnCheckAt?.toISOString(), NOW.toISOString());
 
   // Otra réplica sobre la misma base.
   const replicaB = new RunVulnCheckUseCase({
@@ -155,7 +155,13 @@ test("tick: apagado no hace nada; la primera vez solo programa; luego corre al m
   });
   const [a, b] = await Promise.all([s.useCase.tick(NOW), replicaB.tick(NOW)]);
   assert.equal([a, b].filter((r) => r !== null).length, 1, "solo una réplica corre la ventana");
-  assert.equal((await s.settings.get()).nextVulnCheckAt?.toISOString(), "2026-12-12T09:07:00.000Z");
+  assert.equal((await s.settings.get()).nextVulnCheckAt?.getTime(), NOW.getTime() + 3 * HOUR);
+  assert.equal(await s.useCase.tick(new Date(NOW.getTime() + 3 * HOUR - 60_000)), null, "antes del intervalo no corre");
+
+  // Forzada a la hora: la siguiente pasa a tres horas de ésta.
+  const forced = new Date(NOW.getTime() + HOUR);
+  await s.useCase.run(forced);
+  assert.equal((await s.settings.get()).nextVulnCheckAt?.getTime(), forced.getTime() + 3 * HOUR);
   s.db.close();
 });
 
@@ -184,7 +190,10 @@ test("ventana: desde el fin anterior menos 15 min; una alerta por CVE con todos 
   await s.useCase.run(later);
   assert.equal(s.source.windows[1].start.getTime(), NOW.getTime() - NVD_WINDOW_OVERLAP_MS);
   assert.equal(s.sender.alerts.length, 1);
-  assert.equal((await s.findings.find()).length, 2);
+  // Los de 8.1 también quedan guardados (bajo el umbral, sin aviso).
+  const stored = await s.findings.find();
+  assert.equal(stored.length, 4);
+  assert.deepEqual(stored.filter((f) => f.cveId === "CVE-2024-2").map((f) => f.notifiedAt), [null, null]);
   s.db.close();
 });
 
@@ -555,5 +564,96 @@ test("runningSinceAt: marca la revisión en curso desde que arranca y se limpia 
   assert.equal(await s.useCase.run(NOW), null, "no corre dos a la vez");
   await running;
   assert.equal(s.useCase.runningSinceAt(), null);
+  s.db.close();
+});
+
+test("bajo el umbral: se guarda abierto sin avisar, y avisa si después NVD lo sube sobre el umbral", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true, scoreThreshold: 9 });
+  await checked(s, nginx(WEB1));
+  const medium = { score: 6.5, source: "nvd_primary" as const, cvssVersion: "3.1" as const, vector: "CVSS:3.1/AV:N" };
+  s.source.modified = [cve("CVE-2024-7", { best: medium }), cve("CVE-NO-VALIDO", { best: medium })];
+
+  const first = await s.useCase.run(NOW);
+  assert.deepEqual(first?.errors, [], "un identificador inválido no corta la revisión");
+  const [low] = await s.findings.find();
+  assert.equal(low.cveId, "CVE-2024-7");
+  assert.equal(low.status, "open");
+  assert.equal(low.score, 6.5);
+  assert.equal(low.notifiedAt, null);
+  assert.equal(s.sender.alerts.length, 0);
+
+  s.source.modified = [cve("CVE-2024-7", { best: { ...medium, score: 9.8 } })];
+  await s.useCase.run(new Date(NOW.getTime() + 2 * HOUR));
+  assert.equal(s.sender.alerts.length, 1);
+  assert.equal(s.sender.alerts[0].alert.cve.cveId, "CVE-2024-7");
+  s.db.close();
+});
+
+test("informativos (0.0) no se guardan; de severidad baja en adelante sí", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  await checked(s, nginx(WEB1));
+  const scored = (score: number) => ({ score, source: "nvd_primary" as const, cvssVersion: "3.1" as const, vector: "CVSS:3.1/AV:N" });
+  s.source.modified = [cve("CVE-2024-10", { best: scored(0) }), cve("CVE-2024-11", { best: scored(2.1) })];
+  await s.useCase.run(NOW);
+  assert.deepEqual((await s.findings.find()).map((f) => f.cveId), ["CVE-2024-11"]);
+  s.db.close();
+});
+
+test("recheckInventory: al cambiar la versión resuelve lo que ya no aplica y trae lo de la nueva, sin tocar las ventanas", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  const component = await s.components.create(nginx(WEB1, "1.24.0"));
+  s.source.byProduct = [
+    cve("CVE-2024-20", { affected: [{ part: "a", vendor: "f5", product: "nginx", version: null, versionEndExcluding: "1.25.0" }] }),
+    cve("CVE-2024-21", { affected: [{ part: "a", vendor: "f5", product: "nginx", version: null, versionEndExcluding: "1.27.0" }] }),
+  ];
+
+  await s.useCase.recheckInventory(NOW);
+  assert.deepEqual((await s.findings.find({ statuses: ["open"] })).map((f) => f.cveId).sort(), ["CVE-2024-20", "CVE-2024-21"]);
+  assert.equal(s.source.windows.length, 0, "no consulta la ventana periódica");
+  assert.equal((await s.settings.get()).lastVulnCheckAt, null, "no cuenta como revisión completa");
+
+  await s.components.update(component.id, { version: "1.26.0", cpe: "cpe:2.3:a:f5:nginx:1.26.0:*:*:*:*:*:*:*" });
+  await s.useCase.recheckInventory(new Date(NOW.getTime() + HOUR));
+  const byCve = new Map((await s.findings.find()).map((f) => [f.cveId, f.status]));
+  assert.equal(byCve.get("CVE-2024-20"), "resolved", "la 1.26.0 ya no está en el rango");
+  assert.equal(byCve.get("CVE-2024-21"), "open");
+  assert.equal(s.sender.alerts.length, 1, "lo que sigue aplicando no se vuelve a avisar");
+  s.db.close();
+});
+
+test("un componente que ya no se puede contrastar resuelve sus hallazgos; uno que perdió la versión no", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  const a = await checked(s, nginx(WEB1));
+  const b = await checked(s, nginx(WEB2));
+  s.source.modified = [cve("CVE-2024-30")];
+  await s.useCase.run(NOW);
+  assert.equal((await s.findings.find({ statuses: ["open"] })).length, 2);
+
+  await s.components.update(a.id, { status: "suggested" });
+  await s.components.update(b.id, { version: null });
+  s.source.modified = [];
+  await s.useCase.run(new Date(NOW.getTime() + 2 * HOUR));
+  const byMonitor = new Map((await s.findings.find()).map((f) => [f.monitorId, f.status]));
+  assert.equal(byMonitor.get(WEB1), "resolved");
+  assert.equal(byMonitor.get(WEB2), "open");
+  s.db.close();
+});
+
+test("modo respaldo con NVD sano: la carga inicial suma el código EUVD sin agregar CVE que solo traiga EUVD", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true, nvdEnabled: true, euvdEnabled: true, cveSourceMode: "fallback" });
+  await s.components.create(nginx(WEB1));
+  s.source.byProduct = [cve("CVE-2024-40")];
+  s.euvd.byProduct = [
+    cve("CVE-2024-40", { euvdId: "EUVD-2024-40", source: "euvd" }),
+    cve("CVE-2024-41", { euvdId: "EUVD-2024-41", source: "euvd" }),
+  ];
+  await s.useCase.run(NOW);
+  const found = await s.findings.find();
+  assert.deepEqual(found.map((f) => [f.cveId, f.euvdId, f.source]), [["CVE-2024-40", "EUVD-2024-40", "nvd"]]);
   s.db.close();
 });

@@ -353,7 +353,7 @@ export class SecurityFindingsTabComponent {
   readonly statusFilter = signal<string>('open');
   readonly groupFilter = signal<string>('');
   readonly minScoreFilter = signal<number | null>(null);
-  readonly includeBelowThreshold = signal<boolean>(false);
+  readonly includeBelowThreshold = signal<boolean>(true);
   readonly kevOnly = signal<boolean>(false);
 
   readonly effectiveMinScore = computed<number | null>(() => {
