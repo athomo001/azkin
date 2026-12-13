@@ -1,5 +1,5 @@
 # Imagen base fijada por digest para builds reproducibles; Dependabot la actualiza (.github/dependabot.yml).
-ARG NODE_IMAGE=node:24-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+ARG NODE_IMAGE=node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
 
 # --- Dependencias de producción ---
 FROM ${NODE_IMAGE} AS deps
@@ -30,8 +30,10 @@ ENV NODE_ENV=production \
     AZKIN_APP_VERSION=${APP_VERSION}
 # Parches del sistema publicados después de la imagen base; iputils: binario `ping` para el checker
 # ICMP; ca-certificates: HTTPS saliente. npm y corepack no se usan en ejecución y se quitan.
+# /app/data: la base SQLite, único directorio escribible (en compose, el volumen ./data/sqlite).
 RUN apk upgrade --no-cache \
     && apk add --no-cache iputils ca-certificates \
+    && install -d -o node -g node /app/data \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules

@@ -3,10 +3,11 @@
 import { IMonitorRepository, UpdateMonitorData } from "../../ports/repositories/monitor-repository";
 import { IScheduler } from "../../ports/services/scheduler";
 import { IAuditLogRepository } from "../../ports/repositories/audit-log-repository";
+import { applySkipCveTransition, MonitorVulnCleanup } from "../../services/monitor-vuln-cleanup";
 
 export type BulkUpdateMonitorsPatch = Pick<
   UpdateMonitorData,
-  "ignoreTls" | "tags" | "notificationIds" | "integrityEnabled" | "integrityProfile" | "integrityIgnoredCssSelectors" | "integrityThreshold"
+  "ignoreTls" | "skipCveAnalysis" | "tags" | "notificationIds" | "integrityEnabled" | "integrityProfile" | "integrityIgnoredCssSelectors" | "integrityThreshold"
 >;
 
 export interface BulkUpdateMonitorsInput {
@@ -29,12 +30,14 @@ export class BulkUpdateMonitorsUseCase {
     private readonly monitors: IMonitorRepository,
     private readonly scheduler: IScheduler,
     private readonly auditLog: IAuditLogRepository,
+    private readonly vulnCleanup?: MonitorVulnCleanup,
   ) {}
 
   async execute(input: BulkUpdateMonitorsInput): Promise<BulkUpdateMonitorsOutput> {
     let updatedCount = 0;
 
     for (const id of input.monitorIds) {
+      const before = await this.monitors.findById(id);
       const updated = await this.monitors.update(id, input.patch);
       if (!updated) continue;
 
@@ -43,6 +46,7 @@ export class BulkUpdateMonitorsUseCase {
       // próximo restart del proceso (ver InMemoryScheduler.safeBeat).
       if (updated.isActive) this.scheduler.reschedule(updated);
       else this.scheduler.unschedule(updated.id);
+      await applySkipCveTransition(this.vulnCleanup, id, Boolean(before?.skipCveAnalysis), Boolean(updated.skipCveAnalysis));
       updatedCount++;
     }
 

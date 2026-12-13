@@ -61,6 +61,7 @@ Para integrar sistemas externos (Grafana, scripts, CI/CD) sin usar una sesión d
 - **Sesión segura:** el access token vive en memoria (nunca en `localStorage`); la sesión se renueva mediante una cookie `HttpOnly` de refresh, rotada en cada uso. Cada token lleva un claim `typ` (`access`/`refresh`) que impide usar uno en lugar del otro, y bloquear/eliminar una cuenta corta su acceso en la siguiente petición (no hay que esperar a que el token expire solo).
 - **Hardening de seguridad:** batch de correcciones de una auditoría de seguridad completa — validación de certificado TLS restaurada en las alertas por email, contraseña actual exigida para cambiar la propia y protección contra IDOR al resetear la de otro Admin, escape de HTML/JSON/Markdown en informes y notificaciones, neutralización de inyección de fórmulas en CSV, credenciales SNMP enmascaradas para Viewers, cabeceras de seguridad (`helmet`) y contenedor backend sin privilegios de root. Detalle completo en [`ISSUES.md`](./ISSUES.md).
 - **Modos Temáticos (plug-in):** easter egg configurable — cada modo es una carpeta de GIFs (`assets/huevo/<id>/`) descubierta en caliente por el backend, sin rebuild ni redeploy para agregar uno nuevo. En un gráfico de grupo, cada monitor sortea un GIF distinto del modo activo en vez de repetir siempre el mismo, priorizando destacar los monitores caídos/degradados. Admin puede habilitar/deshabilitar modos desde `/settings`.
+- **Alertas de CVE (2.0):** inventario pasivo del software que corre en cada monitor HTTP/SNMP (servidor, CMS, plugins, librerías JS, sistema operativo) y aviso por correo y por los canales del monitor cuando aparece un CVE crítico que lo afecta. Fuentes: NVD, ENISA EUVD, catálogo KEV de CISA y, opcionalmente, OpenCTI. Panel `/security` con resumen, hallazgos, inventario y vista por sitio; viene apagado y se enciende en Ajustes → Seguridad (CVE). Cada monitor puede marcarse «Omitir análisis CVE» (sitios de terceros). Detalle en [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
 - **Herramienta de Diagnóstico DNS:** consulta puntual desde el navbar (resolución directa y reversa, con servidor DNS a elección) para revisar un DNS aislado al vuelo sin crear un monitor — no persiste nada, disponible para cualquier rol logueado.
 
 ---
@@ -125,9 +126,9 @@ Cada modo sortea un GIF distinto por monitor dentro de un mismo gráfico de grup
 
 ## 🛠️ Stack Tecnológico
 
-- **Frontend:** Angular 21 (Signals, Components Standalone, ECharts, Tailwind CSS).
+- **Frontend:** Angular 22 (Signals, Components Standalone, ECharts, Tailwind CSS).
 - **Backend:** Node.js (>= 24.13.0) + Express 5.x + TypeScript (Strict).
-- **Base de Datos:** MongoDB 8.x + Mongoose (colecciones tipo Time-Series con TTL).
+- **Base de Datos:** SQLite (`node:sqlite`, integrada en el backend: sin servidor de base de datos aparte).
 - **Infraestructura:** Docker & Docker Compose.
 - **Gestor de Paquetes:** pnpm (>= 11.21.0).
 
@@ -135,7 +136,7 @@ Cada modo sortea un GIF distinto por monitor dentro de un mismo gráfico de grup
 
 ## 💻 Requisitos del Sistema
 
-Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin-db`, `azkin-back`, `azkin-front`), no son valores genéricos.
+Calculados a partir de la arquitectura real del proyecto (2 contenedores: `azkin-back`, con la base SQLite, y `azkin-front`), no son valores genéricos.
 
 | Recurso           | Mínimo                                                                                                                      | Recomendado                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -149,10 +150,10 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 
 **Notas técnicas** (medido directamente en este repo con `docker build` / `docker image inspect`):
 
-- Las 3 imágenes Docker (`azkin-back` ~83 MB + `azkin-front` ~27 MB + `mongo:8` ~341 MB) suman ~450 MB en disco.
-- MongoDB reserva ~50% de (RAM − 1 GB) para su caché WiredTiger: con 2 GB se autolimita a ~512 MB; con 8 GB sube a ~3.5 GB.
+- Las 2 imágenes Docker (`azkin-back` ~83 MB + `azkin-front` ~27 MB) suman ~110 MB en disco.
+- La base es un archivo SQLite en `data/sqlite` (disco local; nunca NFS/SMB), con una copia diaria en `data/sqlite/backups`.
 - Cada monitor Ping lanza un subproceso `ping` nativo por chequeo, y el motor corre hasta 50 chequeos en paralelo por defecto — ahí está el grueso del consumo de CPU, no en el proceso Node en sí.
-- Los heartbeats viven en una colección Time-Series con TTL de 30 días (se autopurgan). Peor caso medido: ~650 MB/mes con 50 monitores al intervalo mínimo (20 s).
+- Los heartbeats se conservan 30 días; lo vencido se purga solo, en tandas, cada 5 minutos.
 - Solo hace falta Node.js `>= 24.13.0` / pnpm si se desarrolla fuera de Docker; para correr Azkin con `compose.yaml` no se instala nada más en el host.
 - **Requisitos de red (qué pedirle a tu área de Redes):** tabla completa de puertos de entrada/salida, protocolos por tipo de monitor y por canal de notificación en [`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §12.
 
@@ -160,7 +161,7 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 
 ## 📂 Estructura del Repositorio
 
-- **[frontend](./frontend)**: Cliente SPA moderno en Angular 21 con panel de control en tiempo real, gráficas comparativas de latencia, heatmap de bloques de disponibilidad y administración premium de configuración.
+- **[frontend](./frontend)**: Cliente SPA moderno en Angular 22 con panel de control en tiempo real, gráficas comparativas de latencia, heatmap de bloques de disponibilidad y administración premium de configuración.
 - **[backend](./backend)**: Servidor API REST / WebSockets con motor de monitoreo concurrente mediante colas limitadas, máquina de reintentos y notificaciones multicanal.
 
 ---
@@ -182,7 +183,9 @@ Calculados a partir de la arquitectura real del proyecto (3 contenedores: `azkin
 
 ## ⚡ Inicio Rápido (Docker)
 
-La plataforma está completamente containerizada. Los nombres de los contenedores Docker están estandarizados como `azkin-front`, `azkin-back` y `azkin-db`, conectados entre sí por una red Docker dedicada (`azkin-network`); el backend siempre habla con MongoDB por esa red interna, nunca por un puerto de host. MongoDB también publica un puerto en el host solo para depuración directa (Compass, mongosh), pero enlazado a `127.0.0.1` y con número configurable (`AZKIN_MONGO_PORT`) para no chocar con otros proyectos del mismo servidor.
+La plataforma está completamente containerizada: `azkin-front` (nginx) y `azkin-back` (API y motor de monitoreo, con la base SQLite en `data/sqlite`), conectados por una red Docker dedicada (`azkin-network`). No hay servidor de base de datos aparte.
+
+**¿Vienes de Azkin 1.x (MongoDB)?** Antes de levantar 2.0 hay que migrar los datos: sigue [«Actualizar de 1.x a 2.0»](./docs/instalacion-docker.md#7b-actualizar-de-1x-a-20-mongodb--sqlite). Si arrancas 2.0 sin migrar, el backend se detiene con un aviso en vez de arrancar vacío.
 
 ```bash
 cp .env.example .env        # ajusta credenciales antes de levantar el entorno
@@ -236,3 +239,10 @@ Relación recomendada entre artefactos:
 
 - Cada release en `CHANGELOG.md` debe tener su tag Git correspondiente.
 - Si se publican imágenes Docker, usar el mismo tag de versión (por ejemplo `v1.0.0`) para mantener trazabilidad.
+
+### Línea 1.x (MongoDB)
+
+Desde 2.0.0 Azkin usa SQLite. La última versión con MongoDB, 1.6.0, queda en la rama
+[`release/1.x`](https://github.com/athomo001/azkin/tree/release/1.x) y en el tag `v1.6.0` (imágenes `ghcr.io/athomo001/azkin-*:1.6.0`). Esa rama no recibe
+funciones nuevas. Para pasar de 1.x a 2.0 hay que migrar los datos una vez: ver
+[`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §7b.

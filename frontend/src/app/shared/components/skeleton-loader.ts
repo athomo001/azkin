@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-skeleton-loader',
   standalone: true,
   imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- Contenedor de n skeletons que simulan tarjetas de monitor durante la carga -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -25,7 +26,7 @@ import { CommonModule } from '@angular/common';
         </div>
       }
     </div>
-  `
+  `,
 })
 export class SkeletonLoaderComponent {
   // Cantidad de tarjetas esqueleto a renderizar (por defecto 6 para llenar la grilla)

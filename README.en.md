@@ -60,6 +60,7 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
 - **Secure session:** the access token lives in memory (never in `localStorage`); the session is renewed via an `HttpOnly` refresh cookie, rotated on every use. Each token carries a `typ` claim (`access`/`refresh`) that prevents using one in place of the other, and locking/deleting an account cuts off its access on the next request (no need to wait for the token to expire on its own).
 - **Security hardening:** a batch of fixes from a full security audit — restored TLS certificate validation in email alerts, current password required to change your own and IDOR protection when resetting another Admin's password, HTML/JSON/Markdown escaping in reports and notifications, CSV formula-injection neutralization, masked SNMP credentials for Viewers, security headers (`helmet`), and a non-root backend container. Full details in [`ISSUES.md`](./ISSUES.md).
 - **Theme Modes (plug-in):** a configurable easter egg — each mode is a folder of GIFs (`assets/huevo/<id>/`) discovered live by the backend, no rebuild or redeploy needed to add a new one. On a group chart, each monitor draws a different GIF from the active mode instead of always repeating the same one, prioritizing down/degraded monitors. Admins can enable/disable modes from `/settings`.
+- **CVE alerts (2.0):** passive inventory of the software running behind each HTTP/SNMP monitor (web server, CMS, plugins, JS libraries, operating system) and alerts by email and through the monitor's channels when a critical CVE affects it. Sources: NVD, ENISA EUVD, the CISA KEV catalog and, optionally, OpenCTI. A `/security` panel with summary, findings, inventory and per-site views; off by default, enabled in Settings → Security (CVE). Each monitor can be set to "Skip CVE analysis" (third-party sites). Details in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
 - **DNS Diagnostic Tool:** a one-off query from the navbar (forward and reverse resolution, with an optional DNS server to query against) to check a single DNS server on the fly without creating a monitor — persists nothing, available to any logged-in role.
 
 ---
@@ -124,9 +125,9 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** Angular 21 (Signals, Standalone Components, ECharts, Tailwind CSS).
+- **Frontend:** Angular 22 (Signals, Standalone Components, ECharts, Tailwind CSS).
 - **Backend:** Node.js (>= 24.13.0) + Express 5.x + TypeScript (Strict).
-- **Database:** MongoDB 8.x + Mongoose (Time-Series collections with TTL).
+- **Database:** SQLite (`node:sqlite`, embedded in the backend: no separate database server).
 - **Infrastructure:** Docker & Docker Compose.
 - **Package Manager:** pnpm (>= 11.21.0).
 
@@ -134,7 +135,7 @@ Each mode draws a different GIF per monitor within the same group chart — no m
 
 ## 💻 System Requirements
 
-Calculated from the project's actual architecture (3 containers: `azkin-db`, `azkin-back`, `azkin-front`), not generic figures.
+Calculated from the project's actual architecture (2 containers: `azkin-back`, which holds the SQLite database, and `azkin-front`), not generic figures.
 
 | Resource         | Minimum                                                                                                                      | Recommended                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -148,10 +149,10 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 **Technical notes** (measured directly in this repo with `docker build` / `docker image inspect`):
 
-- The 3 Docker images (`azkin-back` ~83 MB + `azkin-front` ~27 MB + `mongo:8` ~341 MB) add up to ~450 MB on disk.
-- MongoDB reserves ~50% of (RAM − 1 GB) for its WiredTiger cache: with 2 GB it self-limits to ~512 MB; with 8 GB it goes up to ~3.5 GB.
+- The 2 Docker images (`azkin-back` ~83 MB + `azkin-front` ~27 MB) add up to ~110 MB on disk.
+- The database is a SQLite file in `data/sqlite` (local disk; never NFS/SMB), with a daily copy in `data/sqlite/backups`.
 - Each Ping monitor spawns a native `ping` subprocess per check, and the engine runs up to 50 checks in parallel by default — that's where most of the CPU usage comes from, not the Node process itself.
-- Heartbeats live in a Time-Series collection with a 30-day TTL (self-purging). Worst case measured: ~650 MB/month with 50 monitors at the minimum interval (20 s).
+- Heartbeats are kept for 30 days; expired data is purged automatically, in batches, every 5 minutes.
 - Node.js `>= 24.13.0` / pnpm are only needed if developing outside Docker; to run Azkin with `compose.yaml` nothing else needs to be installed on the host.
 - **Network requirements (what to ask your Networking team for):** full table of inbound/outbound ports, protocols per monitor type, and per notification channel in [`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §12.
 
@@ -159,7 +160,7 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 ## 📂 Repository Structure
 
-- **[frontend](./frontend)**: Modern SPA client built with Angular 21, featuring a real-time dashboard, comparative latency charts, an availability block heatmap, and premium settings administration.
+- **[frontend](./frontend)**: Modern SPA client built with Angular 22, featuring a real-time dashboard, comparative latency charts, an availability block heatmap, and premium settings administration.
 - **[backend](./backend)**: REST API / WebSockets server with a concurrent monitoring engine using bounded queues, a retry state machine, and multichannel notifications.
 
 ---
@@ -182,7 +183,9 @@ Calculated from the project's actual architecture (3 containers: `azkin-db`, `az
 
 ## ⚡ Quick Start (Docker)
 
-The platform is fully containerized. Docker container names are standardized as `azkin-front`, `azkin-back`, and `azkin-db`, connected to each other by a dedicated Docker network (`azkin-network`); the backend always talks to MongoDB over that internal network, never through a host port. MongoDB also publishes a host port for direct debugging only (Compass, mongosh), but bound to `127.0.0.1` with a configurable port number (`AZKIN_MONGO_PORT`) so it doesn't clash with other projects on the same server.
+The platform is fully containerized: `azkin-front` (nginx) and `azkin-back` (API and monitoring engine, with the SQLite database in `data/sqlite`), connected by a dedicated Docker network (`azkin-network`). There is no separate database server.
+
+**Coming from Azkin 1.x (MongoDB)?** Migrate the data before starting 2.0: follow ["Actualizar de 1.x a 2.0"](./docs/instalacion-docker.md#7b-actualizar-de-1x-a-20-mongodb--sqlite) (Spanish). If 2.0 starts without migrating, the backend stops with a notice instead of starting empty.
 
 ```bash
 cp .env.example .env        # adjust credentials before bringing up the environment
@@ -236,3 +239,10 @@ Recommended relationship between artifacts:
 
 - Every release in `CHANGELOG.md` should have a corresponding Git tag.
 - If Docker images are published, use the same version tag (e.g. `v1.0.0`) to maintain traceability.
+
+### 1.x line (MongoDB)
+
+Since 2.0.0 Azkin uses SQLite. The last MongoDB release, 1.6.0, lives on the
+[`release/1.x`](https://github.com/athomo001/azkin/tree/release/1.x) branch and the `v1.6.0` tag (images `ghcr.io/athomo001/azkin-*:1.6.0`). That branch gets no
+new features. Moving from 1.x to 2.0 requires a one-time data migration: see
+[`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §7b.

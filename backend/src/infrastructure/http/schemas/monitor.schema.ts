@@ -32,6 +32,7 @@ export const createMonitorSchema = z
     headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
+    skipCveAnalysis: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
     
     // Opciones específicas
@@ -149,6 +150,7 @@ export const updateMonitorSchema = z
     headers: z.record(z.string(), z.string()).optional(),
     userAgent: z.string().optional(),
     ignoreTls: z.boolean().optional(),
+    skipCveAnalysis: z.boolean().optional(),
     sameHostAsAzkin: z.boolean().optional(),
 
     keyword: z.string().optional(),
@@ -193,6 +195,7 @@ export const bulkUpdateMonitorsSchema = z.object({
   patch: z
     .object({
       ignoreTls: z.boolean().optional(),
+      skipCveAnalysis: z.boolean().optional(),
       tags: z.array(z.string().max(50)).max(10).optional(),
       notificationIds: z.array(objectIdSchema).max(100).optional(),
       integrityEnabled: z.boolean().optional(),

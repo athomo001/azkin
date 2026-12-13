@@ -1,6 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, OnInit, OnDestroy, ElementRef, ViewChild, signal, computed, inject, effect, NgZone } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  OnDestroy,
+  ElementRef,
+  ViewChild,
+  signal,
+  computed,
+  inject,
+  effect,
+  NgZone,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -9,11 +21,18 @@ import { SVGRenderer } from 'echarts/renderers';
 import { Subscription } from 'rxjs';
 
 echarts.use([SVGRenderer]);
-import { MonitorService, IMonitor, IHeartbeat, MonitorEvent, MonitorFlappingSummary } from '../../core/services/monitor.service';
+import {
+  MonitorService,
+  IMonitor,
+  IHeartbeat,
+  MonitorEvent,
+  MonitorFlappingSummary,
+} from '../../core/services/monitor.service';
 import { FileDownloadService } from '../../core/services/file-download.service';
 import { AuthService } from '../../core/services/auth.service';
 import { RealtimeService } from '../../core/services/realtime.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { VulnerabilityService, IMonitorInventory } from '../../core/services/vulnerability.service';
 import { FederationService } from '../../core/services/federation.service';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader';
 import { HttpClient } from '@angular/common/http';
@@ -21,6 +40,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { normalizeMonitorStatus } from '../../core/utils/monitor-status.util';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { cvssBadgeClass, vulnerabilityUrl } from '../../core/utils/cvss.util';
 import { QuickStatsPanelComponent, RecentEvent } from './quick-stats-panel';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal';
@@ -35,7 +55,13 @@ import { FederatedComparisonComponent } from '../../shared/components/federated-
 import { CheckNowModalComponent } from '../../shared/components/check-now-modal';
 import { ERROR_CODE_HINTS } from '../../core/utils/debug-trace.util';
 import { ChartRunnersOverlay, RunnerInput } from './chart-runners-overlay';
-import { TooltipParam, isLocalNetworkDownPoint, pointX, pointY, tooltipParams } from '../../shared/charts/tooltip-params';
+import {
+  TooltipParam,
+  isLocalNetworkDownPoint,
+  pointX,
+  pointY,
+  tooltipParams,
+} from '../../shared/charts/tooltip-params';
 
 type HistoryRangeOption = {
   label: string;
@@ -53,20 +79,51 @@ interface SelectedGroup {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, SkeletonLoaderComponent, QuickStatsPanelComponent, ConfirmModalComponent, ToastComponent, DashboardNavbarComponent, MonitorFormComponent, GroupBulkEditComponent, BadgeStatusComponent, FederatedComparisonComponent, CheckNowModalComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    FormsModule,
+    SkeletonLoaderComponent,
+    QuickStatsPanelComponent,
+    ConfirmModalComponent,
+    ToastComponent,
+    DashboardNavbarComponent,
+    MonitorFormComponent,
+    GroupBulkEditComponent,
+    BadgeStatusComponent,
+    FederatedComparisonComponent,
+    CheckNowModalComponent,
+  ],
   templateUrl: './dashboard.html',
-  styles: [`
-    @keyframes fade-in {
-      from { opacity: 0; transform: translateY(-6px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes slide-in {
-      from { transform: translateX(100%); }
-      to   { transform: translateX(0); }
-    }
-    .animate-fade-in { animation: fade-in 0.2s ease-out; }
-    .animate-slide-in { animation: slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-  `]
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes slide-in {
+        from {
+          transform: translateX(100%);
+        }
+        to {
+          transform: translateX(0);
+        }
+      }
+      .animate-fade-in {
+        animation: fade-in 0.2s ease-out;
+      }
+      .animate-slide-in {
+        animation: slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+    `,
+  ],
 })
 export class DashboardComponent implements OnInit, OnDestroy {
   private static readonly HISTORY_RANGE_STORAGE_KEY = 'azkin-history-range-ms';
@@ -103,8 +160,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private chartResizeObserver?: ResizeObserver;
   private groupChartResizeObserver?: ResizeObserver;
   private readonly ngZone = inject(NgZone);
-  private readonly singleRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () => this.isKioskMode());
-  private readonly groupRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () => this.isKioskMode());
+  private readonly singleRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () =>
+    this.isKioskMode(),
+  );
+  private readonly groupRunnersOverlay = new ChartRunnersOverlay(this.ngZone, () =>
+    this.isKioskMode(),
+  );
   private unsubscribeHeartbeat: (() => void) | null = null;
   private unsubscribeReconnect: (() => void) | null = null;
   private monitorSnapshotRefreshId: ReturnType<typeof window.setInterval> | null = null;
@@ -115,6 +176,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private readonly fileDownload = inject(FileDownloadService);
   private readonly realtimeService = inject(RealtimeService);
   readonly notificationService = inject(NotificationService);
+  readonly vulnService = inject(VulnerabilityService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   public readonly lang = inject(LanguageService);
@@ -138,7 +200,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly showGroupBulkEdit = signal(false);
   readonly isGroupIncidentDrawerOpen = signal(true);
   readonly showMultiRegionView = signal<boolean>(true);
-  readonly federatedSeriesMap = signal<Map<string, { label: string; points: [number, number | null][] }>>(new Map());
+  readonly federatedSeriesMap = signal<
+    Map<string, { label: string; points: [number, number | null][] }>
+  >(new Map());
   readonly isMultiRegionActive = computed(() => {
     const instances = this.federationService.instances();
     const links = this.federationService.links();
@@ -167,12 +231,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
         const localPoints = this.historyPoints();
 
         for (const r of comp.regions) {
-          let pts: [number, number | null][] = (r.history ?? []).map((h) => [new Date(h.timestamp).getTime(), h.ping]);
+          let pts: [number, number | null][] = (r.history ?? []).map((h) => [
+            new Date(h.timestamp).getTime(),
+            h.ping,
+          ]);
 
           // Si aún no hay historial acumulado para la región remota, proyectar sobre la línea temporal local o generar 2 puntos de anclaje
           if (pts.length < 2) {
             if (localPoints.length > 0) {
-              const fallbackPing = r.ping ?? (localPoints[localPoints.length - 1]?.latency ?? 100);
+              const fallbackPing = r.ping ?? localPoints[localPoints.length - 1]?.latency ?? 100;
               pts = localPoints.map((lp) => [new Date(lp.timestamp).getTime(), fallbackPing]);
             } else {
               const pingVal = r.ping ?? 100;
@@ -211,7 +278,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     { label: '30d', durationMs: 30 * 24 * 60 * 60 * 1000 },
   ];
   readonly selectedHistoryDurationMs = signal(this.getInitialHistoryDurationMs());
-  groupHistoryMap = new Map<string, { name: string; points: { latency: number; timestamp: string; isLocalNetworkDown?: boolean }[] }>();
+  groupHistoryMap = new Map<
+    string,
+    { name: string; points: { latency: number; timestamp: string; isLocalNetworkDown?: boolean }[] }
+  >();
 
   // Tabla de eventos (revisiones individuales) del monitor/grupo seleccionado — ventana fija de
   // 30 min, independiente de la ventana del gráfico de latencia de arriba.
@@ -240,7 +310,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly isLightTheme = this.themeService.isLightTheme;
 
   // Modo TV/Kiosko para sesiones isTvSessionEnabled — oculta controles no esenciales
-  readonly isKioskMode = computed(() => this.authService.currentUser()?.isTvSessionEnabled ?? false);
+  readonly isKioskMode = computed(
+    () => this.authService.currentUser()?.isTvSessionEnabled ?? false,
+  );
 
   constructor() {
     this.federationService.loadInstances().subscribe();
@@ -266,16 +338,19 @@ export class DashboardComponent implements OnInit, OnDestroy {
   bulkAssignChannelId = '';
   readonly selectedMonitorNames = computed(() => {
     const ids = this.selectedMonitorIds();
-    return this.monitorService.monitors().filter(m => ids.has(m.id)).map(m => m.name);
+    return this.monitorService
+      .monitors()
+      .filter((m) => ids.has(m.id))
+      .map((m) => m.name);
   });
 
   toggleSelectionMode(): void {
-    this.selectionMode.update(v => !v);
+    this.selectionMode.update((v) => !v);
     this.selectedMonitorIds.set(new Set());
   }
 
   toggleMonitorSelection(id: string): void {
-    this.selectedMonitorIds.update(current => {
+    this.selectedMonitorIds.update((current) => {
       const next = new Set(current);
       if (next.has(id)) {
         next.delete(id);
@@ -294,18 +369,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
   onBulkAssignNotification(action: 'add' | 'remove'): void {
     const ids = Array.from(this.selectedMonitorIds());
     if (ids.length === 0 || !this.bulkAssignChannelId) return;
-    const channelName = this.notificationService.channels().find(c => c.id === this.bulkAssignChannelId)?.name ?? 'canal';
+    const channelName =
+      this.notificationService.channels().find((c) => c.id === this.bulkAssignChannelId)?.name ??
+      'canal';
 
     this.monitorService.bulkAssignNotification(ids, this.bulkAssignChannelId, action).subscribe({
       next: ({ updatedCount }) => {
         this.showSuccessToast(
           action === 'add'
             ? `"${channelName}" asignado a ${updatedCount} monitor(es).`
-            : `"${channelName}" quitado de ${updatedCount} monitor(es).`
+            : `"${channelName}" quitado de ${updatedCount} monitor(es).`,
         );
         this.monitorService.loadMonitors().subscribe();
       },
-      error: (err) => this.showSuccessToast(extractApiErrorMessage(err, 'Error al asignar el canal de notificación.'))
+      error: (err) =>
+        this.showSuccessToast(
+          extractApiErrorMessage(err, 'Error al asignar el canal de notificación.'),
+        ),
     });
   }
 
@@ -321,7 +401,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.showSuccessToast(extractApiErrorMessage(err, 'Error al eliminar los monitores.'));
         this.showBulkDeleteConfirm.set(false);
-      }
+      },
     });
   }
 
@@ -332,12 +412,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // Bloques de disponibilidad (Uptime Blocks Heatmap)
   readonly uptimeBlocks = computed(() => {
     const points = this.historyPoints();
-    const blocks: { status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED'; isLocalNetworkDown?: boolean }[] = [];
+    const blocks: {
+      status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED';
+      isLocalNetworkDown?: boolean;
+    }[] = [];
 
     if (points.length === 0) {
       const monitor = this.selectedMonitor();
       const defaultStatus = monitor?.status || 'PENDING';
-      return Array(30).fill(null).map(() => ({ status: defaultStatus, isLocalNetworkDown: false }));
+      return Array(30)
+        .fill(null)
+        .map(() => ({ status: defaultStatus, isLocalNetworkDown: false }));
     }
 
     const recent = points.slice(-30);
@@ -346,8 +431,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
     for (const p of recent) {
       blocks.push({
-        status: p.status === 'UP' ? 'UP' : (p.status === 'MAINTENANCE' ? 'MAINTENANCE' : (p.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
-        isLocalNetworkDown: p.isLocalNetworkDown ?? false
+        status:
+          p.status === 'UP'
+            ? 'UP'
+            : p.status === 'MAINTENANCE'
+              ? 'MAINTENANCE'
+              : p.status === 'DEGRADED'
+                ? 'DEGRADED'
+                : 'DOWN',
+        isLocalNetworkDown: p.isLocalNetworkDown ?? false,
       });
     }
     return blocks;
@@ -358,15 +450,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // MAINTENANCE y los bloques sin dato (PENDING, relleno cuando hay menos de 30 chequeos) quedan
   // fuera del cálculo, igual criterio que `uptime24h` en el backend.
   readonly uptimeBlocksPercent = computed(() => {
-    const counted = this.uptimeBlocks().filter((b) => !b.isLocalNetworkDown && b.status !== 'PENDING' && b.status !== 'MAINTENANCE');
+    const counted = this.uptimeBlocks().filter(
+      (b) => !b.isLocalNetworkDown && b.status !== 'PENDING' && b.status !== 'MAINTENANCE',
+    );
     if (counted.length === 0) return null;
-    const upEquivalent = counted.reduce((acc, b) => acc + (b.status === 'UP' ? 1 : b.status === 'DEGRADED' ? 0.5 : 0), 0);
+    const upEquivalent = counted.reduce(
+      (acc, b) => acc + (b.status === 'UP' ? 1 : b.status === 'DEGRADED' ? 0.5 : 0),
+      0,
+    );
     return Math.round((upEquivalent / counted.length) * 100);
   });
 
   // Latencia promedio de las últimas 24h
   readonly avgPing = computed(() => {
-    const points = this.historyPoints().filter(p => p.status === 'UP' && p.latency !== null && p.latency !== undefined);
+    const points = this.historyPoints().filter(
+      (p) => p.status === 'UP' && p.latency !== null && p.latency !== undefined,
+    );
     if (points.length === 0) return 0;
     const sum = points.reduce((acc, p) => acc + (p.latency ?? 0), 0);
     return Math.round(sum / points.length);
@@ -380,19 +479,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // Getters reactivos de contadores basados en el listado de monitores
   readonly totalMonitors = () => this.monitorService.monitors().length;
-  readonly activeCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode).length;
-  readonly downCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'DOWN').length;
-  readonly pendingCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'PENDING').length;
+  readonly activeCount = () =>
+    this.monitorService.monitors().filter((m) => m.isActive && !m.debugMode).length;
+  readonly downCount = () =>
+    this.monitorService.monitors().filter((m) => m.isActive && !m.debugMode && m.status === 'DOWN')
+      .length;
+  readonly pendingCount = () =>
+    this.monitorService
+      .monitors()
+      .filter((m) => m.isActive && !m.debugMode && m.status === 'PENDING').length;
   /** Filtro de la tabla de eventos por tipo de fallo ('' = todos, '__failures' = solo fallos). */
   readonly eventErrorFilter = signal<string>('');
   readonly eventErrorCodes = computed(() =>
-    Array.from(new Set(this.eventsTableRows().map((e) => e.errorCode).filter((c): c is string => !!c))).sort(),
+    Array.from(
+      new Set(
+        this.eventsTableRows()
+          .map((e) => e.errorCode)
+          .filter((c): c is string => !!c),
+      ),
+    ).sort(),
   );
   readonly filteredEventRows = computed(() => {
     const filter = this.eventErrorFilter();
     const rows = this.eventsTableRows();
     if (!filter) return rows;
-    if (filter === '__failures') return rows.filter((e) => e.status !== 'UP' && e.status !== 'MAINTENANCE');
+    if (filter === '__failures')
+      return rows.filter((e) => e.status !== 'UP' && e.status !== 'MAINTENANCE');
     return rows.filter((e) => e.errorCode === filter);
   });
 
@@ -401,31 +513,74 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Resumen de caídas cortas (24 h) del monitor seleccionado. */
   readonly monitorFlapping = signal<MonitorFlappingSummary | null>(null);
   readonly isLoadingFlapping = signal(false);
+  /** Inventario y hallazgos CVE del monitor seleccionado (solo Admin en HTTP/SNMP). */
+  readonly monitorVulnInventory = signal<IMonitorInventory | null>(null);
+  readonly isLoadingMonitorVulns = signal(false);
+  /** Motivo por el que no cargó el inventario CVE del monitor (null = sin error). */
+  readonly monitorVulnError = signal<string | null>(null);
+  readonly cvssBadgeClass = cvssBadgeClass;
+  readonly vulnerabilityUrl = vulnerabilityUrl;
+  readonly monitorVulnSummary = computed(() => {
+    const monitor = this.selectedMonitor();
+    const inv = this.monitorVulnInventory();
+    const threshold = this.vulnService.summary()?.scoreThreshold ?? 9;
+    if (!monitor || !inv) return null;
+    const open = inv.findings.filter((f) => f.status === 'open');
+    const critical = open.filter((f) => f.score >= threshold).sort((a, b) => b.score - a.score);
+    const below = open.filter((f) => f.score < threshold).sort((a, b) => b.score - a.score);
+    const activeComponents = inv.components.filter(
+      (c) => c.status !== 'ignored' && c.status !== 'gone',
+    );
+    return {
+      threshold,
+      openTotal: open.length,
+      criticalCount: critical.length,
+      belowCount: below.length,
+      kevCount: critical.filter((f) => f.kev).length,
+      componentsCount: activeComponents.length,
+      fingerprint: inv.fingerprint,
+      previewFindings: [...critical, ...below].slice(0, 6),
+    };
+  });
   /** Monitores en modo debug (sin alertas). */
-  readonly debugMonitorsCount = computed(() => this.monitorService.monitors().filter((m) => m.debugMode).length);
+  readonly debugMonitorsCount = computed(
+    () => this.monitorService.monitors().filter((m) => m.debugMode).length,
+  );
 
   errorHint(code: string | null | undefined): string {
     return code ? (ERROR_CODE_HINTS[code] ?? '') : '';
   }
 
-  readonly maintenanceCount = () => this.monitorService.monitors().filter(m => m.isActive && m.status === 'MAINTENANCE').length;
-  readonly degradedCount = () => this.monitorService.monitors().filter(m => m.isActive && !m.debugMode && m.status === 'DEGRADED').length;
+  readonly maintenanceCount = () =>
+    this.monitorService.monitors().filter((m) => m.isActive && m.status === 'MAINTENANCE').length;
+  readonly degradedCount = () =>
+    this.monitorService
+      .monitors()
+      .filter((m) => m.isActive && !m.debugMode && m.status === 'DEGRADED').length;
   readonly groupIncidentMonitors = computed(() => {
     const group = this.selectedGroup();
     const monitors: IMonitor[] = group?.monitors ?? [];
     const severityOrder: Record<string, number> = { DOWN: 0, DEGRADED: 1, PENDING: 2 };
 
-    return monitors
-      // Los monitores en modo debug se diagnostican aparte y no disparan incidencias/alertas del grupo.
-      .filter((m) => m.isActive && !m.debugMode && (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'))
-      .sort((left, right) => {
-        const severityDiff = (severityOrder[left.status] ?? 99) - (severityOrder[right.status] ?? 99);
-        if (severityDiff !== 0) return severityDiff;
+    return (
+      monitors
+        // Los monitores en modo debug se diagnostican aparte y no disparan incidencias/alertas del grupo.
+        .filter(
+          (m) =>
+            m.isActive &&
+            !m.debugMode &&
+            (m.status === 'DOWN' || m.status === 'DEGRADED' || m.status === 'PENDING'),
+        )
+        .sort((left, right) => {
+          const severityDiff =
+            (severityOrder[left.status] ?? 99) - (severityOrder[right.status] ?? 99);
+          if (severityDiff !== 0) return severityDiff;
 
-        const leftTime = left.lastCheckedAt ? new Date(left.lastCheckedAt).getTime() : 0;
-        const rightTime = right.lastCheckedAt ? new Date(right.lastCheckedAt).getTime() : 0;
-        return rightTime - leftTime;
-      });
+          const leftTime = left.lastCheckedAt ? new Date(left.lastCheckedAt).getTime() : 0;
+          const rightTime = right.lastCheckedAt ? new Date(right.lastCheckedAt).getTime() : 0;
+          return rightTime - leftTime;
+        })
+    );
   });
   readonly groupIncidentSummaryText = computed(() => {
     const count = this.groupIncidentMonitors().length;
@@ -441,23 +596,25 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Búsqueda
     if (this.searchQuery.trim()) {
       const q = this.searchQuery.toLowerCase();
-      list = list.filter(m => m.name.toLowerCase().includes(q) || (m.target && m.target.toLowerCase().includes(q)));
+      list = list.filter(
+        (m) => m.name.toLowerCase().includes(q) || (m.target && m.target.toLowerCase().includes(q)),
+      );
     }
 
     // Filtro por estado
     if (this.statusFilter !== 'ALL') {
-      list = list.filter(m => m.status === this.statusFilter);
+      list = list.filter((m) => m.status === this.statusFilter);
     }
 
     // Filtro por grupo
     if (this.groupFilter) {
-      list = list.filter(m => m.group === this.groupFilter);
+      list = list.filter((m) => m.group === this.groupFilter);
     }
 
     // Filtro por etiqueta
     const activeTag = this.tagFilter();
     if (activeTag) {
-      list = list.filter(m => m.tags?.includes(activeTag));
+      list = list.filter((m) => m.tags?.includes(activeTag));
     }
 
     return list;
@@ -487,7 +644,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
         return { name, monitors, uptime, status, isCollapsed };
       }),
-      ungrouped: flatList
+      ungrouped: flatList,
     };
   });
 
@@ -538,18 +695,25 @@ export class DashboardComponent implements OnInit, OnDestroy {
           lastCheckedAt: hb.timestamp,
           certExpiry: hb.certExpiry !== undefined ? hb.certExpiry : current.certExpiry,
           domainExpiry: hb.domainExpiry !== undefined ? hb.domainExpiry : current.domainExpiry,
-          isLocalNetworkDown: hb.isLocalNetworkDown
+          isLocalNetworkDown: hb.isLocalNetworkDown,
         });
 
         // Insertar el nuevo punto en el historial local para actualizar el gráfico en caliente
         const newPoint: IHeartbeat = {
           monitorId: hb.monitorId,
-          status: hb.status === 1 || hb.status === 'UP' ? 'UP' : (hb.status === 3 || hb.status === 'MAINTENANCE' ? 'MAINTENANCE' : (hb.status === 4 || hb.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
+          status:
+            hb.status === 1 || hb.status === 'UP'
+              ? 'UP'
+              : hb.status === 3 || hb.status === 'MAINTENANCE'
+                ? 'MAINTENANCE'
+                : hb.status === 4 || hb.status === 'DEGRADED'
+                  ? 'DEGRADED'
+                  : 'DOWN',
           latency: hb.latency ?? hb.ping ?? 0,
           timestamp: hb.timestamp,
-          isLocalNetworkDown: hb.isLocalNetworkDown
+          isLocalNetworkDown: hb.isLocalNetworkDown,
         };
-        this.historyPoints.update(pts => this.filterPointsBySelectedRange([...pts, newPoint]));
+        this.historyPoints.update((pts) => this.filterPointsBySelectedRange([...pts, newPoint]));
         this.updateChart();
 
         this.prependEventRow({
@@ -564,7 +728,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
           debug: hb.debug ?? false,
         });
 
-        if (statusStr !== current.status || statusStr === 'DOWN' || statusStr === 'PENDING' || statusStr === 'DEGRADED') {
+        if (
+          statusStr !== current.status ||
+          statusStr === 'DOWN' ||
+          statusStr === 'PENDING' ||
+          statusStr === 'DEGRADED'
+        ) {
           this.loadMonitorFlapping(current.id);
         }
       }
@@ -581,7 +750,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
               status: statusStr,
               lastPing: hb.latency ?? hb.ping,
               lastCheckedAt: hb.timestamp,
-              isLocalNetworkDown: hb.isLocalNetworkDown
+              isLocalNetworkDown: hb.isLocalNetworkDown,
             };
           }
           return m;
@@ -593,7 +762,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           ...currentGroup,
           monitors: updatedMonitors,
           avgPing,
-          overallStatus: groupStatus
+          overallStatus: groupStatus,
         });
 
         const updatedMonitor = updatedMonitors.find((m) => m.id === hb.monitorId);
@@ -603,9 +772,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
             monitorName: updatedMonitor.name,
             target: updatedMonitor.target ?? '',
             timestamp: hb.timestamp,
-            status: hb.status === 1 || hb.status === 'UP' ? 'UP' : (hb.status === 3 || hb.status === 'MAINTENANCE' ? 'MAINTENANCE' : (hb.status === 4 || hb.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
+            status:
+              hb.status === 1 || hb.status === 'UP'
+                ? 'UP'
+                : hb.status === 3 || hb.status === 'MAINTENANCE'
+                  ? 'MAINTENANCE'
+                  : hb.status === 4 || hb.status === 'DEGRADED'
+                    ? 'DEGRADED'
+                    : 'DOWN',
             ping: hb.latency ?? hb.ping ?? null,
-            msg: hb.msg ?? null
+            msg: hb.msg ?? null,
           });
         }
 
@@ -615,7 +791,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           hist.points.push({
             latency: hb.latency ?? hb.ping ?? 0,
             timestamp: hb.timestamp,
-            isLocalNetworkDown: hb.isLocalNetworkDown ?? false
+            isLocalNetworkDown: hb.isLocalNetworkDown ?? false,
           });
           // Mantener últimos 100 puntos
           if (hist.points.length > 100) hist.points.shift();
@@ -651,7 +827,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       next: () => {
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false)
+      error: () => this.isLoading.set(false),
     });
   }
 
@@ -683,7 +859,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.http.get<RecentEvent[]>('/api/v1/stats/recent').subscribe({
       next: (data) => {
         this.recentEvents.set(data);
-      }
+      },
     });
   }
 
@@ -695,6 +871,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedGroup.set(null);
     this.monitorFlapping.set(null);
     this.isLoadingFlapping.set(false);
+    this.monitorVulnInventory.set(null);
+    this.isLoadingMonitorVulns.set(false);
+    this.monitorVulnError.set(null);
     this.historyPoints.set([]);
     this.eventsTableRows.set([]);
     this.singleRunnersOverlay.destroy();
@@ -712,7 +891,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * Selecciona un monitor por ID (utilizado al hacer click en la bitácora)
    */
   selectMonitorById(id: string): void {
-    const monitor = this.monitorService.monitors().find(m => m.id === id);
+    const monitor = this.monitorService.monitors().find((m) => m.id === id);
     if (monitor) {
       this.selectMonitor(monitor);
     }
@@ -731,6 +910,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedMonitor.set(monitor);
     this.historyPoints.set([]);
     this.monitorFlapping.set(null);
+    this.monitorVulnInventory.set(null);
     this.federatedSeriesMap.set(new Map());
     this.singleRunnersOverlay.destroy();
     this.chartResizeObserver?.disconnect();
@@ -738,18 +918,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.chart = null;
 
     this.loadMonitorFlapping(monitor.id);
+    this.loadMonitorVulns(monitor);
 
     // Cargar historial de latencia según la ventana de tiempo seleccionada
     this.monitorService.getHistory(monitor.id, this.selectedHistoryDurationMs()).subscribe({
       next: (res) => {
         if (res && res.points) {
-          this.historyPoints.set(this.filterPointsBySelectedRange(res.points.map((p): IHeartbeat => ({
-            monitorId: monitor.id,
-            status: p.status === 1 || p.status === 'UP' ? 'UP' : (p.status === 3 || p.status === 'MAINTENANCE' ? 'MAINTENANCE' : (p.status === 4 || p.status === 'DEGRADED' ? 'DEGRADED' : 'DOWN')),
-            latency: p.ping ?? 0,
-            timestamp: p.timestamp,
-            isLocalNetworkDown: p.isLocalNetworkDown ?? false
-          }))));
+          this.historyPoints.set(
+            this.filterPointsBySelectedRange(
+              res.points.map((p): IHeartbeat => ({
+                monitorId: monitor.id,
+                status:
+                  p.status === 1 || p.status === 'UP'
+                    ? 'UP'
+                    : p.status === 3 || p.status === 'MAINTENANCE'
+                      ? 'MAINTENANCE'
+                      : p.status === 4 || p.status === 'DEGRADED'
+                        ? 'DEGRADED'
+                        : 'DOWN',
+                latency: p.ping ?? 0,
+                timestamp: p.timestamp,
+                isLocalNetworkDown: p.isLocalNetworkDown ?? false,
+              })),
+            ),
+          );
         }
         setTimeout(() => this.initChart(), 50);
       },
@@ -757,7 +949,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
       // silencio — y `uptimeBlocks()` interpreta "sin puntos" como "repetir el status actual del
       // monitor en los 30 bloques", fabricando un heatmap que parece datos reales pero no lo es.
       error: () => {
-        this.toast.show('No se pudo cargar el historial de latencia. Recarga la página para reintentar.');
+        this.toast.show(
+          'No se pudo cargar el historial de latencia. Recarga la página para reintentar.',
+        );
         setTimeout(() => this.initChart(), 50);
       },
     });
@@ -775,7 +969,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   selectedExportRangeLabel(): string {
-    return this.eventsExportRangeOptions.find((o) => o.durationMs === this.selectedExportRangeMs())?.label ?? '';
+    return (
+      this.eventsExportRangeOptions.find((o) => o.durationMs === this.selectedExportRangeMs())
+        ?.label ?? ''
+    );
   }
 
   setHistoryRange(durationMs: number): void {
@@ -812,6 +1009,41 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+  private loadMonitorVulns(monitor: IMonitor): void {
+    this.monitorVulnError.set(null);
+    if (!this.authService.isAdmin() || (monitor.type !== 'http' && monitor.type !== 'snmp')) {
+      this.monitorVulnInventory.set(null);
+      this.isLoadingMonitorVulns.set(false);
+      return;
+    }
+    // El umbral sale del resumen: se refresca en cada sitio por si cambió en Ajustes.
+    this.vulnService.loadSummary().subscribe({ error: () => {} });
+    if (monitor.skipCveAnalysis) {
+      this.monitorVulnInventory.set(null);
+      this.isLoadingMonitorVulns.set(false);
+      return;
+    }
+    this.isLoadingMonitorVulns.set(true);
+    this.vulnService.getMonitorInventory(monitor.id).subscribe({
+      next: (inv) => {
+        if (this.selectedMonitorId() !== monitor.id) return;
+        this.monitorVulnInventory.set(inv);
+        this.isLoadingMonitorVulns.set(false);
+      },
+      error: (err) => {
+        if (this.selectedMonitorId() !== monitor.id) return;
+        this.monitorVulnInventory.set(null);
+        this.monitorVulnError.set(extractApiErrorMessage(err, ''));
+        this.isLoadingMonitorVulns.set(false);
+      },
+    });
+  }
+
+  retryMonitorVulns(): void {
+    const monitor = this.selectedMonitor();
+    if (monitor) this.loadMonitorVulns(monitor);
+  }
+
   /**
    * Selecciona un grupo en el sidebar y carga las estadísticas combinadas
    */
@@ -819,6 +1051,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.selectedMonitor.set(null);
     this.monitorFlapping.set(null);
     this.isLoadingFlapping.set(false);
+    this.monitorVulnInventory.set(null);
+    this.isLoadingMonitorVulns.set(false);
+    this.monitorVulnError.set(null);
     this.isGroupIncidentDrawerOpen.set(true);
     this.historyPoints.set([]);
     this.singleRunnersOverlay.destroy();
@@ -826,7 +1061,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.chart?.dispose();
     this.chart = null;
 
-    const g = this.groupedMonitors().groups.find(x => x.name === groupName);
+    const g = this.groupedMonitors().groups.find((x) => x.name === groupName);
     if (!g) return;
 
     const { avgPing } = this.summarizeGroupMonitors(g.monitors);
@@ -835,7 +1070,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       group: groupName,
       monitors: g.monitors,
       avgPing,
-      overallStatus: g.status
+      overallStatus: g.status,
     });
 
     this.loadGroupHistory(g.monitors);
@@ -845,18 +1080,38 @@ export class DashboardComponent implements OnInit, OnDestroy {
   onGroupBulkEditSaved(): void {
     this.showGroupBulkEdit.set(false);
     this.showSuccessToast('Cambios aplicados a los monitores del grupo.');
-    this.monitorService.loadMonitors().subscribe();
+    // Forzado: lo que cambia una edición masiva (etiquetas, TLS, CVE...) no entra en la
+    // comparación barata que se hace en cada latido.
+    this.monitorService.loadMonitors().subscribe({
+      next: () => this.syncSelectedMonitorAndGroupFromService(true),
+    });
   }
 
-  private syncSelectedMonitorAndGroupFromService(): void {
+  private syncSelectedMonitorAndGroupFromService(force = false): void {
     const selectedId = this.selectedMonitorId();
     if (selectedId) {
       const latestMonitor = this.monitorService.monitors().find((m) => m.id === selectedId);
       if (latestMonitor) {
         const previousMonitor = this.selectedMonitor();
-        if (!previousMonitor || previousMonitor.id !== latestMonitor.id || previousMonitor.status !== latestMonitor.status || previousMonitor.lastPing !== latestMonitor.lastPing || previousMonitor.lastErrorMsg !== latestMonitor.lastErrorMsg || previousMonitor.lastCheckedAt !== latestMonitor.lastCheckedAt || previousMonitor.isLocalNetworkDown !== latestMonitor.isLocalNetworkDown) {
+        const vulnScopeChanged =
+          !!previousMonitor &&
+          previousMonitor.id === latestMonitor.id &&
+          (previousMonitor.type !== latestMonitor.type ||
+            !!previousMonitor.skipCveAnalysis !== !!latestMonitor.skipCveAnalysis);
+        if (
+          force ||
+          vulnScopeChanged ||
+          !previousMonitor ||
+          previousMonitor.id !== latestMonitor.id ||
+          previousMonitor.status !== latestMonitor.status ||
+          previousMonitor.lastPing !== latestMonitor.lastPing ||
+          previousMonitor.lastErrorMsg !== latestMonitor.lastErrorMsg ||
+          previousMonitor.lastCheckedAt !== latestMonitor.lastCheckedAt ||
+          previousMonitor.isLocalNetworkDown !== latestMonitor.isLocalNetworkDown
+        ) {
           this.selectedMonitor.set(latestMonitor);
         }
+        if (vulnScopeChanged) this.loadMonitorVulns(latestMonitor);
       }
     }
 
@@ -877,17 +1132,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
     };
 
     const previousMonitors: IMonitor[] = previousGroup?.monitors ?? [];
-    const groupChanged = !previousGroup
-      || previousGroup.group !== nextGroup.group
-      || previousGroup.overallStatus !== nextGroup.overallStatus
-      || previousGroup.avgPing !== nextGroup.avgPing
-      || previousMonitors.length !== nextGroup.monitors.length
-      || previousMonitors.some((m: IMonitor, index: number) => {
+    const groupChanged =
+      force ||
+      !previousGroup ||
+      previousGroup.group !== nextGroup.group ||
+      previousGroup.overallStatus !== nextGroup.overallStatus ||
+      previousGroup.avgPing !== nextGroup.avgPing ||
+      previousMonitors.length !== nextGroup.monitors.length ||
+      previousMonitors.some((m: IMonitor, index: number) => {
         const nextMonitor = nextGroup.monitors[index] as IMonitor | undefined;
-        return m.id !== nextMonitor?.id
-          || m.status !== nextMonitor?.status
-          || m.debugMode !== nextMonitor?.debugMode
-          || m.lastCheckedAt !== nextMonitor?.lastCheckedAt;
+        return (
+          m.id !== nextMonitor?.id ||
+          m.status !== nextMonitor?.status ||
+          m.debugMode !== nextMonitor?.debugMode ||
+          m.lastCheckedAt !== nextMonitor?.lastCheckedAt
+        );
       });
 
     if (groupChanged) {
@@ -906,10 +1165,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   } {
     const countable = monitors.filter((m) => m.isActive && !m.debugMode);
     const withUptime = countable.filter((m) => m.uptime24h !== null && m.uptime24h !== undefined);
-    const uptime = withUptime.length === 0 ? 1.0 : withUptime.reduce((sum, m) => sum + (m.uptime24h ?? 1), 0) / withUptime.length;
+    const uptime =
+      withUptime.length === 0
+        ? 1.0
+        : withUptime.reduce((sum, m) => sum + (m.uptime24h ?? 1), 0) / withUptime.length;
 
     const withPing = countable.filter((m) => m.lastPing !== undefined && m.lastPing !== null);
-    const avgPing = withPing.length > 0 ? Math.round(withPing.reduce((sum, m) => sum + (m.lastPing ?? 0), 0) / withPing.length) : 0;
+    const avgPing =
+      withPing.length > 0
+        ? Math.round(withPing.reduce((sum, m) => sum + (m.lastPing ?? 0), 0) / withPing.length)
+        : 0;
 
     let status: 'UP' | 'DOWN' | 'PENDING' | 'MAINTENANCE' | 'DEGRADED' = 'UP';
     if (countable.some((m) => m.status === 'DOWN')) status = 'DOWN';
@@ -926,7 +1191,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   getGroupUptime(groupName: string | undefined): number {
     if (!groupName) return 1.0;
-    const g = this.groupedMonitors().groups.find(x => x.name === groupName);
+    const g = this.groupedMonitors().groups.find((x) => x.name === groupName);
     return g ? g.uptime : 1.0;
   }
 
@@ -939,7 +1204,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (monitors.length === 0) return;
 
     let loadedCount = 0;
-    monitors.forEach(m => {
+    monitors.forEach((m) => {
       this.monitorService.getHistory(m.id, this.selectedHistoryDurationMs()).subscribe({
         next: (res) => {
           if (res && res.points) {
@@ -948,8 +1213,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
               points: res.points.map((p) => ({
                 latency: p.ping ?? 0,
                 timestamp: p.timestamp,
-                isLocalNetworkDown: p.isLocalNetworkDown ?? false
-              }))
+                isLocalNetworkDown: p.isLocalNetworkDown ?? false,
+              })),
             });
           }
           loadedCount++;
@@ -962,7 +1227,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           if (loadedCount === monitors.length) {
             setTimeout(() => this.initGroupChart(), 50);
           }
-        }
+        },
       });
     });
   }
@@ -972,13 +1237,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   loadEventsTableForMonitor(monitorId: string): void {
     this.isLoadingEvents.set(true);
-    this.monitorService.getMonitorEvents(monitorId, DashboardComponent.EVENTS_TABLE_WINDOW_MS).subscribe({
-      next: (rows) => {
-        this.isLoadingEvents.set(false);
-        this.eventsTableRows.set(rows);
-      },
-      error: () => this.isLoadingEvents.set(false)
-    });
+    this.monitorService
+      .getMonitorEvents(monitorId, DashboardComponent.EVENTS_TABLE_WINDOW_MS)
+      .subscribe({
+        next: (rows) => {
+          this.isLoadingEvents.set(false);
+          this.eventsTableRows.set(rows);
+        },
+        error: () => this.isLoadingEvents.set(false),
+      });
   }
 
   /**
@@ -986,13 +1253,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   loadEventsTableForGroup(groupName: string): void {
     this.isLoadingEvents.set(true);
-    this.monitorService.getGroupEvents(groupName, DashboardComponent.EVENTS_TABLE_WINDOW_MS).subscribe({
-      next: (rows) => {
-        this.isLoadingEvents.set(false);
-        this.eventsTableRows.set(rows);
-      },
-      error: () => this.isLoadingEvents.set(false)
-    });
+    this.monitorService
+      .getGroupEvents(groupName, DashboardComponent.EVENTS_TABLE_WINDOW_MS)
+      .subscribe({
+        next: (rows) => {
+          this.isLoadingEvents.set(false);
+          this.eventsTableRows.set(rows);
+        },
+        error: () => this.isLoadingEvents.set(false),
+      });
   }
 
   /**
@@ -1019,7 +1288,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: () => {
         this.isExportingEvents.set(false);
         this.toast.show('Error al exportar las revisiones.');
-      }
+      },
     });
   }
 
@@ -1027,25 +1296,36 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Neutraliza el prefijo de inyección de fórmulas (=, +, -, @) anteponiendo un `'`
     // antes de aplicar el escape de comillas/comas ya existente — sin esto, un monitor nombrado
     // p.ej. `=HYPERLINK(...)` se abre como fórmula ejecutable en Excel/Sheets al abrir el CSV.
-    const neutralizeFormulaPrefix = (value: string): string => (/^[=+\-@]/.test(value) ? `'${value}` : value);
+    const neutralizeFormulaPrefix = (value: string): string =>
+      /^[=+\-@]/.test(value) ? `'${value}` : value;
     const escapeCsv = (value: string): string => {
       const safe = neutralizeFormulaPrefix(value);
       return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
     };
     const header = ['monitor', 'target', 'status', 'timestamp', 'ping_ms', 'message'];
-    const lines = rows.map((r) => [
-      escapeCsv(r.monitorName),
-      escapeCsv(r.target),
-      r.status,
-      r.timestamp,
-      r.ping !== null ? String(r.ping) : '',
-      escapeCsv(r.msg ?? ''),
-    ].join(','));
+    const lines = rows.map((r) =>
+      [
+        escapeCsv(r.monitorName),
+        escapeCsv(r.target),
+        r.status,
+        r.timestamp,
+        r.ping !== null ? String(r.ping) : '',
+        escapeCsv(r.msg ?? ''),
+      ].join(','),
+    );
     const csv = [header.join(','), ...lines].join('\n');
-    const safeLabel = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'monitor';
+    const safeLabel =
+      label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'monitor';
     const rangeLabel = this.selectedExportRangeLabel() || '6h';
     // Prefijo BOM UTF-8 para que Excel muestre correctamente tildes/ñ al abrir el archivo directo.
-    this.fileDownload.downloadText(String.fromCharCode(0xfeff) + csv, 'text/csv;charset=utf-8', `azkin-revisiones-${safeLabel}-${rangeLabel}.csv`);
+    this.fileDownload.downloadText(
+      String.fromCharCode(0xfeff) + csv,
+      'text/csv;charset=utf-8',
+      `azkin-revisiones-${safeLabel}-${rangeLabel}.csv`,
+    );
   }
 
   /**
@@ -1054,7 +1334,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   private prependEventRow(row: MonitorEvent): void {
     const cutoff = Date.now() - DashboardComponent.EVENTS_TABLE_WINDOW_MS;
-    this.eventsTableRows.update(rows => [row, ...rows].filter(r => new Date(r.timestamp).getTime() >= cutoff));
+    this.eventsTableRows.update((rows) =>
+      [row, ...rows].filter((r) => new Date(r.timestamp).getTime() >= cutoff),
+    );
   }
 
   private filterPointsBySelectedRange(points: IHeartbeat[]): IHeartbeat[] {
@@ -1162,7 +1444,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
         itemStyle: { color: themeGifUrl && activeMode ? activeMode.accentColor : '#f97316' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: themeGifUrl && activeMode ? `${activeMode.accentColor}33` : 'rgba(249, 115, 22, 0.2)' },
+            {
+              offset: 0,
+              color:
+                themeGifUrl && activeMode
+                  ? `${activeMode.accentColor}33`
+                  : 'rgba(249, 115, 22, 0.2)',
+            },
             { offset: 1, color: 'transparent' },
           ]),
         },
@@ -1370,7 +1658,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }));
 
       if (seriesGifUrl && pointsInRange.length > 0) {
-        const monitorStatus = monitorsWithStatus.find((m) => m.id === monitorId)?.status ?? 'PENDING';
+        const monitorStatus =
+          monitorsWithStatus.find((m) => m.id === monitorId)?.status ?? 'PENDING';
         groupRunners.push({
           id: monitorId,
           seriesName: data.name,
@@ -1388,7 +1677,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         type: 'line',
         smooth: true,
         showSymbol: true, // Permitir símbolos personalizados por punto
-        symbol: 'none',   // No poner símbolo por defecto a nivel de serie
+        symbol: 'none', // No poner símbolo por defecto a nivel de serie
         connectNulls: true, // Conectar puntos aunque haya nulos
         lineStyle: { width: seriesGifUrl ? 4.5 : 2.5, color: lineColor },
         // Sin esto, la leyenda y el punto de color del tooltip caen al color automático de la
@@ -1398,17 +1687,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: lineColor + '26' }, // Hexadecimal con alfa transparente (26 = 15%)
-            { offset: 1, color: 'transparent' }
+            { offset: 1, color: 'transparent' },
           ]),
-          opacity: 0.3
+          opacity: 0.3,
         },
         markPoint: {
           // Marcar los puntos donde el valor es 0 (posible caída) con un símbolo distinto
           data: latencies
             .filter((v) => v.value[1] === 0)
             .slice(0, 5)
-            .map((v) => ({ name: '', coord: [v.value[0], 0] }))
-        }
+            .map((v) => ({ name: '', coord: [v.value[0], 0] })),
+        },
       });
     }
 
@@ -1429,31 +1718,36 @@ export class DashboardComponent implements OnInit, OnDestroy {
             minute: '2-digit',
             ...(isWideRange ? { day: '2-digit', month: '2-digit' } : {}),
           });
-          const rows = params.map(p => {
-            const rawVal = pointY(p);
-            const isLocalDown = isLocalNetworkDownPoint(p);
+          const rows = params
+            .map((p) => {
+              const rawVal = pointY(p);
+              const isLocalDown = isLocalNetworkDownPoint(p);
 
-            const val = isLocalDown ? `<span style="color:#f59e0b;font-weight:bold">${this.lang.t('monitor.detail.statusLocalDown')}</span>` :
-              (rawVal == null ? '<span style="color:#6b7280">Sin datos</span>' :
-              rawVal === 0 ? '<span style="color:#ef4444">⚠ Caído</span>' :
-              `${rawVal} ms`);
+              const val = isLocalDown
+                ? `<span style="color:#f59e0b;font-weight:bold">${this.lang.t('monitor.detail.statusLocalDown')}</span>`
+                : rawVal == null
+                  ? '<span style="color:#6b7280">Sin datos</span>'
+                  : rawVal === 0
+                    ? '<span style="color:#ef4444">⚠ Caído</span>'
+                    : `${rawVal} ms`;
 
-            return `<div style="display:flex;justify-content:space-between;gap:16px;line-height:1.8">
+              return `<div style="display:flex;justify-content:space-between;gap:16px;line-height:1.8">
               <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin-right:4px"></span>${p.seriesName}</span>
               <span style="font-weight:700">${val}</span>
             </div>`;
-          }).join('');
+            })
+            .join('');
           return `<div style="font-size:10px;color:#9ca3af;margin-bottom:4px">${time}</div>${rows}`;
-        }
+        },
       },
       legend: {
-        data: series.map(s => s.name),
+        data: series.map((s) => s.name),
         textStyle: { color: '#e4e4e7', fontSize: 13, fontWeight: 'bold' },
         bottom: '0%',
         icon: 'roundRect',
         itemWidth: 26,
         itemHeight: 8,
-        itemGap: 16
+        itemGap: 16,
       },
       grid: { left: '3%', right: '3%', top: '8%', bottom: '15%', containLabel: true },
       xAxis: {
@@ -1464,13 +1758,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
         axisLabel: {
           color: '#71717a',
           fontSize: 12,
-          formatter: (value: number) => new Date(value).toLocaleString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-            ...(isWideRange ? { day: '2-digit', month: '2-digit' } : {}),
-          }),
+          formatter: (value: number) =>
+            new Date(value).toLocaleString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              ...(isWideRange ? { day: '2-digit', month: '2-digit' } : {}),
+            }),
         },
-        boundaryGap: false
+        boundaryGap: false,
       },
       yAxis: {
         type: 'value',
@@ -1478,7 +1773,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         axisLabel: { color: '#71717a', fontSize: 12, formatter: (v: number) => `${v}ms` },
         splitLine: { lineStyle: { color: '#27272a' } },
       },
-      series
+      series,
     };
 
     this.groupChart.setOption(option);
@@ -1507,9 +1802,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // --- Colapsado de Grupos en Sidebar ---
   toggleGroup(groupName: string, event: MouseEvent): void {
     event.stopPropagation();
-    this.collapsedGroups.update(map => ({
+    this.collapsedGroups.update((map) => ({
       ...map,
-      [groupName]: !map[groupName]
+      [groupName]: !map[groupName],
     }));
   }
 
@@ -1533,6 +1828,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.showForm.set(false);
     if (this.editingMonitor()) {
       this.selectedMonitor.set(monitor);
+      this.loadMonitorVulns(monitor);
+      if (this.authService.isAdmin()) {
+        this.vulnService.loadSummary().subscribe({ error: () => {} });
+      }
       this.showSuccessToast('Monitor actualizado con éxito.');
     } else {
       this.selectMonitor(monitor);
@@ -1552,23 +1851,29 @@ export class DashboardComponent implements OnInit, OnDestroy {
       next: (updated) => {
         // monitorService.update() ya normaliza `status` — no hay necesidad de rederivarlo aquí.
         this.selectedMonitor.set(updated);
-        this.showSuccessToast(newActiveState ? 'Monitoreo reanudado con éxito.' : 'Monitoreo pausado con éxito.');
+        this.showSuccessToast(
+          newActiveState ? 'Monitoreo reanudado con éxito.' : 'Monitoreo pausado con éxito.',
+        );
       },
-      error: () => this.showSuccessToast('Error al cambiar el estado del monitoreo.')
+      error: () => this.showSuccessToast('Error al cambiar el estado del monitoreo.'),
     });
   }
 
   onDelete(id: string): void {
-    this.confirm.ask(this.lang.t('monitor.modal.deleteTitle'), this.lang.t('monitor.modal.deleteMsg'), () => {
-      this.monitorService.delete(id).subscribe({
-        next: () => {
-          this.showSuccessToast('Monitor eliminado correctamente.');
-          this.selectedMonitor.set(null);
-          this.loadData();
-          this.loadRecentIncidents();
-        }
-      });
-    });
+    this.confirm.ask(
+      this.lang.t('monitor.modal.deleteTitle'),
+      this.lang.t('monitor.modal.deleteMsg'),
+      () => {
+        this.monitorService.delete(id).subscribe({
+          next: () => {
+            this.showSuccessToast('Monitor eliminado correctamente.');
+            this.selectedMonitor.set(null);
+            this.loadData();
+            this.loadRecentIncidents();
+          },
+        });
+      },
+    );
   }
 
   onLogout(): void {

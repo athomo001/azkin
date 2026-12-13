@@ -4,7 +4,6 @@ import { IUserRepository } from "../../application/ports/repositories/user-repos
 import { IPasswordHasher } from "../../application/ports/services/security";
 import { passwordPolicyError } from "../../application/services/password-policy";
 import { Env } from "./env";
-import mongoose from "mongoose";
 import { logger } from "../logger";
 
 /**
@@ -18,10 +17,16 @@ import { logger } from "../logger";
  * Si se crea un nuevo admin, adopta automáticamente todos los monitores huérfanos
  * (cuyos userId no pertenezcan a ningún usuario existente en la BD).
  */
+export interface OrphanMonitorAdopter {
+  /** Reasigna a `adminId` los monitores cuyo creador ya no existe; devuelve cuántos. */
+  adoptOrphanMonitors(adminId: string): Promise<number>;
+}
+
 export async function seedFirstAdmin(
   users: IUserRepository,
+  monitors: OrphanMonitorAdopter,
   hasher: IPasswordHasher,
-  env: Env,
+  env: Pick<Env, "firstAdminEmail" | "firstAdminPassword" | "firstAdminName">,
 ): Promise<void> {
   // Si las variables del seeder no están definidas, no hay nada que hacer
   if (!env.firstAdminEmail || !env.firstAdminPassword) return;
@@ -51,23 +56,11 @@ export async function seedFirstAdmin(
   const newAdmin = await users.findByEmail(env.firstAdminEmail);
   if (!newAdmin) return;
 
-  // Adoptar monitores huérfanos: reasignar al nuevo admin todos los
-  // monitores cuyo userId no corresponda a ningún usuario activo en la BD.
-  const MonitorModel = mongoose.connection.collection("monitors");
-  const UserModel = mongoose.connection.collection("users");
-
-  // Obtener todos los userIds existentes en la colección de usuarios
-  const allUserIds = await UserModel.distinct("_id");
-
-  const result = await MonitorModel.updateMany(
-    { userId: { $nin: allUserIds } },
-    { $set: { userId: new mongoose.Types.ObjectId(newAdmin.id) } },
-  );
-
-  if (result.modifiedCount > 0) {
-    logger.info(
-      `[Seeder] ${result.modifiedCount} monitor(es) huérfano(s) reasignados al admin ${env.firstAdminEmail}`,
-    );
+  // Adoptar monitores huérfanos: reasignar al nuevo admin todos los monitores cuyo userId no
+  // corresponda a ningún usuario existente.
+  const adopted = await monitors.adoptOrphanMonitors(newAdmin.id);
+  if (adopted > 0) {
+    logger.info(`[Seeder] ${adopted} monitor(es) huérfano(s) reasignados al admin ${env.firstAdminEmail}`);
   }
 
   logger.info(

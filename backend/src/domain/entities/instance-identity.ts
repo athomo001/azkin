@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 /**
  * Identidad persistente única de esta instalación de Azkin y estado de visibilidad
- * del aviso de patrocinio. Vive exclusivamente en MongoDB (no se incluye en backups
+ * del aviso de patrocinio. Vive solo en la base de esta instancia (no se incluye en backups
  * ni se sobreescribe al importar respaldos de otra instancia).
  */
 export interface IInstanceIdentity {

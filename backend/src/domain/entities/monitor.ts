@@ -32,9 +32,9 @@ export interface IMonitor {
   
   // Parámetros específicos adicionales
   pushToken?: string; // Token de autenticación único para heartbeats pasivos (push)
-  keyword?: string; // Palabra clave que se debe validar en el cuerpo de la respuesta HTTP
+  keyword?: string | null; // Palabra clave que se debe validar en el cuerpo de la respuesta HTTP
   keywordMethod?: "presence" | "absence"; // Método de validación de palabra clave
-  dnsResolver?: string; // Servidor DNS para resolución (ej. 8.8.8.8)
+  dnsResolver?: string | null; // Servidor DNS para resolución (ej. 8.8.8.8)
   dnsRecordType?: "A" | "AAAA" | "CNAME" | "MX" | "TXT"; // Tipo de registro DNS a solicitar
   
   // Parámetros específicos de SNMP
@@ -52,6 +52,7 @@ export interface IMonitor {
   headers?: Record<string, string>; // Cabeceras personalizadas de petición HTTP
   userAgent?: string; // User-Agent específico (evita bloqueos de firewall WAF)
   ignoreTls?: boolean; // Permite omitir la validación de certificados SSL/TLS
+  skipCveAnalysis?: boolean; // Omite detección pasiva de software y alertas CVE (sitios externos)
   // Declarado explícitamente por quien configura el monitor: el target vive en el mismo
   // servidor físico que Azkin. Los checkers HTTP/Puerto/Ping lo usan para reintentar vía
   // host.docker.internal ante cualquier fallo de conexión, no solo cuando el target es una

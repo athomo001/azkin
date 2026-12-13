@@ -14,6 +14,7 @@ export default tseslint.config(
       "no-console": ["error", { allow: ["warn", "error", "info"] }],
       "@angular-eslint/component-selector": ["error", { type: "element", prefix: "app", style: "kebab-case" }],
       "@angular-eslint/directive-selector": ["error", { type: "attribute", prefix: "app", style: "camelCase" }],
+      "@angular-eslint/prefer-on-push-component-change-detection": "error",
     },
   },
   {

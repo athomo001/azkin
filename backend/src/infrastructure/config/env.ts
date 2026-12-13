@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
+import path from "path";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { resolveTlsEncryptionKey } from "./resolve-tls-encryption-key";
 import { resolveDefaultTimeZone, isValidTimeZone } from "../../application/services/report-schedule";
 import { isValidCidr } from "../../application/services/egress-policy";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 // Docker Compose sustituye una variable no definida en .env por una cadena vacía ("") en el
 // contenedor, en vez de omitirla — por eso los campos opcionales con formato (email, hex, min
@@ -38,7 +39,9 @@ const cidrList = z.preprocess(
 
 const schema = z.object({
   AZKIN_PORT: z.coerce.number().int().positive().default(3000),
-  AZKIN_MONGO_URI: z.string().min(1).default("mongodb://localhost:27017/azkin"),
+  // Solo para actualizar desde 1.x: la herramienta de migración lee de aquí, y el backend se niega
+  // a arrancar con una base SQLite nueva y vacía si esta variable sigue definida (spec 10 §3.6).
+  AZKIN_MONGO_URI: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   AZKIN_JWT_SECRET: z
     .string()
     .min(32, "AZKIN_JWT_SECRET debe tener al menos 32 caracteres (ej. 'openssl rand -hex 32') — de él se deriva también la clave de cifrado en reposo de TLS/federación"),
@@ -110,6 +113,11 @@ const schema = z.object({
   AZKIN_EGRESS_BLOCKED_CIDRS: cidrList,
   // Días que se guarda la auditoría. 0 = sin límite.
   AZKIN_AUDIT_RETENTION_DAYS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(3650).default(180)),
+  // Archivo de la base SQLite. Relativo al directorio de trabajo: en Docker (/app) queda en
+  // /app/data/azkin.db, el volumen persistente. Nunca en NFS/SMB ni compartido entre instancias.
+  AZKIN_SQLITE_PATH: z.preprocess(emptyToUndefined, z.string().min(1).default("data/azkin.db")),
+  // Copias diarias de la base que se conservan. 0 = sin copias.
+  AZKIN_DB_BACKUP_KEEP: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).max(365).default(7)),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -133,7 +141,7 @@ if (tlsEncryptionKeyWarning) {
 
 export interface Env {
   port: number;
-  mongoUri: string;
+  mongoUri?: string;
   jwtSecret: string;
   jwtExpiresInSeconds: number;
   checkConcurrency: number;
@@ -165,6 +173,9 @@ export interface Env {
   reportsDefaultTimeZone: string;
   /** Días que se conserva la auditoría; 0 = sin límite. */
   auditRetentionDays: number;
+  sqlitePath: string;
+  /** Copias diarias de la base que se conservan; 0 = sin copias. */
+  dbBackupKeep: number;
   egress: {
     blockInternal: "auto" | boolean;
     blockPrivate: boolean;
@@ -208,6 +219,8 @@ export const env: Env = {
   themeModesPath: raw.AZKIN_THEME_MODES_PATH,
   reportsDefaultTimeZone: resolveDefaultTimeZone(raw.AZKIN_TIMEZONE),
   auditRetentionDays: raw.AZKIN_AUDIT_RETENTION_DAYS,
+  sqlitePath: path.resolve(raw.AZKIN_SQLITE_PATH),
+  dbBackupKeep: raw.AZKIN_DB_BACKUP_KEEP,
   egress: {
     blockInternal: raw.AZKIN_EGRESS_BLOCK_INTERNAL === "auto" ? "auto" : raw.AZKIN_EGRESS_BLOCK_INTERNAL === "true",
     blockPrivate: raw.AZKIN_EGRESS_BLOCK_PRIVATE,
@@ -248,17 +261,11 @@ if (!(env.smtp.host && env.smtp.user && env.smtp.password)) {
 // cambiarlas no lo nota a simple vista. Se detectan por comparación literal contra los valores
 // exactos documentados en .env.example/backend/.env.example y se advierte fuerte al arrancar.
 const KNOWN_EXAMPLE_CREDENTIALS = {
-  AZKIN_MONGO_PASSWORD: "CambiarEstaContrasenaDeMongoSegura123!",
   AZKIN_FIRST_ADMIN_PASSWORD: "CambiarEstaContrasenaSegura123!",
   AZKIN_PROMETHEUS_PASS: "PrometheusScraperSecurePass123!",
 } as const;
 
 const usedExampleCredentials: string[] = [];
-// AZKIN_MONGO_PASSWORD no se recibe como variable propia en el backend (compose la interpola
-// directo dentro de AZKIN_MONGO_URI) — se detecta buscando el valor de ejemplo dentro de la URI.
-if (env.mongoUri.includes(KNOWN_EXAMPLE_CREDENTIALS.AZKIN_MONGO_PASSWORD)) {
-  usedExampleCredentials.push("AZKIN_MONGO_PASSWORD");
-}
 if (env.firstAdminPassword === KNOWN_EXAMPLE_CREDENTIALS.AZKIN_FIRST_ADMIN_PASSWORD) {
   usedExampleCredentials.push("AZKIN_FIRST_ADMIN_PASSWORD");
 }

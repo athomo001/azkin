@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { INotifier, NotificationEvent } from "../../application/ports/services/notifier";
+import { INotifier, NotificationEvent, StatusNotificationEvent } from "../../application/ports/services/notifier";
 import { INotificationRepository } from "../../application/ports/repositories/notification-repository";
 import { IAuditLogRepository, IIncidentAlertLookup } from "../../application/ports/repositories/audit-log-repository";
 import { INotification, SlackConfig, DiscordConfig, TelegramConfig, WebhookConfig, EmailConfig } from "../../domain/entities/notification";
 import { MonitorStatus } from "../../domain/value-objects/monitor-status";
 import { AlertEventType } from "../../domain/value-objects/alert-event-type";
-import { renderTemplate, TemplateContext, escapeJsonStringValue, escapeTelegramMarkdown } from "./template-renderer";
+import { renderTemplate, TemplateContext, escapeJsonStringValue, escapeTelegramMarkdown, cveTemplateContext } from "./template-renderer";
 import { defaultTemplateFor } from "./default-templates";
 import { logger } from "../logger";
 import { getErrorMessage } from "../../application/services/get-error-message";
@@ -59,7 +59,7 @@ export class MultichannelNotifier implements INotifier {
   async notify(event: NotificationEvent): Promise<void> {
     const config = await this.notificationRepo.findById(event.notificationId);
     if (!config) {
-      logger.warn(`Canal de notificación ${event.notificationId} no encontrado para el usuario ${event.monitor.userId}`);
+      logger.warn(`Canal de notificación ${event.notificationId} no encontrado`);
       return;
     }
 
@@ -73,7 +73,8 @@ export class MultichannelNotifier implements INotifier {
       return;
     }
 
-    if (!event.isTest && !(await this.trackIncident(event, config))) {
+    // Los CVE no abren ni cierran incidentes: cada aviso sale una vez por (monitor, CVE) (spec 11 §5.4).
+    if (!event.isTest && event.eventType !== "CVE_CRITICAL" && !(await this.trackIncident(event, config))) {
       return;
     }
 
@@ -81,20 +82,12 @@ export class MultichannelNotifier implements INotifier {
     // prueba no los llevan: no deben abrir ni cerrar un incidente real.
     const alertAudit: Record<string, unknown> = event.isTest
       ? { isTest: true }
-      : { monitorId: event.monitor.id, monitorName: event.monitor.name, alertEvent: event.eventType };
+      : event.eventType === "CVE_CRITICAL"
+        ? { cveId: event.cve.cveId, monitorIds: event.monitors.map((m) => m.id), alertEvent: event.eventType }
+        : { monitorId: event.monitor.id, monitorName: event.monitor.name, alertEvent: event.eventType };
 
-    const context: TemplateContext = {
-      monitor: event.monitor.name,
-      monitorId: event.monitor.id,
-      monitorType: event.monitor.type,
-      url: event.monitor.target ?? "",
-      status: MonitorStatus[event.to],
-      previousStatus: MonitorStatus[event.from],
-      datetime: event.beat.timestamp.toISOString(),
-      httpCode: String(event.beat.status),
-      ping: event.beat.ping !== null ? String(event.beat.ping) : "N/A",
-      detail: event.beat.msg ?? "Sin mensaje descriptivo",
-    };
+    const context: Readonly<Record<string, string>> =
+      event.eventType === "CVE_CRITICAL" ? cveTemplateContext(event) : statusTemplateContext(event);
 
     // Plantilla configurada por el admin para este evento, o la plantilla por defecto del canal.
     const template = config.templates[event.eventType] ?? defaultTemplateFor(event.eventType, config.type);
@@ -147,7 +140,7 @@ export class MultichannelNotifier implements INotifier {
    * y no por `event.from`, para que UP→DOWN→DEGRADED→UP sí cierre el DOWN ya avisado. Devuelve
    * false si el aviso debe descartarse.
    */
-  private async trackIncident(event: NotificationEvent, config: INotification): Promise<boolean> {
+  private async trackIncident(event: StatusNotificationEvent, config: INotification): Promise<boolean> {
     const incidentKey = `${event.monitor.id}:${config.id}`;
     if (event.eventType === "RECOVERED") {
       return this.openIncidents.delete(incidentKey) || this.hasOpenIncidentInAudit(event, config);
@@ -158,7 +151,7 @@ export class MultichannelNotifier implements INotifier {
     return true;
   }
 
-  private async hasOpenIncidentInAudit(event: NotificationEvent, config: INotification): Promise<boolean> {
+  private async hasOpenIncidentInAudit(event: StatusNotificationEvent, config: INotification): Promise<boolean> {
     if (!this.incidentLookup) return false;
     try {
       const last = await this.incidentLookup.findLastIncidentAlert(event.monitor.id, config.id);
@@ -360,4 +353,19 @@ export class MultichannelNotifier implements INotifier {
     logger.warn(`[SMTP MOCK] Asunto: ${subject}`);
     logger.warn(`[SMTP MOCK] Mensaje:\n${body}`);
   }
+}
+
+function statusTemplateContext(event: StatusNotificationEvent): TemplateContext {
+  return {
+    monitor: event.monitor.name,
+    monitorId: event.monitor.id,
+    monitorType: event.monitor.type,
+    url: event.monitor.target ?? "",
+    status: MonitorStatus[event.to],
+    previousStatus: MonitorStatus[event.from],
+    datetime: event.beat.timestamp.toISOString(),
+    httpCode: String(event.beat.status),
+    ping: event.beat.ping !== null ? String(event.beat.ping) : "N/A",
+    detail: event.beat.msg ?? "Sin mensaje descriptivo",
+  };
 }

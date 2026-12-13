@@ -13,8 +13,8 @@ export interface IBackupAdmin {
 
 /**
  * Viewer tal como viaja dentro de un respaldo completo. `adminIdentifier` referencia al admin
- * propietario por email (o username si no tiene email) en vez de por ObjectId — el ObjectId
- * original no sirve al restaurar en una instancia donde los admins se recrean con IDs nuevos.
+ * propietario por email (o username si no tiene email) en vez de por su ID — el ID original
+ * no sirve al restaurar en una instancia donde los admins se recrean con IDs nuevos.
  */
 export interface IBackupViewer {
   email?: string;
@@ -38,6 +38,8 @@ export interface IBackupPayload {
   notifications?: unknown[];
   admins?: IBackupAdmin[];
   viewers?: IBackupViewer[];
+  /** Alertas de CVE (2.0): configuración y componentes confirmados o ignorados (spec 10 §11.3). */
+  vulnerabilities?: unknown;
 }
 
 /**

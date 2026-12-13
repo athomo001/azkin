@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ChangeDetectorRef,
+  computed,
+  inject,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -39,7 +46,10 @@ function resolveBrowserTimezone(): string {
 function listTimezones(browserTz: string): string[] {
   let zones: string[];
   try {
-    zones = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+    zones =
+      (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.(
+        'timeZone',
+      ) ?? [];
   } catch {
     zones = [];
   }
@@ -48,7 +58,12 @@ function listTimezones(browserTz: string): string[] {
 
 function todayIn(timeZone: string): string {
   // en-CA formatea como YYYY-MM-DD
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 function pad2(n: number): string {
@@ -68,33 +83,69 @@ function pad2(n: number): string {
   template: `
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <!-- Formulario -->
-      <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg h-fit">
+      <div
+        class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg h-fit"
+      >
         <div class="p-6 space-y-4">
           <div>
-            <h3 class="text-sm font-bold text-white tracking-tight">{{ isEditing() ? 'Editar informe' : 'Nuevo informe' }}</h3>
-            <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">Consolida incidentes, downtime y uptime del alcance elegido y lo envía por correo con un PDF adjunto.</p>
+            <h3 class="text-sm font-bold text-white tracking-tight">
+              {{ isEditing() ? 'Editar informe' : 'Nuevo informe' }}
+            </h3>
+            <p class="text-[11px] text-zinc-500 mt-0.5 font-medium">
+              Consolida incidentes, downtime y uptime del alcance elegido y lo envía por correo con
+              un PDF adjunto.
+            </p>
           </div>
 
           <div class="space-y-4 pt-2">
             <div>
-              <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5">Nombre</label>
-              <input type="text" [(ngModel)]="form.name" placeholder="Ej. Diario — Comercial"
-                class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all">
+              <label
+                class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5"
+                >Nombre</label
+              >
+              <input
+                type="text"
+                [(ngModel)]="form.name"
+                placeholder="Ej. Diario — Comercial"
+                class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all"
+              />
             </div>
 
-            <label class="flex items-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border border-zinc-850 cursor-pointer">
-              <input type="checkbox" [(ngModel)]="form.enabled" class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0">
+            <label
+              class="flex items-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border border-zinc-850 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                [(ngModel)]="form.enabled"
+                class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+              />
               <span class="text-[11px] text-zinc-200 font-semibold">Informe habilitado</span>
             </label>
 
             <div class="space-y-2">
-              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Frecuencia</span>
+              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider"
+                >Frecuencia</span
+              >
               <div class="grid grid-cols-2 gap-2">
                 @for (f of frequencyOptions; track f.value) {
-                  <label class="flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors"
-                    [class.border-orange-500]="form.frequency === f.value" [class.border-zinc-850]="form.frequency !== f.value">
-                    <input type="radio" name="frequency" [value]="f.value" [(ngModel)]="form.frequency" class="text-orange-500 focus:ring-0">
-                    <span class="text-[11px] font-semibold" [class.text-orange-400]="form.frequency === f.value" [class.text-zinc-300]="form.frequency !== f.value">{{ f.label }}</span>
+                  <label
+                    class="flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors"
+                    [class.border-orange-500]="form.frequency === f.value"
+                    [class.border-zinc-850]="form.frequency !== f.value"
+                  >
+                    <input
+                      type="radio"
+                      name="frequency"
+                      [value]="f.value"
+                      [(ngModel)]="form.frequency"
+                      class="text-orange-500 focus:ring-0"
+                    />
+                    <span
+                      class="text-[11px] font-semibold"
+                      [class.text-orange-400]="form.frequency === f.value"
+                      [class.text-zinc-300]="form.frequency !== f.value"
+                      >{{ f.label }}</span
+                    >
                   </label>
                 }
               </div>
@@ -102,9 +153,14 @@ function pad2(n: number): string {
               <div class="grid grid-cols-2 gap-2 pt-1">
                 @if (form.frequency === 'weekly') {
                   <div>
-                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Día</label>
-                    <select [(ngModel)]="form.dayOfWeek"
-                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                    <label
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Día</label
+                    >
+                    <select
+                      [(ngModel)]="form.dayOfWeek"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500"
+                    >
                       @for (day of dayOptions; track day.value) {
                         <option [ngValue]="day.value">{{ day.label }}</option>
                       }
@@ -113,9 +169,14 @@ function pad2(n: number): string {
                 }
                 @if (form.frequency === 'monthly') {
                   <div>
-                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Día del mes</label>
-                    <select [(ngModel)]="form.dayOfMonth"
-                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                    <label
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Día del mes</label
+                    >
+                    <select
+                      [(ngModel)]="form.dayOfMonth"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500"
+                    >
                       @for (d of dayOfMonthOptions; track d) {
                         <option [ngValue]="d">{{ d }}</option>
                       }
@@ -124,79 +185,138 @@ function pad2(n: number): string {
                 }
                 @if (form.frequency === 'interval') {
                   <div>
-                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Cada (días)</label>
-                    <input type="number" min="1" max="365" [(ngModel)]="form.intervalDays"
-                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                    <label
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Cada (días)</label
+                    >
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      [(ngModel)]="form.intervalDays"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500"
+                    />
                   </div>
                 }
                 <div [class.col-span-2]="form.frequency === 'daily'">
-                  <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Hora exacta</label>
-                  <input type="time" [(ngModel)]="form.time" required
-                    class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]">
+                  <label
+                    class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                    >Hora exacta</label
+                  >
+                  <input
+                    type="time"
+                    [(ngModel)]="form.time"
+                    required
+                    class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]"
+                  />
                 </div>
                 @if (form.frequency === 'interval') {
                   <div class="col-span-2">
-                    <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Primer envío (fecha de inicio)</label>
-                    <input type="date" [(ngModel)]="form.startDate"
-                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]">
+                    <label
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Primer envío (fecha de inicio)</label
+                    >
+                    <input
+                      type="date"
+                      [(ngModel)]="form.startDate"
+                      class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500 [color-scheme:dark]"
+                    />
                   </div>
                 }
                 <div class="col-span-2">
-                  <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Zona horaria</label>
-                  <select [(ngModel)]="form.timezone"
-                    class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500">
+                  <label
+                    class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                    >Zona horaria</label
+                  >
+                  <select
+                    [(ngModel)]="form.timezone"
+                    class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-orange-500"
+                  >
                     @for (tz of timezoneOptions; track tz) {
-                      <option [value]="tz">{{ tz }}{{ tz === browserTimezone ? ' (tu navegador)' : '' }}</option>
+                      <option [value]="tz">
+                        {{ tz }}{{ tz === browserTimezone ? ' (tu navegador)' : '' }}
+                      </option>
                     }
                   </select>
                 </div>
               </div>
               @if (form.frequency === 'monthly' && form.dayOfMonth > 28) {
-                <p class="text-[10px] text-zinc-500">En los meses que no tienen el día {{ form.dayOfMonth }}, se envía el último día del mes.</p>
+                <p class="text-[10px] text-zinc-500">
+                  En los meses que no tienen el día {{ form.dayOfMonth }}, se envía el último día
+                  del mes.
+                </p>
               }
               @if (form.timezone !== browserTimezone) {
-                <p class="text-[10px] text-amber-400">La zona elegida ({{ form.timezone }}) no es la de tu navegador ({{ browserTimezone }}): el correo llegará a esa hora en {{ form.timezone }}.</p>
+                <p class="text-[10px] text-amber-400">
+                  La zona elegida ({{ form.timezone }}) no es la de tu navegador ({{
+                    browserTimezone
+                  }}): el correo llegará a esa hora en {{ form.timezone }}.
+                </p>
               }
               <p class="text-[10px] text-zinc-500">{{ schedulePreview() }}</p>
             </div>
 
             <!-- Alcance granular (mismo patrón que Mantenimiento/permisos de Viewer) -->
             <div class="space-y-3 border-t border-zinc-850 pt-4">
-              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Alcance</span>
+              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider"
+                >Alcance</span
+              >
 
-              <label class="flex items-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border border-zinc-850 cursor-pointer">
-                <input type="checkbox" [checked]="isAllSelected()" (change)="setAllSelected($any($event.target).checked)"
-                  class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0">
-                <span class="text-[11px] text-zinc-200 font-semibold">Todo el pool de monitores</span>
+              <label
+                class="flex items-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border border-zinc-850 cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="isAllSelected()"
+                  (change)="setAllSelected($any($event.target).checked)"
+                  class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+                />
+                <span class="text-[11px] text-zinc-200 font-semibold"
+                  >Todo el pool de monitores</span
+                >
               </label>
 
               @if (!isAllSelected()) {
                 <div class="space-y-2 animate-fade-in">
                   <div>
-                    <span class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Por grupo</span>
+                    <span
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Por grupo</span
+                    >
                     @if (uniqueGroups().length === 0) {
                       <p class="text-[10px] text-zinc-600">No hay grupos de monitores definidos.</p>
                     }
                     <div class="space-y-1 max-h-28 overflow-y-auto pr-1">
                       @for (g of uniqueGroups(); track g) {
                         <label class="flex items-center gap-2 px-1 py-0.5 cursor-pointer">
-                          <input type="checkbox" [checked]="isGroupChecked(g)" (change)="toggleGroup(g)"
-                            class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0">
+                          <input
+                            type="checkbox"
+                            [checked]="isGroupChecked(g)"
+                            (change)="toggleGroup(g)"
+                            class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+                          />
                           <span class="text-[11px] text-zinc-300 font-mono">{{ g }}</span>
                         </label>
                       }
                     </div>
                   </div>
                   <div>
-                    <span class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Por monitor</span>
+                    <span
+                      class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1"
+                      >Por monitor</span
+                    >
                     @if (monitorService.monitors().length === 0) {
                       <p class="text-[10px] text-zinc-600">No hay monitores creados todavía.</p>
                     }
                     <div class="space-y-1 max-h-28 overflow-y-auto pr-1">
                       @for (m of monitorService.monitors(); track m.id) {
                         <label class="flex items-center gap-2 px-1 py-0.5 cursor-pointer">
-                          <input type="checkbox" [checked]="isMonitorChecked(m.id)" (change)="toggleMonitor(m.id)"
-                            class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0">
+                          <input
+                            type="checkbox"
+                            [checked]="isMonitorChecked(m.id)"
+                            (change)="toggleMonitor(m.id)"
+                            class="rounded border-zinc-800 bg-zinc-950 text-orange-500 focus:ring-0"
+                          />
                           <span class="text-[11px] text-zinc-300">{{ m.name }}</span>
                         </label>
                       }
@@ -206,47 +326,99 @@ function pad2(n: number): string {
               }
 
               @if (form.scope.length === 0) {
-                <p class="text-[10px] text-rose-400">Sin alcance seleccionado — el informe no incluirá ningún monitor.</p>
+                <p class="text-[10px] text-rose-400">
+                  Sin alcance seleccionado — el informe no incluirá ningún monitor.
+                </p>
               }
             </div>
 
             <!-- Destinatarios -->
             <div class="space-y-2 border-t border-zinc-850 pt-4">
-              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Destinatarios</span>
+              <span class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider"
+                >Destinatarios</span
+              >
               <div class="flex gap-2">
-                <label class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors text-center"
-                  [class.border-orange-500]="form.recipientMode === 'default_alert_email'" [class.border-zinc-850]="form.recipientMode !== 'default_alert_email'">
-                  <input type="radio" name="recipientMode" value="default_alert_email" [(ngModel)]="form.recipientMode" class="text-orange-500 focus:ring-0">
-                  <span class="text-[11px] font-semibold" [class.text-orange-400]="form.recipientMode === 'default_alert_email'" [class.text-zinc-300]="form.recipientMode !== 'default_alert_email'">Correo de alertas global</span>
+                <label
+                  class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors text-center"
+                  [class.border-orange-500]="form.recipientMode === 'default_alert_email'"
+                  [class.border-zinc-850]="form.recipientMode !== 'default_alert_email'"
+                >
+                  <input
+                    type="radio"
+                    name="recipientMode"
+                    value="default_alert_email"
+                    [(ngModel)]="form.recipientMode"
+                    class="text-orange-500 focus:ring-0"
+                  />
+                  <span
+                    class="text-[11px] font-semibold"
+                    [class.text-orange-400]="form.recipientMode === 'default_alert_email'"
+                    [class.text-zinc-300]="form.recipientMode !== 'default_alert_email'"
+                    >Correo de alertas global</span
+                  >
                 </label>
-                <label class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors text-center"
-                  [class.border-orange-500]="form.recipientMode === 'custom_list'" [class.border-zinc-850]="form.recipientMode !== 'custom_list'">
-                  <input type="radio" name="recipientMode" value="custom_list" [(ngModel)]="form.recipientMode" class="text-orange-500 focus:ring-0">
-                  <span class="text-[11px] font-semibold" [class.text-orange-400]="form.recipientMode === 'custom_list'" [class.text-zinc-300]="form.recipientMode !== 'custom_list'">Lista personalizada</span>
+                <label
+                  class="flex-1 flex items-center justify-center gap-2 bg-zinc-950/60 p-2.5 rounded-lg border cursor-pointer transition-colors text-center"
+                  [class.border-orange-500]="form.recipientMode === 'custom_list'"
+                  [class.border-zinc-850]="form.recipientMode !== 'custom_list'"
+                >
+                  <input
+                    type="radio"
+                    name="recipientMode"
+                    value="custom_list"
+                    [(ngModel)]="form.recipientMode"
+                    class="text-orange-500 focus:ring-0"
+                  />
+                  <span
+                    class="text-[11px] font-semibold"
+                    [class.text-orange-400]="form.recipientMode === 'custom_list'"
+                    [class.text-zinc-300]="form.recipientMode !== 'custom_list'"
+                    >Lista personalizada</span
+                  >
                 </label>
               </div>
               @if (form.recipientMode === 'default_alert_email') {
-                <p class="text-[10px] text-zinc-500">Usa el destinatario configurado en "SMTP de Aplicación" (pestaña Sistema).</p>
+                <p class="text-[10px] text-zinc-500">
+                  Usa el destinatario configurado en "SMTP de Aplicación" (pestaña Sistema).
+                </p>
               } @else {
-                <input type="text" [(ngModel)]="form.recipientEmailsText" placeholder="correo1@empresa.com, correo2@empresa.com"
-                  class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all">
+                <input
+                  type="text"
+                  [(ngModel)]="form.recipientEmailsText"
+                  placeholder="correo1@empresa.com, correo2@empresa.com"
+                  class="w-full bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-700 focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500 transition-all"
+                />
                 <p class="text-[10px] text-zinc-500">Separa varios correos con comas.</p>
               }
             </div>
           </div>
         </div>
 
-        <div class="bg-zinc-950/60 px-6 py-4 border-t border-zinc-850 flex items-center justify-end gap-3">
+        <div
+          class="bg-zinc-950/60 px-6 py-4 border-t border-zinc-850 flex items-center justify-end gap-3"
+        >
           @if (isEditing()) {
-            <button (click)="resetForm()" [disabled]="formBusy()" class="px-3 py-1.5 rounded-lg border border-zinc-800 text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Cancelar</button>
+            <button
+              (click)="resetForm()"
+              [disabled]="formBusy()"
+              class="px-3 py-1.5 rounded-lg border border-zinc-800 text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Cancelar
+            </button>
           }
-          <button (click)="onSaveAndSendNow()" [disabled]="formBusy()"
-            class="px-3 py-1.5 rounded-lg border border-sky-800/60 text-sky-400 hover:bg-sky-950/40 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+          <button
+            (click)="onSaveAndSendNow()"
+            [disabled]="formBusy()"
+            class="px-3 py-1.5 rounded-lg border border-sky-800/60 text-sky-400 hover:bg-sky-950/40 text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             {{ sendingNow() ? 'Enviando…' : 'Enviar ahora' }}
           </button>
-          <button (click)="onSave()" [disabled]="formBusy()"
-            class="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-bold transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
-            {{ saving() ? 'Guardando…' : (isEditing() ? 'Guardar cambios' : 'Crear informe') }}
+          <button
+            (click)="onSave()"
+            [disabled]="formBusy()"
+            class="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-bold transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {{ saving() ? 'Guardando…' : isEditing() ? 'Guardar cambios' : 'Crear informe' }}
           </button>
         </div>
       </div>
@@ -254,8 +426,12 @@ function pad2(n: number): string {
       <!-- Listado -->
       <div class="col-span-2 space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="text-xs font-bold text-zinc-400 uppercase tracking-widest">Informes configurados</h3>
-          <span class="text-[10px] text-zinc-500 font-mono font-bold">{{ reportService.definitions().length }}</span>
+          <h3 class="text-xs font-bold text-zinc-400 uppercase tracking-widest">
+            Informes configurados
+          </h3>
+          <span class="text-[10px] text-zinc-500 font-mono font-bold">{{
+            reportService.definitions().length
+          }}</span>
         </div>
 
         @if (reportService.definitions().length === 0) {
@@ -265,38 +441,90 @@ function pad2(n: number): string {
         } @else {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             @for (d of reportService.definitions(); track d.id) {
-              <div class="bg-zinc-900/20 border rounded-xl p-4 flex flex-col gap-3" [class.border-sky-900/50]="d.enabled" [class.border-zinc-850]="!d.enabled">
+              <div
+                class="bg-zinc-900/20 border rounded-xl p-4 flex flex-col gap-3"
+                [class.border-sky-900/50]="d.enabled"
+                [class.border-zinc-850]="!d.enabled"
+              >
                 <div class="flex justify-between items-start gap-2">
                   <span class="text-xs font-black text-zinc-200">{{ d.name }}</span>
-                  <span class="text-[9px] px-2 py-0.5 rounded font-mono uppercase font-bold shrink-0"
-                    [class.bg-sky-500/10]="d.enabled" [class.border-sky-500/20]="d.enabled" [class.text-sky-400]="d.enabled" [class.border]="true"
-                    [class.bg-zinc-900]="!d.enabled" [class.border-zinc-800]="!d.enabled" [class.text-zinc-500]="!d.enabled">
+                  <span
+                    class="text-[9px] px-2 py-0.5 rounded font-mono uppercase font-bold shrink-0"
+                    [class.bg-sky-500/10]="d.enabled"
+                    [class.border-sky-500/20]="d.enabled"
+                    [class.text-sky-400]="d.enabled"
+                    [class.border]="true"
+                    [class.bg-zinc-900]="!d.enabled"
+                    [class.border-zinc-800]="!d.enabled"
+                    [class.text-zinc-500]="!d.enabled"
+                  >
                     {{ d.enabled ? 'Activo' : 'Deshabilitado' }}
                   </span>
                 </div>
                 <p class="text-[10px] text-zinc-500">{{ formatSchedule(d) }}</p>
                 @if (d.enabled && d.nextRunAt) {
-                  <p class="text-[10px] text-sky-400">Próximo envío: {{ formatInZone(d.nextRunAt, d.timezone) }}</p>
+                  <p class="text-[10px] text-sky-400">
+                    Próximo envío: {{ formatInZone(d.nextRunAt, d.timezone) }}
+                  </p>
                 }
                 @if (d.lastError) {
-                  <p class="text-[10px] text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded px-2 py-1" [title]="d.lastError">Último envío falló: {{ d.lastError }}</p>
+                  <p
+                    class="text-[10px] text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded px-2 py-1"
+                    [title]="d.lastError"
+                  >
+                    Último envío falló: {{ d.lastError }}
+                  </p>
                 }
                 <div class="flex flex-wrap gap-1">
                   @for (s of d.scope; track $index) {
-                    <span class="text-[9px] bg-zinc-950 border border-zinc-900 text-zinc-400 px-1.5 py-0.5 rounded font-mono font-medium">
-                      {{ s.type === 'all' ? 'Todo' : (s.type === 'monitor' ? monitorNameById(s.value) : s.value) }}
+                    <span
+                      class="text-[9px] bg-zinc-950 border border-zinc-900 text-zinc-400 px-1.5 py-0.5 rounded font-mono font-medium"
+                    >
+                      {{
+                        s.type === 'all'
+                          ? 'Todo'
+                          : s.type === 'monitor'
+                            ? monitorNameById(s.value)
+                            : s.value
+                      }}
                     </span>
                   }
                 </div>
-                <p class="text-[10px] text-zinc-500 truncate" [title]="recipientSummary(d)">{{ recipientSummary(d) }}</p>
+                <p class="text-[10px] text-zinc-500 truncate" [title]="recipientSummary(d)">
+                  {{ recipientSummary(d) }}
+                </p>
                 @if (d.lastSentAt) {
-                  <p class="text-[9px] text-zinc-600">Último envío: {{ formatInZone(d.lastSentAt, d.timezone) }}</p>
+                  <p class="text-[9px] text-zinc-600">
+                    Último envío: {{ formatInZone(d.lastSentAt, d.timezone) }}
+                  </p>
                 }
-                <div class="flex items-center justify-end gap-3 border-t border-zinc-900 pt-3 text-[10px] font-bold flex-wrap">
-                  <button (click)="onEdit(d)" class="text-zinc-400 hover:text-zinc-200 transition-colors">Editar</button>
-                  <button (click)="onSendTest(d)" class="text-sky-500 hover:text-sky-400 transition-colors">Enviar prueba</button>
-                  <button (click)="onDownload(d)" class="text-amber-500 hover:text-amber-400 transition-colors">Descargar PDF</button>
-                  <button (click)="onDelete(d)" class="text-rose-500 hover:text-rose-400 transition-colors">Eliminar</button>
+                <div
+                  class="flex items-center justify-end gap-3 border-t border-zinc-900 pt-3 text-[10px] font-bold flex-wrap"
+                >
+                  <button
+                    (click)="onEdit(d)"
+                    class="text-zinc-400 hover:text-zinc-200 transition-colors"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    (click)="onSendTest(d)"
+                    class="text-sky-500 hover:text-sky-400 transition-colors"
+                  >
+                    Enviar prueba
+                  </button>
+                  <button
+                    (click)="onDownload(d)"
+                    class="text-amber-500 hover:text-amber-400 transition-colors"
+                  >
+                    Descargar PDF
+                  </button>
+                  <button
+                    (click)="onDelete(d)"
+                    class="text-rose-500 hover:text-rose-400 transition-colors"
+                  >
+                    Eliminar
+                  </button>
                 </div>
               </div>
             }
@@ -305,13 +533,24 @@ function pad2(n: number): string {
       </div>
     </div>
   `,
-  styles: [`
-    @keyframes fade-in {
-      from { opacity: 0; transform: translateY(-6px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    .animate-fade-in { animation: fade-in 0.2s ease-out; }
-  `]
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      @keyframes fade-in {
+        from {
+          opacity: 0;
+          transform: translateY(-6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .animate-fade-in {
+        animation: fade-in 0.2s ease-out;
+      }
+    `,
+  ],
 })
 export class ReportsPanelComponent {
   readonly reportService = inject(ReportService);
@@ -319,10 +558,14 @@ export class ReportsPanelComponent {
   private readonly fileDownload = inject(FileDownloadService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly dayOptions = DAY_LABELS.map((label, value) => ({ value, label }));
   readonly dayOfMonthOptions = Array.from({ length: 31 }, (_, i) => i + 1);
-  readonly frequencyOptions = (Object.keys(FREQUENCY_LABELS) as ReportFrequency[]).map((value) => ({ value, label: FREQUENCY_LABELS[value] }));
+  readonly frequencyOptions = (Object.keys(FREQUENCY_LABELS) as ReportFrequency[]).map((value) => ({
+    value,
+    label: FREQUENCY_LABELS[value],
+  }));
   readonly browserTimezone = resolveBrowserTimezone();
   readonly timezoneOptions = listTimezones(this.browserTimezone);
 
@@ -334,7 +577,8 @@ export class ReportsPanelComponent {
   form = this.getEmptyForm();
 
   readonly uniqueGroups = computed(() => {
-    const groups = this.monitorService.monitors()
+    const groups = this.monitorService
+      .monitors()
       .map((m) => m.group)
       .filter((g): g is string => !!g && g.trim().length > 0);
     return [...new Set(groups)];
@@ -394,7 +638,19 @@ export class ReportsPanelComponent {
     return this.monitorService.monitors().find((m) => m.id === id)?.name ?? id;
   }
 
-  formatSchedule(d: Pick<IReportDefinition, 'frequency' | 'hour' | 'minute' | 'dayOfWeek' | 'dayOfMonth' | 'intervalDays' | 'startDate' | 'timezone'>): string {
+  formatSchedule(
+    d: Pick<
+      IReportDefinition,
+      | 'frequency'
+      | 'hour'
+      | 'minute'
+      | 'dayOfWeek'
+      | 'dayOfMonth'
+      | 'intervalDays'
+      | 'startDate'
+      | 'timezone'
+    >,
+  ): string {
     const time = `${pad2(d.hour)}:${pad2(d.minute ?? 0)}`;
     const zone = ` (${d.timezone})`;
     switch (d.frequency) {
@@ -428,11 +684,13 @@ export class ReportsPanelComponent {
   /** Fecha/hora en la zona del informe (no en la del navegador), para que coincida con lo configurado. */
   formatInZone(iso: string, timeZone: string): string {
     try {
-      return new Intl.DateTimeFormat('es', {
-        timeZone,
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(new Date(iso)) + ` (${timeZone})`;
+      return (
+        new Intl.DateTimeFormat('es', {
+          timeZone,
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(iso)) + ` (${timeZone})`
+      );
     } catch {
       return new Date(iso).toLocaleString();
     }
@@ -440,17 +698,23 @@ export class ReportsPanelComponent {
 
   recipientSummary(d: IReportDefinition): string {
     if (d.recipientMode === 'default_alert_email') return 'Correo de alertas global';
-    return d.recipientEmails.length > 0 ? d.recipientEmails.join(', ') : 'Sin destinatarios configurados';
+    return d.recipientEmails.length > 0
+      ? d.recipientEmails.join(', ')
+      : 'Sin destinatarios configurados';
   }
 
   private parseEmails(text: string): string[] {
-    return text.split(',').map((e) => e.trim()).filter((e) => e.length > 0);
+    return text
+      .split(',')
+      .map((e) => e.trim())
+      .filter((e) => e.length > 0);
   }
 
   resetForm(): void {
     this.isEditing.set(false);
     this.editingId = null;
     this.form = this.getEmptyForm();
+    this.cdr.markForCheck();
   }
 
   onEdit(definition: IReportDefinition): void {
@@ -489,7 +753,10 @@ export class ReportsPanelComponent {
       return null;
     }
     const intervalDays = Number(this.form.intervalDays);
-    if (this.form.frequency === 'interval' && (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365)) {
+    if (
+      this.form.frequency === 'interval' &&
+      (!Number.isInteger(intervalDays) || intervalDays < 1 || intervalDays > 365)
+    ) {
       this.toast.show('"Cada X días" debe ser un número entero entre 1 y 365.');
       return null;
     }
@@ -575,7 +842,9 @@ export class ReportsPanelComponent {
           },
           error: (err) => {
             this.sendingNow.set(false);
-            this.toast.show(extractApiErrorMessage(err, 'El informe se guardó, pero falló el envío.'));
+            this.toast.show(
+              extractApiErrorMessage(err, 'El informe se guardó, pero falló el envío.'),
+            );
           },
         });
       },
@@ -589,7 +858,8 @@ export class ReportsPanelComponent {
   onSendTest(definition: IReportDefinition): void {
     this.reportService.sendTest(definition.id).subscribe({
       next: () => this.toast.show(`Correo de prueba enviado para "${definition.name}".`),
-      error: (err) => this.toast.show(extractApiErrorMessage(err, 'Error al enviar el correo de prueba.')),
+      error: (err) =>
+        this.toast.show(extractApiErrorMessage(err, 'Error al enviar el correo de prueba.')),
     });
   }
 
@@ -607,7 +877,8 @@ export class ReportsPanelComponent {
       () => {
         this.reportService.delete(definition.id).subscribe({
           next: () => this.toast.show('Informe eliminado.'),
-          error: (err) => this.toast.show(extractApiErrorMessage(err, 'Error al eliminar el informe.')),
+          error: (err) =>
+            this.toast.show(extractApiErrorMessage(err, 'Error al eliminar el informe.')),
         });
       },
     );

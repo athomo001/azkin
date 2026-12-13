@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { Observable, firstValueFrom, isObservable } from 'rxjs';
@@ -7,7 +7,9 @@ import { adminGuard, authGuard, unauthGuard } from './auth.guard';
 import { AuthService } from '../services/auth.service';
 
 const run = (guard: typeof authGuard) =>
-  TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+  TestBed.runInInjectionContext(() =>
+    guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+  );
 
 describe('route guards', () => {
   let auth: AuthService;
@@ -17,7 +19,11 @@ describe('route guards', () => {
   beforeEach(() => {
     navigate.mockReset();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: Router, useValue: { navigate } }],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: Router, useValue: { navigate } },
+      ],
     });
     auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
@@ -34,7 +40,9 @@ describe('route guards', () => {
     const result = run(authGuard) as Observable<boolean>;
     expect(isObservable(result)).toBe(true);
     const done = firstValueFrom(result);
-    http.expectOne('/api/v1/auth/refresh').flush({ accessToken: 't', user: { userId: 'u', role: 'viewer' } });
+    http
+      .expectOne('/api/v1/auth/refresh')
+      .flush({ accessToken: 't', user: { userId: 'u', role: 'viewer' } });
     expect(await done).toBe(true);
   });
 

@@ -408,3 +408,29 @@ test("Importar no toca ni audita un bloqueo que no cambia", async () => {
 
   assert.equal(actions.includes("ADMIN_BLOCKED_SET"), false);
 });
+
+test("ImportBackupUseCase rechaza con un mensaje claro un archivo sin ninguna sección (no un 500)", async () => {
+  const { repo: users } = makeUsersRepo();
+  const { repo: notifications } = makeNotificationsRepo();
+  const useCase = new ImportBackupUseCase(makeMonitorsRepo([]), scheduler, notifications, users, auditLog);
+
+  // P. ej. el sobre de un respaldo cifrado subido a una versión que no sabe descifrarlo.
+  await assert.rejects(
+    useCase.execute({ userId: "importer-1" }),
+    (err: Error) => err.name === "ValidationError" && /no es un respaldo de Azkin/.test(err.message),
+  );
+  await assert.rejects(
+    useCase.execute({ userId: "importer-1", monitors: { a: 1 } as unknown as [] }),
+    (err: Error) => err.name === "ValidationError" && /«monitors» no es una lista/.test(err.message),
+  );
+});
+
+test("ImportBackupUseCase importa un respaldo sin monitores (solo cuentas o canales)", async () => {
+  const { repo: users } = makeUsersRepo();
+  const { repo: notifications } = makeNotificationsRepo();
+  const useCase = new ImportBackupUseCase(makeMonitorsRepo([]), scheduler, notifications, users, auditLog);
+
+  const result = await useCase.execute({ userId: "importer-1", notifications: [] });
+  assert.equal(result.importedCount, 0);
+  assert.equal(result.updatedCount, 0);
+});

@@ -15,35 +15,64 @@ import { Env } from "./infrastructure/config/env";
 import { IScheduler } from "./application/ports/services/scheduler";
 
 // Repositories
-import { MongooseUserRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-user.repository";
-import { MongooseMonitorRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-monitor.repository";
-import { MongooseHeartbeatRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-heartbeat.repository";
-import { MongooseNotificationRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-notification.repository";
-import { MongooseBackupRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-backup.repository";
-import { StoredSecrets } from "./infrastructure/persistence/mongoose/stored-secrets";
+import { StoredSecrets } from "./infrastructure/persistence/stored-secrets";
+import { SqliteDb } from "./infrastructure/persistence/sqlite/sqlite-db";
+import { defaultBackupDir, scheduleDatabaseJobs } from "./infrastructure/persistence/sqlite/database-jobs";
+import { SqliteUserRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-user.repository";
+import { SqliteMonitorRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor.repository";
+import { SqliteHeartbeatRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-heartbeat.repository";
+import { SqliteNotificationRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-notification.repository";
+import { SqliteBackupRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-backup.repository";
+import { SqliteAttemptThrottleRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-attempt-throttle.repository";
+import { SqliteAuditLogRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-audit-log.repository";
+import { SqliteApiKeyRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-api-key.repository";
+import {
+  SqliteAppSmtpSettingsRepository,
+  SqliteFederationSettingsRepository,
+  SqliteMonitoringEngineSettingsRepository,
+  SqliteThemeModeSettingsRepository,
+} from "./infrastructure/persistence/sqlite/repositories/sqlite-settings.repositories";
+import { SqliteMaintenanceRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-maintenance.repository";
+import { SqliteReportDefinitionRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-report-definition.repository";
+import { SqliteMonitorComponentRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor-component.repository";
+import { SqliteMonitorFingerprintRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor-fingerprint.repository";
+import { SqliteCveFindingRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-cve-finding.repository";
+import {
+  SqliteCpeLookupCache,
+  SqliteVulnerabilitySettingsRepository,
+} from "./infrastructure/persistence/sqlite/repositories/sqlite-vulnerability.repositories";
+import { HttpFingerprinter } from "./infrastructure/vulnerability/http-fingerprinter";
+import { SnmpFingerprinter } from "./infrastructure/vulnerability/snmp-fingerprinter";
+import { NvdCpeDictionary } from "./infrastructure/vulnerability/nvd-cpe-dictionary";
+import { NvdClient } from "./infrastructure/vulnerability/nvd-client";
+import { NvdCveSource } from "./infrastructure/vulnerability/nvd-cve-source";
+import { EuvdCveSource } from "./infrastructure/vulnerability/euvd-cve-source";
+import { CisaKevCatalog } from "./infrastructure/vulnerability/kev-catalog";
+import { OpenCtiClient } from "./infrastructure/vulnerability/opencti-client";
+import { CveAlertSender } from "./infrastructure/notifier/cve-alert-sender";
+import { RunVulnCheckUseCase } from "./application/use-cases/vulnerabilities/run-vuln-check.usecase";
+import { VulnerabilityAdminUseCase } from "./application/use-cases/vulnerabilities/vulnerability-admin.usecase";
+import { VulnerabilityController } from "./infrastructure/http/controllers/vulnerability.controller";
+import { monitorComponentRoutes, vulnerabilityRoutes } from "./infrastructure/http/routes/vulnerability.routes";
+import { buildCpe } from "./infrastructure/vulnerability/cpe";
+import { MonitorFingerprinter } from "./infrastructure/vulnerability/monitor-fingerprinter";
+import { loadDefaultCatalog } from "./infrastructure/vulnerability/fingerprint-catalog";
+import { RunFingerprintsUseCase } from "./application/use-cases/vulnerabilities/run-fingerprints.usecase";
+import { SqliteFederatedInstanceRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federated-instance.repository";
+import { SqliteFederationEnrollmentTokenRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federation-enrollment-token.repository";
+import { SqliteFederatedMonitorLinkRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federated-monitor-link.repository";
+import { SqliteFederatedHeartbeatRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federated-heartbeat.repository";
+import { SqliteInstanceIdentityRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-instance-identity.repository";
+import { SqliteMonitorDebugTraceRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor-debug-trace.repository";
+import { SqliteAuthSessionRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-auth-session.repository";
 import { FieldCipher } from "./infrastructure/security/field-cipher";
-import { MongooseAttemptThrottleRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-attempt-throttle.repository";
 import { PurgeOldAuditLogsUseCase } from "./application/use-cases/audit-log/purge-old-audit-logs.usecase";
 import { AttemptThrottle, LOGIN_ATTEMPT_POLICY, PASSWORD_RESET_EMAIL_POLICY } from "./application/services/attempt-throttle";
-import { MongooseAuditLogRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-audit-log.repository";
-import { MongooseApiKeyRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-api-key.repository";
-import { MongooseAppSmtpSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-app-smtp-settings.repository";
-import { MongooseMaintenanceRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-maintenance.repository";
-import { MongooseMonitoringEngineSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-monitoring-engine-settings.repository";
-import { MongooseReportDefinitionRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-report-definition.repository";
-import { MongooseFederatedInstanceRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federated-instance.repository";
-import { MongooseFederationEnrollmentTokenRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federation-enrollment-token.repository";
-import { MongooseFederatedMonitorLinkRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federated-monitor-link.repository";
-import { MongooseFederatedHeartbeatRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federated-heartbeat.repository";
-import { MongooseFederationSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-federation-settings.repository";
-import { MongooseThemeModeSettingsRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-theme-mode-settings.repository";
-import { MongooseInstanceIdentityRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-instance-identity.repository";
 
 // Services
 import { JwtTokenService } from "./infrastructure/security/jwt-token-service";
 import { BcryptPasswordHasher } from "./infrastructure/security/bcrypt-password-hasher";
 import { SocketIoGateway } from "./infrastructure/realtime/socketio.gateway";
-import { MongooseMonitorDebugTraceRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-monitor-debug-trace.repository";
 import { SetMonitorDebugUseCase } from "./application/use-cases/debug/set-monitor-debug.usecase";
 import { ExpireDebugModesUseCase } from "./application/use-cases/debug/expire-debug-modes.usecase";
 import { DeleteDebugTracesUseCase } from "./application/use-cases/debug/delete-debug-traces.usecase";
@@ -79,7 +108,6 @@ import { LoginUseCase } from "./application/use-cases/auth/login.usecase";
 import { RefreshUseCase } from "./application/use-cases/auth/refresh.usecase";
 import { LogoutUseCase } from "./application/use-cases/auth/logout.usecase";
 import { AuthSessionService } from "./application/services/auth-sessions";
-import { MongooseAuthSessionRepository } from "./infrastructure/persistence/mongoose/repositories/mongoose-auth-session.repository";
 import { RequestPasswordResetUseCase } from "./application/use-cases/auth/request-password-reset.usecase";
 import { ResetPasswordUseCase } from "./application/use-cases/auth/reset-password.usecase";
 import { CreateMonitorUseCase } from "./application/use-cases/monitors/create-monitor.usecase";
@@ -282,7 +310,7 @@ function applyEgressPolicy(env: Env): void {
   );
 }
 
-export function buildContainer(env: Env): AppContainer {
+export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   applyEgressPolicy(env);
   const app = express();
   // Confía en el primer hop (nginx del contenedor frontend) para resolver la IP real del
@@ -333,24 +361,24 @@ export function buildContainer(env: Env): AppContainer {
 
   // Repositorios. Los secretos de canales, monitores y respaldos se cifran en reposo.
   const storedSecrets = new StoredSecrets(env.tlsEncryptionKey ? new FieldCipher(env.tlsEncryptionKey) : null);
-  const users = new MongooseUserRepository();
-  const monitors = new MongooseMonitorRepository(storedSecrets);
-  const heartbeats = new MongooseHeartbeatRepository();
-  const notifications = new MongooseNotificationRepository(storedSecrets);
-  const backupsRepo = new MongooseBackupRepository(storedSecrets);
-  const auditLog = new MongooseAuditLogRepository();
-  const apiKeysRepo = new MongooseApiKeyRepository();
-  const appSmtpSettingsRepo = new MongooseAppSmtpSettingsRepository();
-  const maintenanceRepo = new MongooseMaintenanceRepository();
-  const monitoringEngineSettingsRepo = new MongooseMonitoringEngineSettingsRepository();
-  const reportDefinitionsRepo = new MongooseReportDefinitionRepository(env.reportsDefaultTimeZone);
-  const federatedInstancesRepo = new MongooseFederatedInstanceRepository();
-  const federationTokensRepo = new MongooseFederationEnrollmentTokenRepository();
-  const federatedMonitorLinksRepo = new MongooseFederatedMonitorLinkRepository();
-  const federatedHeartbeatsRepo = new MongooseFederatedHeartbeatRepository();
-  const federationSettingsRepo = new MongooseFederationSettingsRepository();
-  const themeModeSettingsRepo = new MongooseThemeModeSettingsRepository();
-  const instanceIdentityRepo = new MongooseInstanceIdentityRepository();
+  const users = new SqliteUserRepository(db);
+  const monitors = new SqliteMonitorRepository(db, storedSecrets);
+  const heartbeats = new SqliteHeartbeatRepository(db);
+  const notifications = new SqliteNotificationRepository(db, storedSecrets);
+  const backupsRepo = new SqliteBackupRepository(db, storedSecrets);
+  const auditLog = new SqliteAuditLogRepository(db);
+  const apiKeysRepo = new SqliteApiKeyRepository(db);
+  const appSmtpSettingsRepo = new SqliteAppSmtpSettingsRepository(db);
+  const maintenanceRepo = new SqliteMaintenanceRepository(db);
+  const monitoringEngineSettingsRepo = new SqliteMonitoringEngineSettingsRepository(db);
+  const reportDefinitionsRepo = new SqliteReportDefinitionRepository(db, env.reportsDefaultTimeZone);
+  const federatedInstancesRepo = new SqliteFederatedInstanceRepository(db);
+  const federationTokensRepo = new SqliteFederationEnrollmentTokenRepository(db);
+  const federatedMonitorLinksRepo = new SqliteFederatedMonitorLinkRepository(db);
+  const federatedHeartbeatsRepo = new SqliteFederatedHeartbeatRepository(db);
+  const federationSettingsRepo = new SqliteFederationSettingsRepository(db);
+  const themeModeSettingsRepo = new SqliteThemeModeSettingsRepository(db);
+  const instanceIdentityRepo = new SqliteInstanceIdentityRepository(db);
   // Dirección pública guardada una sola vez por el Admin (ver SetFederationOwnUrlUseCase) — se
   // reutiliza al invitar y al unirse, en vez de pedirla a mano en cada una. `null` si todavía no
   // se configuró (los use-cases que la necesitan lanzan un error claro pidiendo configurarla).
@@ -384,7 +412,7 @@ export function buildContainer(env: Env): AppContainer {
   });
 
   // Tiempo real + alertas
-  const authSessions = new AuthSessionService(tokens, new MongooseAuthSessionRepository());
+  const authSessions = new AuthSessionService(tokens, new SqliteAuthSessionRepository(db));
   const publisher = new SocketIoGateway(io, tokens, users, authSessions);
   const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
 
@@ -396,8 +424,8 @@ export function buildContainer(env: Env): AppContainer {
   );
 
   // Motor de monitoreo
-  // Trazas del modo debug (colección propia, TTL 15 días).
-  const debugTracesRepo = new MongooseMonitorDebugTraceRepository();
+  // Trazas del modo debug (tabla propia, se purgan a los 15 días).
+  const debugTracesRepo = new SqliteMonitorDebugTraceRepository(db);
   const executeCheck = new ExecuteCheckUseCase(
     registry,
     heartbeats,
@@ -411,7 +439,7 @@ export function buildContainer(env: Env): AppContainer {
 
   // Casos de uso
   const register = new RegisterUseCase(users, hasher, authSessions);
-  const attemptThrottles = new MongooseAttemptThrottleRepository();
+  const attemptThrottles = new SqliteAttemptThrottleRepository(db);
   const login = new LoginUseCase(users, hasher, authSessions, auditLog, new AttemptThrottle(attemptThrottles, LOGIN_ATTEMPT_POLICY));
   const refresh = new RefreshUseCase(users, tokens, authSessions, auditLog);
   const requestPasswordReset = new RequestPasswordResetUseCase(
@@ -422,9 +450,17 @@ export function buildContainer(env: Env): AppContainer {
     loadAzkinLogo(),
   );
   const resetPassword = new ResetPasswordUseCase(users, hasher, auditLog);
+  const monitorComponentsRepo = new SqliteMonitorComponentRepository(db);
+  const monitorFingerprintsRepo = new SqliteMonitorFingerprintRepository(db);
+  const cveFindingsRepo = new SqliteCveFindingRepository(db);
+  const monitorVulnCleanup = {
+    deleteFingerprint: (monitorId: string) => monitorFingerprintsRepo.deleteByMonitor(monitorId),
+    resolveByMonitor: (monitorId: string, reason: string) => cveFindingsRepo.resolveByMonitor(monitorId, reason),
+    resetCveChecks: (monitorId: string) => monitorComponentsRepo.resetCveChecksByMonitor(monitorId),
+  };
   const createMonitor = new CreateMonitorUseCase(monitors, scheduler, auditLog);
   const listMonitors = new ListMonitorsUseCase(monitors, heartbeats);
-  const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog);
+  const updateMonitor = new UpdateMonitorUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   // Modo debug y "Probar ahora".
   const expireDebugModes = new ExpireDebugModesUseCase(monitors, scheduler, auditLog);
   const debugController = new DebugController(
@@ -442,9 +478,9 @@ export function buildContainer(env: Env): AppContainer {
   const bulkDeleteMonitors = new BulkDeleteMonitorsUseCase(monitors, heartbeats, scheduler, auditLog);
   const bulkImportMonitorsFromCsv = new BulkImportMonitorsFromCsvUseCase(monitors, scheduler, auditLog);
   const exportMonitorAssets = new ExportMonitorAssetsUseCase(monitors);
-  const importMonitorAssets = new ImportMonitorAssetsUseCase(monitors, scheduler, auditLog);
+  const importMonitorAssets = new ImportMonitorAssetsUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   const bulkAssignNotification = new BulkAssignNotificationUseCase(monitors, scheduler, auditLog);
-  const bulkUpdateMonitors = new BulkUpdateMonitorsUseCase(monitors, scheduler, auditLog);
+  const bulkUpdateMonitors = new BulkUpdateMonitorsUseCase(monitors, scheduler, auditLog, monitorVulnCleanup);
   const getHistory = new GetHistoryUseCase(monitors, heartbeats);
   const getGroups = new GetGroupsUseCase(monitors);
   const getGroupOverview = new GetGroupOverviewUseCase(monitors, heartbeats);
@@ -474,6 +510,65 @@ export function buildContainer(env: Env): AppContainer {
   const downloadReportPdf = new DownloadReportPdfUseCase(reportDefinitionsRepo, generateReportData, reportPdfRenderer);
   const runScheduledReports = new RunScheduledReportsUseCase(reportDefinitionsRepo, sendReportEmail);
 
+  // Alertas de CVE (spec 11): inventario de software y detección de versiones programada.
+  const vulnerabilitySettingsRepo = new SqliteVulnerabilitySettingsRepository(db, storedSecrets);
+  // La API key de NVD solo se configura en Ajustes → Seguridad (CVE) y se relee en cada tick: el
+  // cliente la pide de forma síncrona. Un solo cliente: el límite de NVD es por proceso, no por consulta.
+  let nvdApiKey: string | null = null;
+  const nvdClient = new NvdClient({ apiKey: () => nvdApiKey });
+  const cpeDictionary = new NvdCpeDictionary(new SqliteCpeLookupCache(db), { client: nvdClient });
+  const openCtiClient = new OpenCtiClient();
+  const fingerprintCatalog = loadDefaultCatalog();
+  const runFingerprints = new RunFingerprintsUseCase(
+    monitors,
+    monitorFingerprintsRepo,
+    monitorComponentsRepo,
+    cveFindingsRepo,
+    vulnerabilitySettingsRepo,
+    new MonitorFingerprinter(new HttpFingerprinter(fingerprintCatalog), new SnmpFingerprinter(fingerprintCatalog), cpeDictionary),
+  );
+  const runVulnCheck = new RunVulnCheckUseCase({
+    settings: vulnerabilitySettingsRepo,
+    components: monitorComponentsRepo,
+    findings: cveFindingsRepo,
+    monitors,
+    cveSource: new NvdCveSource(nvdClient),
+    euvdSource: new EuvdCveSource(),
+    alertSender: new CveAlertSender(mailer, notifier, notifications),
+    defaultRecipients: () => defaultAlertRecipients.resolve(),
+    timeZone: env.reportsDefaultTimeZone,
+    kevCatalog: new CisaKevCatalog(),
+    openCti: openCtiClient,
+  });
+  const vulnerabilityController = new VulnerabilityController(
+    new VulnerabilityAdminUseCase({
+      settings: vulnerabilitySettingsRepo,
+      components: monitorComponentsRepo,
+      fingerprints: monitorFingerprintsRepo,
+      findings: cveFindingsRepo,
+      monitors,
+      auditLog,
+      runFingerprints,
+      runVulnCheck,
+      cpeDictionary,
+      openCti: openCtiClient,
+      smtp: smtpConfigResolver,
+      defaultRecipients: () => defaultAlertRecipients.resolve(),
+      timeZone: env.reportsDefaultTimeZone,
+      buildCpe,
+    }),
+  );
+  const runFingerprintTick = async (): Promise<void> => {
+    nvdApiKey = (await vulnerabilitySettingsRepo.get()).nvdApiKey;
+    // La detección y la revisión de CVEs no se esperan entre sí: cada una se protege de solaparse.
+    await Promise.all([
+      runFingerprints.execute(),
+      runVulnCheck.tick().catch((err) => {
+        logger.error(`[Vulnerabilidades] Fallo inesperado en la revisión de CVEs: ${getErrorMessage(err)}`);
+      }),
+    ]);
+  };
+
   // Instanciación de Use cases de Viewers y Backup
   const listViewers = new ListViewersUseCase(users);
   const createViewer = new CreateViewerUseCase(users, hasher, auditLog);
@@ -484,10 +579,19 @@ export function buildContainer(env: Env): AppContainer {
   const deleteAdmin = new DeleteAdminUseCase(users, auditLog);
   const updateViewerPermissions = new UpdateViewerPermissionsUseCase(users, auditLog);
   const deleteViewer = new DeleteViewerUseCase(users, auditLog);
-  const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users);
+  const backupVulnerabilities = { settings: vulnerabilitySettingsRepo, components: monitorComponentsRepo };
+  const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users, backupVulnerabilities);
   const listBackups = new ListBackupsUseCase(backupsRepo);
   const getBackup = new GetBackupUseCase(backupsRepo, auditLog);
-  const importBackup = new ImportBackupUseCase(monitors, scheduler, notifications, users, auditLog);
+  const importBackup = new ImportBackupUseCase(
+    monitors,
+    scheduler,
+    notifications,
+    users,
+    auditLog,
+    backupVulnerabilities,
+    monitorVulnCleanup,
+  );
   const purgeInstance = new PurgeInstanceUseCase(
     users,
     monitors,
@@ -795,7 +899,10 @@ export function buildContainer(env: Env): AppContainer {
   app.use("/api/v1/auth", authRoutes(authController));
   // Monitoreo pasivo — público, el pushToken es la credencial (ver push.routes.ts).
   app.use("/api/v1/push", pushRoutes(new PushController(new ReceivePushHeartbeatUseCase(monitors, scheduler))));
+  // Antes que /monitors: el inventario de un monitor es solo de Admin (spec 11 §7).
+  app.use("/api/v1/monitors/:id/components", authGuard, monitorComponentRoutes(vulnerabilityController));
   app.use("/api/v1/monitors", authGuard, monitorRoutes(monitorController));
+  app.use("/api/v1/vulnerabilities", authGuard, vulnerabilityRoutes(vulnerabilityController));
   app.use("/api/v1/stats", authGuard, statsRoutes(statsController));
   app.use("/api/v1/users", authGuard, userRoutes(userController));
   app.use("/api/v1/backup", authGuard, backupRoutes(backupController));
@@ -828,10 +935,14 @@ export function buildContainer(env: Env): AppContainer {
   // cuyo `nextRunAt` ya venció — así se respeta la hora EXACTA (hh:mm) configurada, en la zona
   // horaria de cada definición. La consulta es barata (pocas definiciones, índice por nextRunAt).
   // `RunScheduledReportsUseCase` captura errores por definición; este catch es solo una red de
-  // seguridad ante un fallo catastrófico (ej. Mongo caído al listar definiciones).
+  // seguridad ante un fallo catastrófico (ej. la base sin responder al listar definiciones).
   const minuteTick = cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
+    });
+    // Mismo tick — detección de versiones de las alertas de CVE (no hace nada si están apagadas).
+    runFingerprintTick().catch((err) => {
+      logger.error(`[Vulnerabilidades] Fallo inesperado en el tick de detección: ${getErrorMessage(err)}`);
     });
     // Mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
     expireDebugModes.execute().catch((err) => {
@@ -860,11 +971,14 @@ export function buildContainer(env: Env): AppContainer {
     });
   });
 
+  // Purga de lo vencido, mantenimiento y copia diaria de la base.
+  const stopDatabaseJobs = scheduleDatabaseJobs(db, { backupKeep: env.dbBackupKeep, backupDir: defaultBackupDir(env.sqlitePath) });
+
   return {
     server,
     scheduler,
     stopBackgroundWork: async () => {
-      await Promise.all([minuteTick.stop(), federationTick.stop(), auditPurgeTick.stop()]);
+      await Promise.all([minuteTick.stop(), federationTick.stop(), auditPurgeTick.stop(), stopDatabaseJobs()]);
       await new Promise<void>((resolve) => io.close(() => resolve()));
     },
   };

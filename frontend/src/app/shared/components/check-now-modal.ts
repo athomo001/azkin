@@ -1,9 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  inject,
+  input,
+  output,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DebugService, DebugTrace } from '../../core/services/debug.service';
-import { describeTraceStages, extractRawDebugLog, TRACE_STATUS_COLORS } from '../../core/utils/debug-trace.util';
+import {
+  describeTraceStages,
+  extractRawDebugLog,
+  TRACE_STATUS_COLORS,
+} from '../../core/utils/debug-trace.util';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 
 /**
@@ -14,17 +26,34 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
   selector: 'app-check-now-modal',
   standalone: true,
   imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" (click)="closed.emit()">
-      <div class="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4" (click)="$event.stopPropagation()">
+    <div
+      class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      (click)="closed.emit()"
+    >
+      <div
+        class="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
+        (click)="$event.stopPropagation()"
+      >
         <div class="flex items-start justify-between gap-3">
           <div>
             <h4 class="text-base font-bold text-white">Probar ahora — {{ monitorName() }}</h4>
-            <p class="text-xs text-zinc-500">Chequeo único de diagnóstico: no guarda historial ni envía alertas.</p>
+            <p class="text-xs text-zinc-500">
+              Chequeo único de diagnóstico: no guarda historial ni envía alertas.
+            </p>
           </div>
           <div class="flex gap-2">
-            <button (click)="run()" [disabled]="loading()" class="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-500 disabled:bg-zinc-800 text-xs font-bold">{{ loading() ? 'Probando…' : 'Repetir' }}</button>
-            <button (click)="closed.emit()" class="px-3 py-1.5 rounded bg-zinc-800 text-xs">Cerrar</button>
+            <button
+              (click)="run()"
+              [disabled]="loading()"
+              class="px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-500 disabled:bg-zinc-800 text-xs font-bold"
+            >
+              {{ loading() ? 'Probando…' : 'Repetir' }}
+            </button>
+            <button (click)="closed.emit()" class="px-3 py-1.5 rounded bg-zinc-800 text-xs">
+              Cerrar
+            </button>
           </div>
         </div>
 
@@ -34,14 +63,20 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           <p class="text-sm text-rose-400">{{ error() }}</p>
         } @else if (trace(); as d) {
           <div class="rounded-xl border border-zinc-800 p-4 space-y-1">
-            <p class="text-2xl font-black" [style.color]="color(d.decision.status)">{{ d.decision.status }}</p>
+            <p class="text-2xl font-black" [style.color]="color(d.decision.status)">
+              {{ d.decision.status }}
+            </p>
             <p class="text-sm text-zinc-200 break-words">{{ d.result.msg }}</p>
             <p class="text-xs text-zinc-500">{{ d.durationMs }} ms · {{ d.decision.rule }}</p>
             @if (d.result.errorCode) {
               <p class="text-xs font-mono text-amber-300 mt-2">{{ d.result.errorCode }}</p>
             }
             @if (hint()) {
-              <p class="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-3 py-2 mt-1">{{ hint() }}</p>
+              <p
+                class="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-lg px-3 py-2 mt-1"
+              >
+                {{ hint() }}
+              </p>
             }
           </div>
           <div class="rounded-xl border border-zinc-800 p-4 text-xs">
@@ -55,14 +90,21 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           </div>
           @if (rawLog(); as logText) {
             <details class="text-xs" open>
-              <summary class="cursor-pointer text-zinc-400 font-bold">Log en bruto (verbose)</summary>
+              <summary class="cursor-pointer text-zinc-400 font-bold">
+                Log en bruto (verbose)
+              </summary>
               <div class="mt-2 space-y-1.5">
                 <div class="flex justify-end">
-                  <button (click)="copyRawLog()" class="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[11px] text-zinc-300">
+                  <button
+                    (click)="copyRawLog()"
+                    class="px-2 py-0.5 rounded border border-zinc-700 hover:bg-zinc-800 text-[11px] text-zinc-300"
+                  >
                     {{ copiedLog() ? 'Copiado' : 'Copiar log' }}
                   </button>
                 </div>
-                <pre class="bg-black/80 border border-zinc-800 rounded-xl p-3 overflow-x-auto max-h-72 overflow-y-auto font-mono text-[11px] leading-relaxed text-emerald-200/90 whitespace-pre-wrap break-all">{{ logText }}</pre>
+                <pre
+                  class="bg-black/80 border border-zinc-800 rounded-xl p-3 overflow-x-auto max-h-72 overflow-y-auto font-mono text-[11px] leading-relaxed text-emerald-200/90 whitespace-pre-wrap break-all"
+                  >{{ logText }}</pre>
               </div>
             </details>
           }

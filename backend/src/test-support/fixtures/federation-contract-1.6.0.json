@@ -1,0 +1,511 @@
+{
+  "kind": "federation",
+  "recordedFrom": "1.6.0",
+  "recordedAt": "2026-12-12T22:33:20.190Z",
+  "now": 1797114780000,
+  "serverClock": 1797114800000,
+  "responses": [
+    {
+      "name": "ping sin secreto",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/ping",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Falta el header X-Federation-Secret"
+        }
+      }
+    },
+    {
+      "name": "ping con secreto incorrecto",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/ping",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Instancia no federada o federación revocada"
+        }
+      }
+    },
+    {
+      "name": "ping",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/ping",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "peerLabel": "Par"
+      }
+    },
+    {
+      "name": "catálogo de monitores",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/monitors",
+      "status": 200,
+      "body": [
+        {
+          "id": "600000000000000000000004",
+          "name": "Web",
+          "type": "http",
+          "target": "https://example.com",
+          "port": null,
+          "lastStatus": 1,
+          "lastPing": 21
+        },
+        {
+          "id": "600000000000000000000005",
+          "name": "Router",
+          "type": "snmp",
+          "target": "10.0.0.1",
+          "port": null,
+          "lastStatus": 1,
+          "lastPing": 4
+        }
+      ]
+    },
+    {
+      "name": "sync sin monitorId",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Falta el parámetro monitorId"
+        }
+      }
+    },
+    {
+      "name": "sync completo",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=600000000000000000000004",
+      "status": 200,
+      "body": [
+        {
+          "timestamp": "2026-12-10T22:33:00.000Z",
+          "status": 1,
+          "ping": 68
+        },
+        {
+          "timestamp": "2026-12-10T23:33:00.000Z",
+          "status": 1,
+          "ping": 67
+        },
+        {
+          "timestamp": "2026-12-11T00:33:00.000Z",
+          "status": 1,
+          "ping": 66
+        },
+        {
+          "timestamp": "2026-12-11T01:33:00.000Z",
+          "status": 1,
+          "ping": 65
+        },
+        {
+          "timestamp": "2026-12-11T02:33:00.000Z",
+          "status": 1,
+          "ping": 64
+        },
+        {
+          "timestamp": "2026-12-11T03:33:00.000Z",
+          "status": 1,
+          "ping": 63
+        },
+        {
+          "timestamp": "2026-12-11T04:33:00.000Z",
+          "status": 1,
+          "ping": 62
+        },
+        {
+          "timestamp": "2026-12-11T05:33:00.000Z",
+          "status": 1,
+          "ping": 61
+        },
+        {
+          "timestamp": "2026-12-11T06:33:00.000Z",
+          "status": 1,
+          "ping": 60
+        },
+        {
+          "timestamp": "2026-12-11T07:33:00.000Z",
+          "status": 1,
+          "ping": 59
+        },
+        {
+          "timestamp": "2026-12-11T08:33:00.000Z",
+          "status": 1,
+          "ping": 58
+        },
+        {
+          "timestamp": "2026-12-11T09:33:00.000Z",
+          "status": 1,
+          "ping": 57
+        },
+        {
+          "timestamp": "2026-12-11T10:33:00.000Z",
+          "status": 1,
+          "ping": 56
+        },
+        {
+          "timestamp": "2026-12-11T11:33:00.000Z",
+          "status": 1,
+          "ping": 55
+        },
+        {
+          "timestamp": "2026-12-11T12:33:00.000Z",
+          "status": 1,
+          "ping": 54
+        },
+        {
+          "timestamp": "2026-12-11T13:33:00.000Z",
+          "status": 1,
+          "ping": 53
+        },
+        {
+          "timestamp": "2026-12-11T14:33:00.000Z",
+          "status": 1,
+          "ping": 52
+        },
+        {
+          "timestamp": "2026-12-11T15:33:00.000Z",
+          "status": 1,
+          "ping": 51
+        },
+        {
+          "timestamp": "2026-12-11T16:33:00.000Z",
+          "status": 1,
+          "ping": 50
+        },
+        {
+          "timestamp": "2026-12-11T17:33:00.000Z",
+          "status": 1,
+          "ping": 49
+        },
+        {
+          "timestamp": "2026-12-11T18:33:00.000Z",
+          "status": 1,
+          "ping": 48
+        },
+        {
+          "timestamp": "2026-12-11T19:33:00.000Z",
+          "status": 1,
+          "ping": 47
+        },
+        {
+          "timestamp": "2026-12-11T20:33:00.000Z",
+          "status": 1,
+          "ping": 46
+        },
+        {
+          "timestamp": "2026-12-11T21:33:00.000Z",
+          "status": 1,
+          "ping": 45
+        },
+        {
+          "timestamp": "2026-12-11T22:33:00.000Z",
+          "status": 1,
+          "ping": 44
+        },
+        {
+          "timestamp": "2026-12-11T23:33:00.000Z",
+          "status": 1,
+          "ping": 43
+        },
+        {
+          "timestamp": "2026-12-12T00:33:00.000Z",
+          "status": 1,
+          "ping": 42
+        },
+        {
+          "timestamp": "2026-12-12T01:33:00.000Z",
+          "status": 1,
+          "ping": 41
+        },
+        {
+          "timestamp": "2026-12-12T02:33:00.000Z",
+          "status": 1,
+          "ping": 40
+        },
+        {
+          "timestamp": "2026-12-12T03:33:00.000Z",
+          "status": 1,
+          "ping": 39
+        },
+        {
+          "timestamp": "2026-12-12T04:33:00.000Z",
+          "status": 1,
+          "ping": 38
+        },
+        {
+          "timestamp": "2026-12-12T05:33:00.000Z",
+          "status": 1,
+          "ping": 37
+        },
+        {
+          "timestamp": "2026-12-12T06:33:00.000Z",
+          "status": 1,
+          "ping": 36
+        },
+        {
+          "timestamp": "2026-12-12T07:33:00.000Z",
+          "status": 1,
+          "ping": 35
+        },
+        {
+          "timestamp": "2026-12-12T08:33:00.000Z",
+          "status": 1,
+          "ping": 34
+        },
+        {
+          "timestamp": "2026-12-12T09:33:00.000Z",
+          "status": 1,
+          "ping": 33
+        },
+        {
+          "timestamp": "2026-12-12T10:33:00.000Z",
+          "status": 1,
+          "ping": 32
+        },
+        {
+          "timestamp": "2026-12-12T11:33:00.000Z",
+          "status": 1,
+          "ping": 31
+        },
+        {
+          "timestamp": "2026-12-12T12:33:00.000Z",
+          "status": 1,
+          "ping": 30
+        },
+        {
+          "timestamp": "2026-12-12T13:33:00.000Z",
+          "status": 1,
+          "ping": 29
+        },
+        {
+          "timestamp": "2026-12-12T14:33:00.000Z",
+          "status": 1,
+          "ping": 28
+        },
+        {
+          "timestamp": "2026-12-12T15:33:00.000Z",
+          "status": 1,
+          "ping": 27
+        },
+        {
+          "timestamp": "2026-12-12T16:33:00.000Z",
+          "status": 1,
+          "ping": 26
+        },
+        {
+          "timestamp": "2026-12-12T17:33:00.000Z",
+          "status": 0,
+          "ping": null
+        },
+        {
+          "timestamp": "2026-12-12T18:33:00.000Z",
+          "status": 1,
+          "ping": 24
+        },
+        {
+          "timestamp": "2026-12-12T19:33:00.000Z",
+          "status": 1,
+          "ping": 23
+        },
+        {
+          "timestamp": "2026-12-12T20:33:00.000Z",
+          "status": 1,
+          "ping": 22
+        },
+        {
+          "timestamp": "2026-12-12T21:33:00.000Z",
+          "status": 1,
+          "ping": 21
+        }
+      ]
+    },
+    {
+      "name": "sync desde un cursor",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=600000000000000000000004&since=2026-12-12T17:33:00.000Z",
+      "status": 200,
+      "body": [
+        {
+          "timestamp": "2026-12-12T18:33:00.000Z",
+          "status": 1,
+          "ping": 24
+        },
+        {
+          "timestamp": "2026-12-12T19:33:00.000Z",
+          "status": 1,
+          "ping": 23
+        },
+        {
+          "timestamp": "2026-12-12T20:33:00.000Z",
+          "status": 1,
+          "ping": 22
+        },
+        {
+          "timestamp": "2026-12-12T21:33:00.000Z",
+          "status": 1,
+          "ping": 21
+        }
+      ]
+    },
+    {
+      "name": "sync desde el futuro",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=600000000000000000000004&since=2026-12-12T23:33:00.000Z",
+      "status": 200,
+      "body": []
+    },
+    {
+      "name": "sync de otro monitor",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=600000000000000000000005",
+      "status": 200,
+      "body": [
+        {
+          "timestamp": "2026-12-12T22:30:00.000Z",
+          "status": 1,
+          "ping": 4
+        }
+      ]
+    },
+    {
+      "name": "sync de un monitor inexistente",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=600000000000000000000062",
+      "status": 200,
+      "body": []
+    },
+    {
+      "name": "sync con un id inválido",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sync?monitorId=no-es-un-id",
+      "status": 200,
+      "body": []
+    },
+    {
+      "name": "prueba de sponsor",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/sponsor-proof",
+      "status": 200,
+      "body": {
+        "unlocked": false
+      }
+    },
+    {
+      "name": "vínculo recíproco ya existente",
+      "method": "POST",
+      "path": "/api/v1/federation/peer/links",
+      "status": 201,
+      "body": {
+        "id": "600000000000000000000008"
+      }
+    },
+    {
+      "name": "vínculo recíproco a un monitor inexistente",
+      "method": "POST",
+      "path": "/api/v1/federation/peer/links",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Monitor local no encontrado"
+        }
+      }
+    },
+    {
+      "name": "vínculo recíproco sin cuerpo",
+      "method": "POST",
+      "path": "/api/v1/federation/peer/links",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Validation failed",
+          "details": [
+            {
+              "expected": "string",
+              "code": "invalid_type",
+              "path": [
+                "localMonitorId"
+              ],
+              "message": "Invalid input: expected string, received undefined"
+            },
+            {
+              "expected": "string",
+              "code": "invalid_type",
+              "path": [
+                "remoteMonitorId"
+              ],
+              "message": "Invalid input: expected string, received undefined"
+            },
+            {
+              "expected": "string",
+              "code": "invalid_type",
+              "path": [
+                "remoteMonitorName"
+              ],
+              "message": "Invalid input: expected string, received undefined"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aviso de sponsor inválido",
+      "method": "POST",
+      "path": "/api/v1/federation/peer/sponsor-unlocked",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Validation failed",
+          "details": [
+            {
+              "expected": "string",
+              "code": "invalid_type",
+              "path": [
+                "originInstanceId"
+              ],
+              "message": "Invalid input: expected string, received undefined"
+            },
+            {
+              "expected": "string",
+              "code": "invalid_type",
+              "path": [
+                "token"
+              ],
+              "message": "Invalid input: expected string, received undefined"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "aviso de revocación",
+      "method": "POST",
+      "path": "/api/v1/federation/peer/notify-revocation",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "message": "Revocación registrada"
+      }
+    },
+    {
+      "name": "ping después de revocar",
+      "method": "GET",
+      "path": "/api/v1/federation/peer/ping",
+      "status": 401,
+      "body": {
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Instancia no federada o federación revocada"
+        }
+      }
+    }
+  ]
+}

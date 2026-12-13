@@ -20,6 +20,8 @@ test("contraseña incorrecta, archivo alterado o contraseña corta se rechazan",
   await assert.rejects(decryptBackupFile({ ...file, data: Buffer.from("x").toString("base64") }, "una-frase-larga-segura"), ValidationError);
   await assert.rejects(decryptBackupFile(file, ""), ValidationError);
   await assert.rejects(encryptBackupFile(payload, "corta"), ValidationError);
+  const sixChars = await encryptBackupFile(payload, "123456");
+  assert.deepEqual(await decryptBackupFile(sixChars, "123456"), payload);
 });
 
 test("parámetros de scrypt manipulados en el archivo se rechazan sin derivar la clave", async () => {

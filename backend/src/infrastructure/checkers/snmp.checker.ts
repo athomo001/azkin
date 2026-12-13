@@ -11,7 +11,7 @@ import { assertLiteralAllowed, safeUdpLookup } from "../security/safe-egress";
  * Genera un buffer para un SNMP GetRequest v1/v2c (BER ASN.1 encoding).
  * Totalmente puro y libre de dependencias nativas.
  */
-function buildSnmpGetRequest(community: string, oid: string): Buffer {
+export function buildSnmpGetRequest(community: string, oid: string): Buffer {
   const commBuf = Buffer.from(community, "utf-8");
   
   // Convertir OID a bytes

@@ -11,7 +11,10 @@ const saved = { id: 'm1', name: 'Web', type: 'http' } as IMonitor;
 
 function setup(options: { activeChannels?: number; monitor?: IMonitor | null } = {}) {
   const channels = signal(
-    Array.from({ length: options.activeChannels ?? 0 }, (_, i) => ({ id: `c${i + 1}`, isActive: true })),
+    Array.from({ length: options.activeChannels ?? 0 }, (_, i) => ({
+      id: `c${i + 1}`,
+      isActive: true,
+    })),
   );
   const monitorService = {
     monitors: signal<IMonitor[]>([]),
@@ -42,7 +45,9 @@ describe('MonitorFormComponent', () => {
     form.formModel.target = 'azkin.example';
     form.onSave();
 
-    expect(monitorService.create).toHaveBeenCalledWith(expect.objectContaining({ target: 'https://azkin.example' }));
+    expect(monitorService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ target: 'https://azkin.example' }),
+    );
     expect(emitted).toEqual([saved]);
   });
 
@@ -99,11 +104,19 @@ describe('MonitorFormComponent', () => {
   });
 
   it('updates instead of creating when editing', () => {
-    const existing = { ...saved, target: 'https://azkin.example', interval: 60, retries: 0 } as IMonitor;
+    const existing = {
+      ...saved,
+      target: 'https://azkin.example',
+      interval: 60,
+      retries: 0,
+    } as IMonitor;
     const { form, monitorService } = setup({ monitor: existing });
     form.onSave();
 
-    expect(monitorService.update).toHaveBeenCalledWith('m1', expect.objectContaining({ name: 'Web' }));
+    expect(monitorService.update).toHaveBeenCalledWith(
+      'm1',
+      expect.objectContaining({ name: 'Web' }),
+    );
     expect(monitorService.create).not.toHaveBeenCalled();
   });
 
@@ -111,5 +124,24 @@ describe('MonitorFormComponent', () => {
     const { form } = setup();
     form.setTagsFromString(' prod, , web ,api');
     expect(form.formModel.tags).toEqual(['prod', 'web', 'api']);
+  });
+
+  it('sends skipCveAnalysis for HTTP/SNMP monitors and sends false for ping monitors (QA-078)', () => {
+    const { form, monitorService } = setup();
+    form.formModel.name = 'SOCRadar';
+    form.formModel.type = 'http';
+    form.formModel.target = 'https://socradar.io';
+    form.formModel.skipCveAnalysis = true;
+    form.onSave();
+    expect(monitorService.create.mock.calls[0][0].skipCveAnalysis).toBe(true);
+
+    TestBed.resetTestingModule();
+    const second = setup();
+    second.form.formModel.name = 'Router';
+    second.form.formModel.type = 'ping';
+    second.form.formModel.target = '10.0.0.1';
+    second.form.formModel.skipCveAnalysis = true;
+    second.form.onSave();
+    expect(second.monitorService.create.mock.calls[0][0].skipCveAnalysis).toBe(false);
   });
 });

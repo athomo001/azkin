@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { MultichannelNotifier } from "./multichannel-notifier";
 import { INotificationRepository } from "../../application/ports/repositories/notification-repository";
 import { INotification } from "../../domain/entities/notification";
-import { NotificationEvent } from "../../application/ports/services/notifier";
+import { StatusNotificationEvent as NotificationEvent } from "../../application/ports/services/notifier";
 import { MonitorStatus } from "../../domain/value-objects/monitor-status";
 import { IMonitor } from "../../domain/entities/monitor";
 import { IHeartbeat } from "../../domain/entities/heartbeat";

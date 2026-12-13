@@ -5,3 +5,5 @@ dist
 .pnpm-store
 .env*
 !.env.example
+# Base SQLite de desarrollo (backend/data): nunca dentro de una imagen
+data

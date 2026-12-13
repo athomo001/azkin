@@ -10,12 +10,12 @@ Azkin está diseñado bajo los principios de **Clean Architecture** en el backen
 
 ```mermaid
 graph TD
-    Client[Cliente Angular 21] -- HTTP/REST --> API[API Express Gateway]
+    Client[Cliente Angular 22] -- HTTP/REST --> API[API Express Gateway]
     Client -- WebSockets --> WSS[Socket.io Gateway]
     API -- Casos de Uso --> App[Capa de Aplicación]
     WSS -- Eventos Live --> App
     App -- Entidades --> Domain[Capa de Dominio]
-    App -- Persistencia --> Mongo[(MongoDB 8.x)]
+    App -- Persistencia --> DB[(SQLite)]
     App -- Notificaciones --> SMTP[Servidor SMTP]
     App -- Checkers --> Network[Red / Internet]
 ```
@@ -40,7 +40,7 @@ El backend está estructurado en capas desacopladas para facilitar la testabilid
 
 ### Capa de Infraestructura (`src/infrastructure`)
 * Implementa las interfaces de la capa de aplicación con tecnologías específicas:
-  * **Persistencia:** Mongoose con MongoDB 8. Colección `Heartbeat` optimizada como *Time Series Collection* con TTL automático de 30 días para evitar el crecimiento desmedido de la base de datos de latencias.
+  * **Persistencia:** SQLite (`node:sqlite`) con repositorios `Sqlite*Repository`, uno por puerto (ver §5). Los heartbeats se conservan 30 días y se purgan en tandas.
   * **Checkers:** Estrategias específicas de ping, sockets TCP, DNS, SNMP y peticiones HTTP.
   * **Concurrencia (`p-limit`):** Controla que las verificaciones simultáneas no saturen el host de red.
   * **Scheduler:** Programador recursivo en memoria (`setTimeout`) que encola las tareas a intervalos regulares sin dependencias de sistemas externos de colas.
@@ -99,7 +99,7 @@ flowchart TD
   P -->|Si| Q[Estado UP o DEGRADED por latencia]
   P -->|No| R[Estado PENDING o DOWN segun reintentos]
 
-  Q --> S[Guardar heartbeat en Mongo]
+  Q --> S[Guardar heartbeat en SQLite]
   R --> S
   S --> T[Emitir heartbeat por Socket.io]
   T --> U[Frontend actualiza grafico de latencia con ping]
@@ -115,7 +115,7 @@ sequenceDiagram
   participant RDAP as RDAP
   participant WEB as Pagina objetivo
   participant APP as ExecuteCheck
-  participant DB as Mongo Heartbeats
+  participant DB as SQLite Heartbeats
   participant RT as Socket.io
   participant FE as Frontend Dashboard
 
@@ -174,7 +174,7 @@ Qué sí usa otros checkers:
 
 ---
 
-## 3. Frontend: Estado Reactivo Angular 21
+## 3. Frontend: Estado Reactivo Angular 22
 
 La SPA del frontend está estructurada de forma moderna sin módulos clásicos (Standalone Components) y maneja el estado de forma síncrona/reactiva mediante **Signals**:
 
@@ -253,12 +253,25 @@ El modo Nyan Cat se renderiza directamente sobre las curvas de latencia de EChar
 
 ---
 
-## 5. Autenticación MongoDB 8.x
+## 5. Persistencia en SQLite
 
-MongoDB 8.x se ejecuta en contenedores Docker Compose con el control de acceso activado:
+Desde 2.0 la base es un archivo SQLite por instancia (`data/sqlite/azkin.db`), abierto con
+`node:sqlite` dentro del proceso del backend: no hay servidor de base de datos aparte.
 
-1. **Inicialización:** La primera vez que el volumen se levanta, se crea el usuario root con `AZKIN_MONGO_USER` y `AZKIN_MONGO_PASSWORD`. En cada arranque, el servicio `azkin-db-init` crea o actualiza el usuario de la aplicación (`AZKIN_MONGO_APP_USER`, rol `readWrite` solo sobre `azkin`), que es el único que recibe el backend.
-2. **URI de Conexión:** El backend se autentica contra la base de datos `azkin` utilizando la base de autenticación `admin` mediante el parámetro de consulta `?authSource=admin`.
+| Decisión | Motivo |
+|---|---|
+| `node:sqlite` detrás de un adaptador propio (`SqliteDb`) | Sin contenedor ni dependencias nativas, con un consumo de RAM de decenas de MB. Si hiciera falta, se puede cambiar a `better-sqlite3` sin tocar los repositorios |
+| Un archivo por instancia, modo WAL | Cada instancia tiene su propia base; la federación va por HTTP. WAL deja leer mientras se escribe. Requiere disco local (nunca NFS/SMB) |
+| IDs de 24 caracteres hexadecimales (el formato de ObjectId) | Los datos migrados desde 1.x conservan sus IDs: URLs, API keys, respaldos descargados y vínculos de federación no cambian |
+| Fechas en milisegundos UTC (`INTEGER`) | Misma precisión que en 1.x: los cursores `since` de la federación comparan igual |
+| Solo cambia `infrastructure/persistence/` | Los puertos `I*Repository` de `application/` son los mismos; los casos de uso no saben qué motor hay debajo |
+| El protocolo HTTP de federación no cambia | Una instancia 2.x federa con una 1.x durante la actualización |
+
+* **Esquema:** migraciones numeradas en `persistence/sqlite/migrations/` (`001-initial.sql` con las colecciones de 1.x; `002`–`005` con las tablas de las alertas de CVE, ver §15), aplicadas al arrancar y registradas en `schema_migrations`.
+* **Operaciones atómicas:** lo que en 1.x eran operaciones atómicas de Mongo (rotar una sesión, consumir un token, contar intentos, reclamar un informe) es un único `UPDATE`/`DELETE … RETURNING` condicional o una transacción.
+* **Purga y mantenimiento** (`database-jobs.ts`): lo vencido (heartbeats > 30 días, sesiones, tokens, contadores de intentos, trazas de debug) se borra en tandas cada 5 minutos, sin bloquear el event loop; la auditoría tiene su propia purga diaria según `AZKIN_AUDIT_RETENTION_DAYS`. Mantenimiento diario a las 03:23 y copia diaria de la base a las 03:41 (hora del servidor; UTC en Docker) en `backups/`, con la API de backup de SQLite, conservando `AZKIN_DB_BACKUP_KEEP` copias.
+* **Guardia de arranque:** si la base no existe y `AZKIN_MONGO_URI` está definida (una instalación 1.x sin migrar), el backend no arranca en vez de crear una base vacía.
+* **Migración desde 1.x:** `scripts/migrate-mongo/` lee Mongo con el driver oficial (solo lectura), copia, verifica y recién entonces deja la base en su lugar (spec 10 §5). Se retira en 2.1.0.
 
 ---
 
@@ -270,7 +283,7 @@ Azkin usa un modelo híbrido JWT + cookie `HttpOnly`, no bearer-token puro ni co
 sequenceDiagram
     participant SPA as Angular SPA
     participant API as Backend Express
-    participant DB as MongoDB
+    participant DB as SQLite
 
     SPA->>API: POST /auth/login (credenciales)
     API->>DB: Verifica hash de contraseña
@@ -317,7 +330,7 @@ eliminar), con protección explícita contra auto-bloqueo/auto-eliminación acci
 caso de uso (`actorId === targetId` → `ForbiddenError`).
 
 Un amplio inventario de acciones administrativas (~39 tipos, ver tabla abajo) se registra en una
-colección de auditoría (`IAuditLogRepository`) y es consultable desde `/settings` → pestaña
+tabla de auditoría (`IAuditLogRepository`) y es consultable desde `/settings` → pestaña
 **Auditoría** o `GET /api/v1/audit-log`. No existe una lista central de tipos de acción (son
 strings sueltos, convención `RECURSO_VERBO`): cada caso de uso que necesita auditar algo recibe
 `IAuditLogRepository` por constructor y llama `.record({ actorId, action, targetType, targetIds?,
@@ -403,7 +416,7 @@ hacer si el fallback tampoco alcanza el servicio (firewall del host más restric
 ## 12. Módulo de Mantenimiento (silenciado de alertas)
 
 Nueva entidad `IMaintenanceWindow` (`domain/entities/maintenance-window.ts`) + puerto
-`IMaintenanceRepository` + `MongooseMaintenanceRepository`, siguiendo el mismo patrón Clean
+`IMaintenanceRepository` + `SqliteMaintenanceRepository`, siguiendo el mismo patrón Clean
 Architecture que notificaciones/respaldos. El alcance (`IMaintenanceScope`) reutiliza el mismo
 shape `{ type: "all"|"group"|"monitor", value? }` que ya usan los permisos de Viewer
 (`maintenance-scope-policy.ts` es el equivalente de `monitor-access-policy.ts`).
@@ -461,8 +474,8 @@ frontend (dashboard, quick-stats, heatmap).
 
 **Configuración editable desde la UI:** ambos umbrales no viven solo en `.env` — nueva entidad
 singleton `MonitoringEngineSettings` (mismo patrón que `AppSmtpSettings`) con
-`ResolveMonitoringEngineConfig` (caché en memoria de 30s para no golpear Mongo en cada chequeo)
-resolviendo un override guardado en Mongo por encima del valor de `.env`. UI en `/settings` →
+`ResolveMonitoringEngineConfig` (caché en memoria de 30s para no leer la base en cada chequeo)
+resolviendo un override guardado en la base por encima del valor de `.env`. UI en `/settings` →
 **Sistema** → "Motor de Monitoreo", con botón "Restablecer" por campo que vuelve al valor de
 `.env` sin reiniciar el contenedor.
 
@@ -562,7 +575,7 @@ sequenceDiagram
     A->>B: GET /federation/peer/sync?monitorId=<remoteMonitorId>&since=<último_timestamp_utc_recibido><br/>header X-Federation-Secret: <secreto descifrado>
     Note over B: verify-peer-secret.ts descifra y compara el secreto de cada instancia activa (máx. 5)<br/>en CADA request — revocar corta el acceso de inmediato
     B-->>A: Heartbeats del monitor vinculado, generados desde ese cursor (UTC, en lote)
-    A->>A: Persiste en FederatedHeartbeat (Time-Series, TTL 30 días) y actualiza lastSyncedAt
+    A->>A: Persiste en federated_heartbeats (30 días) y actualiza lastSyncedAt
     Note over A: Si B no responde por más del umbral (3x el intervalo del tick),<br/>A marca notifiedDown y envía un correo (mismo mecanismo que los Informes)
 ```
 
@@ -590,3 +603,67 @@ fuera de alcance por el mismo criterio de "herramienta simple" del resto de esta
   severidad que ya usa `combineStatus()` en `get-group-overview.usecase.ts` — extraída a
   `application/services/combine-monitor-status.ts` para que ambos casos de uso compartan una
   única regla (`DOWN > DEGRADED > PENDING > MAINTENANCE > UP`) en vez de mantener dos.
+
+---
+
+## 15. Alertas de CVE
+
+Inventario pasivo del software de cada monitor y alertas cuando aparece un CVE crítico que lo
+afecta. Viene apagado (`vulnerability_settings.enabled = 0`) y todo es solo para Admins: los
+Viewers no ven inventario ni hallazgos, tampoco de sus monitores permitidos.
+
+```mermaid
+graph LR
+    Tick[Tick de cada minuto] --> FP[RunFingerprintsUseCase]
+    Tick --> VC[RunVulnCheckUseCase]
+    FP -->|HTTP / SNMP| Det[Detectores + fingerprint-rules.json]
+    Det --> CPE[CPE: catálogo + diccionario NVD]
+    CPE --> Inv[(monitor_components)]
+    VC --> NVD[NVD CVE API]
+    VC --> EUVD[ENISA EUVD]
+    VC --> KEV[Catálogo KEV de CISA]
+    VC --> Match[cve-match: rangos de versión + umbral]
+    Inv --> Match
+    Match --> Find[(cve_findings)]
+    Find --> CTI[OpenCTI enrichment]
+    CTI --> Alert[Correo + evento CVE_CRITICAL en canales]
+```
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Detección | `infrastructure/vulnerability/http-fingerprinter.ts`, `snmp-fingerprinter.ts`, `fingerprint-engine.ts` | 1 GET de la página (1 MB) y hasta 20 recursos (`Range: bytes=0-4095`), mismo host primero y después CDN conocidos; `sysDescr` por SNMP v1/v2c. Usa el `userAgent`, `ignoreTls` y la política de salida del monitor |
+| Programación | `run-fingerprints.usecase.ts`, `fingerprint-schedule.ts` | Cada monitor con un desfase por hash dentro del intervalo (24 h por defecto); reclamo atómico de hasta 10 por tick, de a 3 en paralelo |
+| Conciliación | `reconcile-components.ts` | Estados `auto`, `suggested`, `confirmed`, `ignored`, `gone`; historial de versiones (20), `versionDrift` en confirmados, `gone` tras 3 corridas sin verlo |
+| Revisión | `run-vuln-check.usecase.ts`, `nvd-cve-source.ts`, `euvd-cve-source.ts` | Ventana global cada N horas (2 por defecto) con 15 min de solape y tramos de 7 días; carga inicial por producto la primera vez que se ve un CPE (`cve_checked_cpe`) |
+| Cruce | `application/services/cve-match.ts` | Los cuatro operadores de rango de NVD sobre `cpeMatch` con `vulnerable = true`; umbral (9.0 por defecto) sobre la puntuación más alta entre CVSS 4.0, 3.1 y 3.0 |
+| Avisos | `cve-alert-sender.ts`, `multichannel-notifier.ts` | Correo siempre y evento `CVE_CRITICAL` en los canales del monitor; una alerta por CVE con todos sus monitores, resumen por producto en la carga inicial y escalamiento si entra en KEV o cruza el umbral |
+
+**Fuentes.** NVD es la principal (API key opcional, solo desde Ajustes → Seguridad (CVE); no hay variable de
+entorno). ENISA EUVD es opcional: en modo `fallback` solo corre si NVD falla y arranca desde
+donde quedó NVD; en modo `both` corre siempre, pero sobre un hallazgo que ya vino de NVD solo suma
+su código `EUVD-…`, KEV y EPSS, sin reemplazar la puntuación ni repetir el aviso. Una búsqueda de
+EUVD que supera el tope de páginas nunca se corta: la ventana se pide día por día y un producto se
+acota por fabricante; si igual no alcanza, falla (`CveQueryTooBroadError`) y no avanza el cursor.
+OpenCTI se usa en modo `enrichment` (el modo `primary` espera la decisión de spec 11 §11).
+
+**Omitir análisis CVE.** `monitors.skip_cve_analysis` saca al monitor de la detección y del cruce.
+El cambio se aplica igual desde la edición, la edición masiva, la importación de activos y los
+respaldos (`application/services/monitor-vuln-cleanup.ts`): al activarlo se borra su programación y
+sus hallazgos abiertos pasan a `resolved`; al quitarlo se borra `cve_checked_cpe` de sus
+componentes y la próxima revisión repite la carga inicial, que reabre lo que siga aplicando. Los
+resúmenes y listados no cuentan monitores omitidos.
+
+**Persistencia.** Migraciones `002-vulnerabilities.sql` (componentes, programación, hallazgos,
+configuración singleton y caché de CPE, con FK en cascada al monitor), `003-euvd-source.sql`,
+`004-monitor-skip-cve.sql` y `005-finding-euvd-id.sql`. La API key de NVD y el token de OpenCTI se
+guardan sellados y entran en la rotación de clave; los respaldos llevan la configuración y los
+componentes confirmados o ignorados.
+
+**API** (`/api/v1/vulnerabilities`, solo Admin con sesión): `settings`, `settings/test-opencti`,
+`sync`, `detect-all`, `summary`, `inventory`, `findings` (+ `PATCH findings/:id`) y `cpe-search`;
+por monitor, `/api/v1/monitors/:id/components` (listar, alta manual, `detect`, editar, borrar).
+
+**Frontend.** Panel `/security` (Resumen, Hallazgos, Inventario, Por sitio; acepta
+`?tab=…&monitorId=…`), ajustes en `/settings?tab=security`, contador en la barra de navegación,
+tarjeta en el resumen del Dashboard y cajón «Vulnerabilidades y CVEs» en el detalle de cada monitor
+HTTP/SNMP. `core/utils/cvss.util.ts` reúne el color por severidad y los enlaces a NVD/EUVD.

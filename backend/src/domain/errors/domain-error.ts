@@ -102,3 +102,13 @@ export class TooManyAttemptsError extends DomainError {
     super(message);
   }
 }
+
+/** El recurso choca con otro que ya existe (ej. el mismo componente dos veces en un monitor). */
+export class ConflictError extends DomainError {
+  readonly code = "CONFLICT";
+  readonly httpStatus = 409;
+
+  constructor(message = "El recurso ya existe") {
+    super(message);
+  }
+}

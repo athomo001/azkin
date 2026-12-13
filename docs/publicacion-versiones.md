@@ -1,7 +1,7 @@
 # Versionado y publicación
 
 Cada push a `main` o `develop` pasa por la CI (`.github/workflows/ci.yml`): lint, typecheck, tests
-del backend (con MongoDB) y del frontend, build, `pnpm audit` y un análisis de las imágenes con
+del backend y del frontend, la prueba de la migración desde MongoDB contra un `mongo:8` real, build, `pnpm audit` y un análisis de las imágenes con
 Trivy. Si todo pasa, `release.yml` versiona y publica. Los pull requests solo corren las
 verificaciones.
 
@@ -35,6 +35,21 @@ Para ver qué versión saldría sin publicar nada:
 ```bash
 node scripts/release/version.mjs next --channel stable
 ```
+
+### Versión 2.0 (MongoDB → SQLite)
+
+2.0.0 cambia la base de datos y exige migrar los datos al actualizar, así que al menos un commit
+de la serie debe llevar `BREAKING CHANGE:` en el cuerpo (o `feat!:`). Sin eso, la serie saldría
+como 1.7.0.
+
+- La herramienta de migración y `compose.migrate.yaml` viven solo en 2.0.x; se retiran en 2.1.0.
+  Por eso, **desde 1.x se actualiza siempre pasando por 2.0.x**: primero 2.0.x con la migración y
+  después la versión que corresponda. Una 1.x que salte directo a 2.1 o posterior no tiene con qué
+  migrar (el backend se niega a arrancar sin la base SQLite).
+- Las notas de 2.0.0 deben incluir los pasos de actualización (`docs/instalacion-docker.md` §7b).
+- La versión 1.6.0 (MongoDB) se conserva en la rama `release/1.x` (y en el tag `v1.6.0`), creada desde
+  `main` antes de que 2.0 llegue a `main`. La CI no publica desde esa rama: un arreglo urgente
+  sobre 1.x se construye localmente o se publica a mano.
 
 ## Configuración única en GitHub
 

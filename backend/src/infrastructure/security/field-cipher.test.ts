@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FieldCipher } from "./field-cipher";
-import { StoredSecrets } from "../persistence/mongoose/stored-secrets";
-import { reencryptWith, sealPlaintext } from "../persistence/mongoose/rewrite-stored-secrets";
+import { StoredSecrets } from "../persistence/stored-secrets";
+import { reencryptWith, sealPlaintext } from "../persistence/sqlite/rewrite-stored-secrets";
 
 const KEY_A = "a".repeat(64);
 const KEY_B = "b".repeat(64);

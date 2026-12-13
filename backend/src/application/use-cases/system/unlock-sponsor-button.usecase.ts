@@ -31,7 +31,7 @@ export function formatRemainingDuration(remainingMs: number): string {
  * Desbloquea el botón de patrocinio para esta instancia única verificando la firma Ed25519
  * emitida por el autor (`athomo001`) sobre `azkin:<instanceId>`.
  *
- * Aplica rate limit persistente en MongoDB:
+ * Aplica rate limit persistente en la base de datos:
  * - Fallos 1..3: espera obligatoria de 1 minuto antes del siguiente intento.
  * - Al llegar al 4.º fallo consecutivo (o más): bloqueo de 2 días (48 horas).
  */

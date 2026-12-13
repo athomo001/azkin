@@ -11,6 +11,7 @@ import { SENSITIVE_MONITOR_FIELDS } from "../../services/monitor-secrets";
 import { maskSecret } from "../../services/notification-secrets";
 import { IMonitor } from "../../../domain/entities/monitor";
 import { NotFoundError } from "../../../domain/errors/domain-error";
+import { applySkipCveTransition, MonitorVulnCleanup } from "../../services/monitor-vuln-cleanup";
 
 /** Enmascara los valores from/to de campos sensibles (credenciales SNMP) antes de que
  * queden persistidos en texto plano dentro de `metadata.changes` del audit log — mismo criterio
@@ -30,6 +31,9 @@ function redactSensitiveDiff(
   return redacted;
 }
 
+export { SKIP_CVE_RESOLUTION_REASON } from "../../services/monitor-vuln-cleanup";
+export type { MonitorVulnCleanup } from "../../services/monitor-vuln-cleanup";
+
 /**
  * Caso de uso para actualizar la configuración de un monitor de red.
  * Almacena los cambios y actualiza el agendamiento del programador (reschedule o unschedule) según isActive.
@@ -39,6 +43,7 @@ export class UpdateMonitorUseCase {
     private readonly monitors: IMonitorRepository,
     private readonly scheduler: IScheduler,
     private readonly auditLog: IAuditLogRepository,
+    private readonly vulnCleanup?: MonitorVulnCleanup,
   ) {}
 
   async execute(actorId: string, id: string, data: UpdateMonitorData): Promise<IMonitor> {
@@ -60,6 +65,8 @@ export class UpdateMonitorUseCase {
     } else {
       this.scheduler.unschedule(updated.id);
     }
+
+    await applySkipCveTransition(this.vulnCleanup, id, Boolean(before?.skipCveAnalysis), Boolean(updated.skipCveAnalysis));
 
     await this.auditLog.record({
       actorId,

@@ -12,7 +12,7 @@ const scrypt = promisify(crypto.scrypt) as (
 ) => Promise<Buffer>;
 
 export const ENCRYPTED_BACKUP_FORMAT = "azkin-backup-encrypted";
-export const BACKUP_PASSPHRASE_MIN_LENGTH = 12;
+export const BACKUP_PASSPHRASE_MIN_LENGTH = 6;
 const BACKUP_PASSPHRASE_MAX_LENGTH = 1024;
 
 /** Coste de scrypt: ~100 ms por intento en un servidor común, lo que encarece adivinar la contraseña. */

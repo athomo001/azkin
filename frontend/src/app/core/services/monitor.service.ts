@@ -34,6 +34,7 @@ export interface IMonitor {
   isLocalNetworkDown?: boolean;
   /** El target vive en el mismo servidor físico que Azkin (ver checkers/same-host-fallback.ts). */
   sameHostAsAzkin?: boolean;
+  skipCveAnalysis?: boolean;
   ignoreTls?: boolean;
   userAgent?: string;
 

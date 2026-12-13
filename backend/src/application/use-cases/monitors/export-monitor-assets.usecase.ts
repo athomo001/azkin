@@ -17,9 +17,10 @@ export class ExportMonitorAssetsUseCase {
   async execute() {
     const list = await this.monitors.findAll();
     return list.map((m) => {
-      // El modo debug es un estado temporal de diagnóstico, no configuración del activo.
-      const { id, userId, createdAt, updatedAt, notificationIds, pushToken, debugMode, debugUntil, debugStartedBy, ...asset } = m;
-      return asset;
+      // El modo debug es un estado temporal de diagnóstico, no configuración del activo;
+      // skipCveAnalysis solo se serializa si está activado (evita ruido y conserva contrato 1.6.0).
+      const { id, userId, createdAt, updatedAt, notificationIds, pushToken, debugMode, debugUntil, debugStartedBy, skipCveAnalysis, ...asset } = m;
+      return skipCveAnalysis ? { ...asset, skipCveAnalysis: true } : asset;
     });
   }
 }

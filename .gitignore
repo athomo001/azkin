@@ -3,6 +3,8 @@ node_modules/
 dist/
 .pnpm-store/
 .env
+.env.*
+!.env.example
 *.log
 .DS_Store
 
@@ -12,7 +14,8 @@ dist/
 spec/*
 .agents/*
 
-# Datos persistentes de MongoDB (bind mount local — no versionar)
+# Datos persistentes (bind mounts locales: data/sqlite, data/mongodb de 1.x, backend/data en
+# desarrollo) — no versionar
 data/
 .claude/*
 skills-lock.json
