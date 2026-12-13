@@ -5,12 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 
 export type AlertEventType =
-  | 'DOWN'
-  | 'RECOVERED'
-  | 'DEGRADED'
-  | 'LATENCY_HIGH'
-  | 'DEFACEMENT'
-  | 'CVE_CRITICAL';
+  'DOWN' | 'RECOVERED' | 'DEGRADED' | 'LATENCY_HIGH' | 'DEFACEMENT' | 'CVE_CRITICAL';
 
 export const ALERT_EVENT_TYPES: AlertEventType[] = [
   'DOWN',
@@ -32,6 +27,8 @@ export interface NotificationChannelConfig {
   botToken?: string;
   chatId?: string;
   email?: string;
+  /** Envía con el SMTP de aplicación (Ajustes → Sistema) en vez de un servidor propio. */
+  useAppSmtp?: boolean;
   smtpHost?: string;
   smtpPort?: number;
   smtpSecure?: boolean;
@@ -99,7 +96,10 @@ const DEFAULT_WEBHOOK_BODY = JSON.stringify({
  * evento. Se usa aquí para precargarla en el formulario de edición, así el admin ve el mensaje
  * por defecto y puede modificarlo.
  */
-export function defaultTemplateFor(eventType: AlertEventType, channelType: INotificationChannel['type']): INotificationTemplate {
+export function defaultTemplateFor(
+  eventType: AlertEventType,
+  channelType: INotificationChannel['type'],
+): INotificationTemplate {
   if (eventType === 'CVE_CRITICAL') {
     return channelType === 'webhook'
       ? { body: CVE_WEBHOOK_BODY }
@@ -123,38 +123,40 @@ export class NotificationService {
    * Carga todos los canales de notificación configurados por el administrador
    */
   loadChannels(): Observable<INotificationChannel[]> {
-    return this.http.get<INotificationChannel[]>(this.apiUrl).pipe(
-      tap(data => this.channels.set(data))
-    );
+    return this.http
+      .get<INotificationChannel[]>(this.apiUrl)
+      .pipe(tap((data) => this.channels.set(data)));
   }
 
   /**
    * Crea un nuevo canal de notificación
    */
   create(channel: Partial<INotificationChannel>): Observable<INotificationChannel> {
-    return this.http.post<INotificationChannel>(this.apiUrl, channel).pipe(
-      tap(created => this.channels.update(list => [...list, created]))
-    );
+    return this.http
+      .post<INotificationChannel>(this.apiUrl, channel)
+      .pipe(tap((created) => this.channels.update((list) => [...list, created])));
   }
 
   /**
    * Actualiza la configuración de un canal existente
    */
   update(id: string, channel: Partial<INotificationChannel>): Observable<INotificationChannel> {
-    return this.http.put<INotificationChannel>(`${this.apiUrl}/${id}`, channel).pipe(
-      tap(updated => this.channels.update(list =>
-        list.map(c => c.id === id ? updated : c)
-      ))
-    );
+    return this.http
+      .put<INotificationChannel>(`${this.apiUrl}/${id}`, channel)
+      .pipe(
+        tap((updated) =>
+          this.channels.update((list) => list.map((c) => (c.id === id ? updated : c))),
+        ),
+      );
   }
 
   /**
    * Elimina un canal de notificación de la base de datos
    */
   delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${id}`).pipe(
-      tap(() => this.channels.update(list => list.filter(c => c.id !== id)))
-    );
+    return this.http
+      .delete<void>(`${this.apiUrl}/${id}`)
+      .pipe(tap(() => this.channels.update((list) => list.filter((c) => c.id !== id))));
   }
 
   /**

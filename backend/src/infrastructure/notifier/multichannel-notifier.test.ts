@@ -423,3 +423,53 @@ test("MultichannelNotifier: escapa caracteres especiales de Markdown en Telegram
     global.fetch = originalFetch;
   }
 });
+
+test("MultichannelNotifier envía con el SMTP de aplicación si el canal tiene useAppSmtp", async () => {
+  const channel = makeChannel({
+    type: "email",
+    // Restos de un SMTP propio anterior: con useAppSmtp se ignoran.
+    config: { email: "ops@example.test", useAppSmtp: true, smtpHost: "smtp.viejo.test", smtpUsername: "x", smtpPassword: "y" },
+    events: ["DOWN"],
+  });
+  const repo = stub<INotificationRepository>({ findById: async () => channel });
+  const { repo: auditLog, recorded } = makeAuditLog();
+  const transports: unknown[] = [];
+  const sent: { from?: unknown; to?: unknown }[] = [];
+  const appSmtp = {
+    resolve: async () => ({ host: "smtp.app.test", port: 465, secure: true, user: "app@example.test", password: "pw", from: "azkin@example.test" }),
+  };
+
+  const notifier = new MultichannelNotifier(repo, auditLog, undefined, {
+    appSmtp,
+    createSmtpTransport: (options) => {
+      transports.push(options);
+      return { sendMail: async (msg: { from?: unknown; to?: unknown }) => { sent.push(msg); } } as never;
+    },
+  });
+  await notifier.notify(makeEvent({ eventType: "DOWN" }));
+
+  assert.deepEqual(transports, [{ host: "smtp.app.test", port: 465, secure: true, auth: { user: "app@example.test", pass: "pw" } }]);
+  assert.equal(sent[0].from, "azkin@example.test");
+  assert.equal(sent[0].to, "ops@example.test");
+  assert.equal(recorded[0].action, "NOTIFICATION_EMAIL_SENT");
+});
+
+test("MultichannelNotifier no envía un canal useAppSmtp si el SMTP de aplicación no está configurado", async () => {
+  const channel = makeChannel({ type: "email", config: { email: "ops@example.test", useAppSmtp: true }, events: ["DOWN"] });
+  const repo = stub<INotificationRepository>({ findById: async () => channel });
+  const { repo: auditLog, recorded } = makeAuditLog();
+  let transportCreated = false;
+
+  const notifier = new MultichannelNotifier(repo, auditLog, undefined, {
+    appSmtp: { resolve: async () => ({ port: 587, secure: false }) },
+    createSmtpTransport: () => {
+      transportCreated = true;
+      return { sendMail: async () => undefined } as never;
+    },
+  });
+  await notifier.notify(makeEvent({ eventType: "DOWN" }));
+
+  assert.equal(transportCreated, false);
+  assert.equal(recorded[0].action, "NOTIFICATION_EMAIL_FAILED");
+  assert.equal(recorded[0].metadata?.reason, "SMTP no configurado");
+});

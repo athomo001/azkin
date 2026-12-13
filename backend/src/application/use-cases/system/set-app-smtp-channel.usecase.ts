@@ -26,6 +26,9 @@ export class SetAppSmtpChannelUseCase {
       if (channel.type !== "email") {
         throw new ValidationError("Solo un canal de tipo Email puede reutilizarse como SMTP de aplicación");
       }
+      if ((channel.config as { useAppSmtp?: unknown }).useAppSmtp === true) {
+        throw new ValidationError("Ese canal usa el SMTP de aplicación y no tiene un servidor propio que reutilizar");
+      }
     }
 
     await this.appSmtpSettings.upsert({ notificationChannelId, updatedById: actorId });

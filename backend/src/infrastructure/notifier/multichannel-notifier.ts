@@ -14,12 +14,15 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { FetchLike, safeFetch } from "../security/safe-egress";
 import { OUTBOUND_REQUEST_TIMEOUT_MS, discardBody } from "../security/bounded-body";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import { ISmtpConfigResolver, SmtpConfig } from "../../application/ports/services/smtp-config-resolver";
 
 /** Crea el transporte SMTP de un canal de correo; inyectable para tests. */
 export type SmtpTransportFactory = (options: SMTPTransport.Options) => Pick<Transporter, "sendMail">;
 
 export interface MultichannelNotifierDeps {
   createSmtpTransport?: SmtpTransportFactory;
+  /** SMTP de aplicación, para los canales de correo con `useAppSmtp`. */
+  appSmtp?: ISmtpConfigResolver;
   /** Por defecto `safeFetch`: los webhooks respetan la política de conexiones salientes. */
   fetch?: FetchLike;
 }
@@ -51,9 +54,11 @@ export class MultichannelNotifier implements INotifier {
   ) {
     this.createSmtpTransport = deps.createSmtpTransport ?? ((options) => nodemailer.createTransport(options));
     this.fetch = deps.fetch ?? safeFetch;
+    this.appSmtp = deps.appSmtp;
   }
 
   private readonly createSmtpTransport: SmtpTransportFactory;
+  private readonly appSmtp?: ISmtpConfigResolver;
   private readonly fetch: FetchLike;
 
   async notify(event: NotificationEvent): Promise<void> {
@@ -243,6 +248,21 @@ export class MultichannelNotifier implements INotifier {
     }
   }
 
+  /** SMTP propio del canal, o el de aplicación si el canal tiene `useAppSmtp`. */
+  private async resolveChannelSmtp(conf: EmailConfig | undefined): Promise<SmtpConfig> {
+    if (conf?.useAppSmtp) {
+      return this.appSmtp ? this.appSmtp.resolve() : {};
+    }
+    return {
+      host: conf?.smtpHost,
+      port: conf?.smtpPort ? parseInt(String(conf.smtpPort), 10) : undefined,
+      secure: !!conf?.smtpSecure,
+      user: conf?.smtpUsername,
+      password: conf?.smtpPassword,
+      from: conf?.smtpFrom,
+    };
+  }
+
   private async sendEmail(
     config: INotification,
     subject: string,
@@ -269,12 +289,13 @@ export class MultichannelNotifier implements INotifier {
       throw new Error("Destinatarios de correo faltantes en la configuración");
     }
 
-    const host = conf?.smtpHost;
-    const port = conf?.smtpPort ? parseInt(String(conf.smtpPort), 10) : 587;
-    const user = conf?.smtpUsername;
-    const pass = conf?.smtpPassword;
-    const secure = !!conf?.smtpSecure;
-    const from = conf?.smtpFrom || user || "alerta@azkin.io";
+    const smtp = await this.resolveChannelSmtp(conf);
+    const host = smtp.host;
+    const port = smtp.port ?? 587;
+    const user = smtp.user;
+    const pass = smtp.password;
+    const secure = !!smtp.secure;
+    const from = smtp.from || user || "alerta@azkin.io";
 
     if (host && user && pass) {
       try {

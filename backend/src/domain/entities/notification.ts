@@ -34,6 +34,12 @@ export interface EmailConfig {
   email?: string;
   emailRecipient?: string;
   emails?: string[];
+  /**
+   * Si es `true`, el canal no guarda servidor propio: envía con el SMTP de aplicación vigente
+   * (`ISmtpConfigResolver`: AZKIN_SMTP_* o el canal reutilizado en /settings → Sistema), resuelto
+   * en cada envío. Los campos `smtp*` se ignoran.
+   */
+  useAppSmtp?: boolean;
   smtpHost?: string;
   smtpPort?: string | number;
   smtpUsername?: string;

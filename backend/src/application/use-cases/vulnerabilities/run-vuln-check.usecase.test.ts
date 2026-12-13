@@ -545,3 +545,15 @@ test("QA-066: un producto demasiado amplio en EUVD queda pendiente sin frenar la
   assert.ok(comps.find((c) => c.product === "http_server")?.cveCheckedCpe);
   s.db.close();
 });
+
+test("runningSinceAt: marca la revisión en curso desde que arranca y se limpia al terminar", async () => {
+  const s = setup();
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  assert.equal(s.useCase.runningSinceAt(), null);
+  const running = s.useCase.run(NOW);
+  assert.ok(s.useCase.runningSinceAt() instanceof Date, "se marca antes del primer await");
+  assert.equal(await s.useCase.run(NOW), null, "no corre dos a la vez");
+  await running;
+  assert.equal(s.useCase.runningSinceAt(), null);
+  s.db.close();
+});

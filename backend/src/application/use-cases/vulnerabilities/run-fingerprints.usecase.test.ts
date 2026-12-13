@@ -227,3 +227,31 @@ test("skipCveAnalysis: omite detección programada y rechaza detección manual",
   assert.deepEqual(s.fake.calls, []);
   s.db.close();
 });
+
+test("detección forzada: informa el avance, no admite otra a la vez y al terminar llama al cruce", async () => {
+  const s = setup();
+  for (let n = 1; n <= 4; n++) addMonitor(s.db, id(n), "http");
+  await s.settings.update({ updatedById: ADMIN, enabled: true });
+  await s.useCase.execute(T0);
+  const monitors = await new SqliteMonitorRepository(s.db, PLAINTEXT_SECRETS).findAllActive();
+  let progressAtDone: unknown = "sin llamar";
+  let resolveDone!: () => void;
+  const done = new Promise<void>((resolve) => (resolveDone = resolve));
+
+  assert.equal(
+    s.useCase.startAll(monitors, 20, async () => {
+      progressAtDone = s.useCase.manualProgress();
+      resolveDone();
+    }),
+    true,
+  );
+  assert.deepEqual({ ...s.useCase.manualProgress(), startedAt: undefined }, { total: 4, done: 0, startedAt: undefined });
+  assert.equal(s.useCase.startAll(monitors, 20, async () => undefined), false, "ya hay una en curso");
+
+  await done;
+  assert.equal(progressAtDone, null, "el avance se limpia antes de cruzar");
+  assert.equal(s.useCase.manualProgress(), null);
+  assert.equal(s.fake.maxInFlight <= 3, true);
+  assert.equal((await s.fingerprints.get(id(1)))?.lastRunAt !== null, true);
+  s.db.close();
+});

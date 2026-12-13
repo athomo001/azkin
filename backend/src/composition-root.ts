@@ -414,7 +414,7 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   // Tiempo real + alertas
   const authSessions = new AuthSessionService(tokens, new SqliteAuthSessionRepository(db));
   const publisher = new SocketIoGateway(io, tokens, users, authSessions);
-  const notifier = new MultichannelNotifier(notifications, auditLog, auditLog);
+  const notifier = new MultichannelNotifier(notifications, auditLog, auditLog, { appSmtp: smtpConfigResolver });
 
   // Checkers + concurrencia
   const limit = pLimit(env.checkConcurrency);
