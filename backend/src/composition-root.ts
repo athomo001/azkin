@@ -34,6 +34,19 @@ import {
 } from "./infrastructure/persistence/sqlite/repositories/sqlite-settings.repositories";
 import { SqliteMaintenanceRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-maintenance.repository";
 import { SqliteReportDefinitionRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-report-definition.repository";
+import { SqliteMonitorComponentRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor-component.repository";
+import { SqliteMonitorFingerprintRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-monitor-fingerprint.repository";
+import { SqliteCveFindingRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-cve-finding.repository";
+import {
+  SqliteCpeLookupCache,
+  SqliteVulnerabilitySettingsRepository,
+} from "./infrastructure/persistence/sqlite/repositories/sqlite-vulnerability.repositories";
+import { HttpFingerprinter } from "./infrastructure/vulnerability/http-fingerprinter";
+import { SnmpFingerprinter } from "./infrastructure/vulnerability/snmp-fingerprinter";
+import { NvdCpeDictionary } from "./infrastructure/vulnerability/nvd-cpe-dictionary";
+import { MonitorFingerprinter } from "./infrastructure/vulnerability/monitor-fingerprinter";
+import { loadDefaultCatalog } from "./infrastructure/vulnerability/fingerprint-catalog";
+import { RunFingerprintsUseCase } from "./application/use-cases/vulnerabilities/run-fingerprints.usecase";
 import { SqliteFederatedInstanceRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federated-instance.repository";
 import { SqliteFederationEnrollmentTokenRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federation-enrollment-token.repository";
 import { SqliteFederatedMonitorLinkRepository } from "./infrastructure/persistence/sqlite/repositories/sqlite-federated-monitor-link.repository";
@@ -478,6 +491,28 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const downloadReportPdf = new DownloadReportPdfUseCase(reportDefinitionsRepo, generateReportData, reportPdfRenderer);
   const runScheduledReports = new RunScheduledReportsUseCase(reportDefinitionsRepo, sendReportEmail);
 
+  // Alertas de CVE (spec 11): inventario de software y detección de versiones programada.
+  const monitorComponentsRepo = new SqliteMonitorComponentRepository(db);
+  const monitorFingerprintsRepo = new SqliteMonitorFingerprintRepository(db);
+  const cveFindingsRepo = new SqliteCveFindingRepository(db);
+  const vulnerabilitySettingsRepo = new SqliteVulnerabilitySettingsRepository(db, storedSecrets);
+  // La API key de NVD se lee en cada tick: el diccionario la pide de forma síncrona.
+  let nvdApiKey: string | null = null;
+  const cpeDictionary = new NvdCpeDictionary(new SqliteCpeLookupCache(db), { apiKey: () => nvdApiKey });
+  const fingerprintCatalog = loadDefaultCatalog();
+  const runFingerprints = new RunFingerprintsUseCase(
+    monitors,
+    monitorFingerprintsRepo,
+    monitorComponentsRepo,
+    cveFindingsRepo,
+    vulnerabilitySettingsRepo,
+    new MonitorFingerprinter(new HttpFingerprinter(fingerprintCatalog), new SnmpFingerprinter(fingerprintCatalog), cpeDictionary),
+  );
+  const runFingerprintTick = async (): Promise<void> => {
+    nvdApiKey = (await vulnerabilitySettingsRepo.get()).nvdApiKey;
+    await runFingerprints.execute();
+  };
+
   // Instanciación de Use cases de Viewers y Backup
   const listViewers = new ListViewersUseCase(users);
   const createViewer = new CreateViewerUseCase(users, hasher, auditLog);
@@ -836,6 +871,10 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const minuteTick = cron.schedule("* * * * *", () => {
     runScheduledReports.execute().catch((err) => {
       logger.error(`[Reports] Fallo inesperado en el tick del cron de informes: ${getErrorMessage(err)}`);
+    });
+    // Mismo tick — detección de versiones de las alertas de CVE (no hace nada si están apagadas).
+    runFingerprintTick().catch((err) => {
+      logger.error(`[Vulnerabilidades] Fallo inesperado en el tick de detección: ${getErrorMessage(err)}`);
     });
     // Mismo tick — apaga los modos debug vencidos (con registro en la auditoría).
     expireDebugModes.execute().catch((err) => {

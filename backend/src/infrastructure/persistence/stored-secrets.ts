@@ -52,6 +52,15 @@ export class StoredSecrets {
     return mapHeaderValues(headers, this.dec);
   }
 
+  /** Un secreto suelto (API key de NVD, token de OpenCTI). */
+  sealValue(value: string | null): string | null {
+    return value ? this.enc(value) : null;
+  }
+
+  openValue(value: string | null): string | null {
+    return value ? this.dec(value) : null;
+  }
+
   /** Respaldos guardados: el payload completo se guarda como un único texto cifrado. */
   sealPayload(payload: unknown): unknown {
     return this.cipher ? this.cipher.encrypt(JSON.stringify(payload)) : payload;

@@ -37,6 +37,18 @@ test("purgeExpired borra en tandas solo lo vencido de cada tabla", async () => {
       );
       db.run("INSERT INTO federation_enrollment_tokens (id, token_hash, created_by_id, expires_at) VALUES ('t1', 'h1', 'u', ?), ('t2', 'h2', 'u', ?)", [NOW - 1, NOW + DAY]);
       db.run("INSERT INTO attempt_throttles (key, attempts, expires_at) VALUES ('a', 3, ?), ('b', 1, ?)", [NOW - 1, NOW + 60_000]);
+      db.run("INSERT INTO cpe_lookup_cache (query, result, expires_at) VALUES ('wordpress:a', '[]', ?), ('wordpress:b', '[]', ?)", [NOW, NOW + DAY]);
+      db.run("INSERT INTO monitors (id, user_id, name, type, created_at, updated_at) VALUES ('cccccccccccccccccccccccc', 'u', 'web', 'http', 0, 0)");
+      const finding = (id: string, cve: string, status: string, updatedAt: number) =>
+        db.run(
+          `INSERT INTO cve_findings (id, monitor_id, cve_id, score, score_source, cvss_version, source, status, status_reason, created_at, updated_at)
+           VALUES (?, 'cccccccccccccccccccccccc', ?, 9.8, 'nvd_primary', '3.1', 'nvd', ?, 'motivo', 0, ?)`,
+          [id, cve, status, updatedAt],
+        );
+      finding("f1", "CVE-2024-0001", "resolved", NOW - 366 * DAY); // vencido
+      finding("f2", "CVE-2024-0002", "ignored", NOW - 366 * DAY); // vencido
+      finding("f3", "CVE-2024-0003", "open", NOW - 900 * DAY); // abierto: nunca se borra
+      finding("f4", "CVE-2024-0004", "resolved", NOW - 364 * DAY); // todavía no
     });
 
     const deleted = await purgeExpired(db, NOW, 3);
@@ -47,14 +59,21 @@ test("purgeExpired borra en tandas solo lo vencido de cada tabla", async () => {
       auth_sessions: 1,
       federation_enrollment_tokens: 1,
       attempt_throttles: 1,
+      cpe_lookup_cache: 1,
+      cve_findings: 2,
     });
     assert.equal(count(db, "heartbeats"), 10);
     assert.equal(db.get<{ min: number }>("SELECT min(ts) AS min FROM heartbeats")?.min, cutoff);
     assert.equal(count(db, "federated_heartbeats"), 0);
     assert.equal(db.get<{ id: string }>("SELECT id FROM auth_sessions")?.id, "s2");
     assert.equal(db.get<{ key: string }>("SELECT key FROM attempt_throttles")?.key, "b");
+    assert.equal(db.get<{ query: string }>("SELECT query FROM cpe_lookup_cache")?.query, "wordpress:b");
+    assert.deepEqual(
+      db.all<{ id: string }>("SELECT id FROM cve_findings ORDER BY id").map((r) => r.id),
+      ["f3", "f4"],
+    );
 
-    assert.deepEqual(Object.values(await purgeExpired(db, NOW, 3)), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(Object.values(await purgeExpired(db, NOW, 3)), [0, 0, 0, 0, 0, 0, 0, 0]);
   } finally {
     db.close();
   }

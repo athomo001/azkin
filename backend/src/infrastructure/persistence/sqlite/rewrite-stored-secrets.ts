@@ -21,7 +21,7 @@ const MONITOR_SECRET_COLUMNS: Record<(typeof SENSITIVE_MONITOR_FIELDS)[number], 
 };
 
 /**
- * Recorre todos los secretos guardados (canales, monitores, respaldos) y aplica `rewrite` a cada
+ * Recorre todos los secretos guardados (canales, monitores, alertas de CVE, respaldos) y aplica `rewrite` a cada
  * uno. Se usa para sellar al arrancar los valores que siguen en claro y para rotar la clave.
  * Trabaja sobre las filas crudas, sin pasar por los repositorios (que abren y sellan solos).
  * Todo en una transacción: o se reescribe todo, o nada.
@@ -78,6 +78,21 @@ export function rewriteStoredSecrets(db: SqliteDb, rewrite: SecretRewrite, dryRu
       const columns = Object.keys(sets);
       if (columns.length > 0 && !dryRun) {
         db.run(`UPDATE monitors SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...Object.values(sets), row.id]);
+      }
+    }
+
+    // Secretos de las alertas de CVE (spec 11): API key de NVD y token de OpenCTI.
+    for (const row of db.all<{ id: string; nvd_api_key_encrypted: string | null; opencti_token_encrypted: string | null }>(
+      "SELECT id, nvd_api_key_encrypted, opencti_token_encrypted FROM vulnerability_settings",
+    )) {
+      const sets: Record<string, string> = {};
+      for (const column of ["nvd_api_key_encrypted", "opencti_token_encrypted"] as const) {
+        const next = apply(row[column]);
+        if (next !== undefined) sets[column] = next;
+      }
+      const columns = Object.keys(sets);
+      if (columns.length > 0 && !dryRun) {
+        db.run(`UPDATE vulnerability_settings SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, [...Object.values(sets), row.id]);
       }
     }
 

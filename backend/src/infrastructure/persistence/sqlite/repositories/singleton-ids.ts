@@ -8,4 +8,6 @@ export const SINGLETON_IDS = {
   federationSettings: "000000000000000000000004",
   themeModeSettings: "000000000000000000000005",
   instanceIdentity: "000000000000000000000006",
+  /** Alertas de CVE (spec 11); no existía en 1.x. */
+  vulnerabilitySettings: "000000000000000000000007",
 } as const;

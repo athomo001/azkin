@@ -10,6 +10,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Días que se guardan los heartbeats propios y federados (en 1.x, el TTL de MongoDB). */
 export const HEARTBEAT_RETENTION_DAYS = 30;
 
+/** Días que se guarda un hallazgo de CVE resuelto o ignorado después de su último cambio. */
+export const CLOSED_FINDING_RETENTION_DAYS = 365;
+
 /** Filas que borra cada sentencia de la purga, para no bloquear el event loop con una sola grande. */
 export const PURGE_BATCH_SIZE = 5000;
 
@@ -33,6 +36,14 @@ const PURGE_RULES: readonly PurgeRule[] = [
   { table: "auth_sessions", key: "rowid", where: "expires_at <= :cutoff", cutoff: (now) => now },
   { table: "federation_enrollment_tokens", key: "rowid", where: "expires_at <= :cutoff", cutoff: (now) => now },
   { table: "attempt_throttles", key: "rowid", where: "expires_at <= :cutoff", cutoff: (now) => now },
+  { table: "cpe_lookup_cache", key: "query", where: "expires_at <= :cutoff", cutoff: (now) => now },
+  // Hallazgos cerrados (resueltos o ignorados) sin cambios en un año (spec 10 §11.3).
+  {
+    table: "cve_findings",
+    key: "rowid",
+    where: "status IN ('resolved', 'ignored') AND updated_at < :cutoff",
+    cutoff: (now) => now - CLOSED_FINDING_RETENTION_DAYS * DAY_MS,
+  },
 ];
 
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));

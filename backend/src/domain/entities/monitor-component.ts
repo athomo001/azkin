@@ -47,6 +47,11 @@ export type CpeLookupKind = "wordpress_plugin" | "wordpress_theme";
 /** Lo que devuelve una corrida de detección por cada componente, antes de guardarse. */
 export interface DetectedComponent {
   ruleId: string;
+  /**
+   * Clave estable para unir corridas: `vendor:producto` tal como se detectó (antes de resolver el
+   * vendor en NVD) y, en librerías, con la versión (cada versión es un componente).
+   */
+  detectionKey: string;
   kind: ComponentKind;
   /** Nombre para mostrar (`nginx`, `jQuery`). */
   name: string;
@@ -74,3 +79,55 @@ export interface DetectedComponent {
 export function initialComponentStatus(component: Pick<DetectedComponent, "versionConfidence" | "cpe">): ComponentStatus {
   return component.versionConfidence === "exact" && component.cpe !== null ? "auto" : "suggested";
 }
+
+/** Una versión que el componente tuvo y entre qué fechas (§3.5). */
+export interface VersionHistoryEntry {
+  version: string | null;
+  from: Date;
+  to: Date;
+}
+
+/** Máximo de versiones que se guardan en el historial (§6). */
+export const VERSION_HISTORY_MAX = 20;
+
+/** Un componente confirmado a mano que la detección ve en otra versión (§3.5). */
+export interface VersionDrift {
+  detectedVersion: string;
+  detectedAt: Date;
+}
+
+/** Corridas seguidas sin verlo para pasar a `gone` (§3.5). */
+export const GONE_AFTER_MISSED_RUNS = 3;
+
+/** Un componente del inventario, tal como se guarda (§6). */
+export interface IMonitorComponent {
+  id: string;
+  monitorId: string;
+  kind: ComponentKind;
+  name: string;
+  vendor: string | null;
+  product: string;
+  version: string | null;
+  versionConfidence: VersionConfidence;
+  cpe: string | null;
+  status: ComponentStatus;
+  source: ComponentSource;
+  ruleId: string | null;
+  detectionKey: string | null;
+  evidence: ComponentEvidence[];
+  versionHistory: VersionHistoryEntry[];
+  missedRuns: number;
+  osContext: string | null;
+  matchOs: boolean;
+  versionDrift: VersionDrift | null;
+  inheritFromMonitorId: string | null;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+  confirmedAt: Date | null;
+  confirmedById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Estados que se contrastan con los CVE (§4.1). */
+export const MATCHABLE_COMPONENT_STATUSES: readonly ComponentStatus[] = ["auto", "confirmed"];

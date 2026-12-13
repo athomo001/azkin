@@ -16,7 +16,7 @@ test("abrir: crea la base y aplica el esquema; la segunda vez no aplica nada", (
   const file = path.join(dir, "sub", "azkin.db");
   try {
     const first = openDatabase({ path: file });
-    assert.deepEqual(first.appliedMigrations, [1]);
+    assert.deepEqual(first.appliedMigrations, [1, 2]);
     first.db.close();
     const second = openDatabase({ path: file, mongoUri: "mongodb://azkin-db:27017/azkin" });
     assert.deepEqual(second.appliedMigrations, []);
