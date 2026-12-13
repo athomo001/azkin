@@ -15,6 +15,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 - «Revisar todos los sitios» ya no los encola de a 10 por minuto: los revisa todos al momento (de a 3 a la vez) y al terminar corre la revisión de CVEs, así los hallazgos de lo detectado aparecen sin esperar la próxima revisión programada. No se puede lanzar una revisión de sitios o de CVEs mientras otra igual sigue corriendo.
 
+## [2.0.1] - 2026-12-13
+
 ## [2.0.0] - 2026-12-13
 
 ### Actualizar desde 1.x
