@@ -198,13 +198,14 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
                   @for (p of viewerForm.permissions; track $index) {
                     <div
                       class="flex items-center justify-between bg-zinc-950/80 border border-zinc-850 px-3 py-2 rounded-lg text-[10px] animate-fade-in"
+                      [title]="p.type === 'monitor' ? monitorPermissionTooltip(p.value) : ''"
                     >
                       <div class="flex items-center gap-2">
                         <span
                           class="text-orange-500 uppercase tracking-widest text-[8px] font-black bg-orange-500/10 px-1 py-0.5 rounded"
                           >{{ p.type }}</span
                         >
-                        <span class="text-zinc-300 font-mono font-semibold">{{
+                        <span class="text-zinc-300 font-semibold">{{
                           p.type === 'monitor' ? monitorNameById(p.value) : p.value || 'Todo'
                         }}</span>
                       </div>
@@ -389,11 +390,14 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
                       @for (p of v.permissions; track $index) {
                         <span
                           class="text-[9px] bg-zinc-950 border border-zinc-900 text-zinc-400 px-1.5 py-0.5 rounded font-mono font-medium"
+                          [title]="p.type === 'monitor' ? monitorPermissionTooltip(p.value) : ''"
                         >
                           {{
                             p.type === 'all'
                               ? lang.t('settings.viewers.viewAllShort')
-                              : p.type + ': ' + p.value
+                              : p.type === 'monitor'
+                                ? 'monitor: ' + monitorNameById(p.value)
+                                : p.type + ': ' + p.value
                           }}
                         </span>
                       }
@@ -615,6 +619,9 @@ export class ViewersPanelComponent {
   constructor() {
     this.userService.loadViewers().subscribe();
     this.userService.loadAdmins().subscribe();
+    if (this.monitorService.monitors().length === 0) {
+      this.monitorService.loadMonitors().subscribe();
+    }
   }
 
   private showToastFeedback(msg: string): void {
@@ -676,7 +683,15 @@ export class ViewersPanelComponent {
 
   monitorNameById(id?: string): string {
     if (!id) return 'Todo';
-    return this.monitorService.monitors().find((m) => m.id === id)?.name ?? id;
+    const list = this.monitorService.monitors();
+    if (list.length === 0) return 'Cargando...';
+    return list.find((m) => m.id === id)?.name ?? 'Monitor no encontrado';
+  }
+
+  monitorPermissionTooltip(id?: string): string {
+    if (!id) return '';
+    const monitor = this.monitorService.monitors().find((m) => m.id === id);
+    return monitor ? `${monitor.name} (${monitor.target})` : `Monitor eliminado o de respaldo antiguo (ID: ${id})`;
   }
 
   resetViewerForm(): void {

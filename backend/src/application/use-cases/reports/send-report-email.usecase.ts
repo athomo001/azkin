@@ -40,16 +40,35 @@ function slugify(value: string): string {
 
 function buildSummaryText(data: IReportData): string {
   const { uptimeRatio, totalIncidents, totalDowntimeSeconds } = data.kpis;
-  return [
+  const lines = [
     `Informe: ${data.definitionName}`,
     `Periodo: ${formatDateRange(data.from, data.to, data.timezone)}`,
     ``,
     `Uptime del periodo: ${formatUptimePercent(uptimeRatio.current)} (${formatSignedPercentPoints(uptimeRatio.delta)} vs. periodo anterior)`,
     `Incidentes totales: ${totalIncidents.current} (${formatSignedInteger(totalIncidents.delta)} vs. periodo anterior)`,
     `Downtime acumulado: ${formatDurationSeconds(totalDowntimeSeconds.current)} (${formatSignedDurationSeconds(totalDowntimeSeconds.delta)} vs. periodo anterior)`,
-    ``,
-    `Se adjunta el informe completo en PDF.`,
-  ].join("\n");
+  ];
+
+  if (data.vulnerabilities) {
+    const { minScore, totalOpen, affectedMonitorsCount, kevCount, items } = data.vulnerabilities;
+    lines.push(``);
+    lines.push(
+      `Seguridad — CVEs activos (CVSS >= ${minScore.toFixed(1)}): ${totalOpen} hallazgo(s) en ${affectedMonitorsCount} sitio(s) (${kevCount} en KEV)`,
+    );
+    for (const item of items.slice(0, 10)) {
+      const id = item.euvdId ? `${item.cveId} / ${item.euvdId}` : item.cveId;
+      const baseName = item.componentName ?? "—";
+      const comp = item.componentVersion ? `${baseName} ${item.componentVersion}` : baseName;
+      const kev = item.kev ? " [KEV]" : "";
+      lines.push(`- [CVSS ${item.score.toFixed(1)}${kev}] ${id} — ${comp} (${item.monitorName})`);
+    }
+    if (items.length > 10) {
+      lines.push(`  ... y ${items.length - 10} más (ver detalle completo en el PDF).`);
+    }
+  }
+
+  lines.push(``, `Se adjunta el informe completo en PDF.`);
+  return lines.join("\n");
 }
 
 /** Exportada para poder testear el escape HTML directamente, sin tener que construir
@@ -63,6 +82,28 @@ export function buildSummaryHtml(data: IReportData): string {
         `<tr><td>${escapeHtml(row.monitorName)}</td><td>${row.incidents}</td><td>${formatDurationSeconds(row.downtimeSeconds)}</td></tr>`,
     )
     .join("");
+
+  let vulnSection = "";
+  if (data.vulnerabilities) {
+    const { minScore, totalOpen, affectedMonitorsCount, kevCount, items } = data.vulnerabilities;
+    if (items.length === 0) {
+      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>Sin vulnerabilidades activas con CVSS ≥ ${minScore.toFixed(1)} en los sitios del informe.</p>`;
+    } else {
+      const vulnRows = items
+        .slice(0, 10)
+        .map((item) => {
+          const id = item.euvdId ? `${item.cveId} (${item.euvdId})` : item.cveId;
+          const baseName = item.componentName ?? "—";
+          const comp = item.componentVersion ? `${baseName} ${item.componentVersion}` : baseName;
+          const kev = item.kev ? " <b>[KEV]</b>" : "";
+          return `<tr><td><b>${item.score.toFixed(1)}</b>${kev}</td><td>${escapeHtml(id)}</td><td>${escapeHtml(comp)}</td><td>${escapeHtml(item.monitorName)}</td></tr>`;
+        })
+        .join("");
+      const moreNote =
+        items.length > 10 ? `<p><small>Mostrando 10 de ${items.length}. Detalle completo en el PDF adjunto.</small></p>` : "";
+      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>${totalOpen} hallazgo(s) en ${affectedMonitorsCount} sitio(s) · ${kevCount} en catálogo KEV</p><table cellpadding="6" style="border-collapse: collapse;"><tr><th align="left">CVSS</th><th align="left">Identificador</th><th align="left">Software</th><th align="left">Sitio</th></tr>${vulnRows}</table>${moreNote}`;
+    }
+  }
 
   return `
     <div style="font-family: Arial, sans-serif; color: #111827;">
@@ -80,6 +121,7 @@ export function buildSummaryHtml(data: IReportData): string {
           ? `<h3>Top de indisponibilidad</h3><table cellpadding="6" style="border-collapse: collapse;"><tr><th align="left">Monitor</th><th align="left">Incidentes</th><th align="left">Downtime</th></tr>${topRows}</table>`
           : "<p>Sin incidentes registrados en este periodo.</p>"
       }
+      ${vulnSection}
       <p>El informe completo, con gráficos y detalle por monitor, va adjunto en PDF.</p>
     </div>
   `;
@@ -114,6 +156,8 @@ export class SendReportEmailUseCase {
       timezone: definition.timezone,
       scope: definition.scope,
       to: now,
+      includeVulnerabilities: definition.includeVulnerabilities,
+      vulnerabilityMinScore: definition.vulnerabilityMinScore,
     });
 
     const recipients =

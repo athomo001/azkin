@@ -56,6 +56,7 @@ export class CreateBackupUseCase {
       return rest;
     });
 
+    const monitorById = new Map(monitorList.map((m) => [m.id, m]));
     const [adminList, viewerList] = await Promise.all([
       this.users.findAllAdmins(),
       this.users.findAllViewersGlobal(),
@@ -75,7 +76,11 @@ export class CreateBackupUseCase {
       username: v.username,
       passwordHash: v.passwordHash,
       adminIdentifier: (v.adminId && adminIdentifierById.get(v.adminId)) || "",
-      permissions: v.permissions,
+      permissions: v.permissions.map((p) => {
+        if (p.type !== "monitor" || !p.value) return p;
+        const monitor = monitorById.get(p.value);
+        return monitor ? { ...p, monitorName: monitor.name, monitorTarget: monitor.target } : p;
+      }),
       isTvSessionEnabled: v.isTvSessionEnabled,
     }));
 

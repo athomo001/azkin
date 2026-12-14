@@ -43,6 +43,8 @@ export class ReportController {
       timezone: req.body.timezone ?? this.defaultTimeZone,
       recipientMode: req.body.recipientMode,
       recipientEmails: req.body.recipientEmails,
+      includeVulnerabilities: req.body.includeVulnerabilities,
+      vulnerabilityMinScore: req.body.vulnerabilityMinScore,
     });
     res.status(201).json(toReportDefinitionResponse(definition));
   };
@@ -63,6 +65,8 @@ export class ReportController {
       timezone: req.body.timezone,
       recipientMode: req.body.recipientMode,
       recipientEmails: req.body.recipientEmails,
+      includeVulnerabilities: req.body.includeVulnerabilities,
+      vulnerabilityMinScore: req.body.vulnerabilityMinScore,
     });
     res.status(200).json(toReportDefinitionResponse(definition));
   };

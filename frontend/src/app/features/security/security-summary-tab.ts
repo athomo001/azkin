@@ -71,7 +71,7 @@ const IDLE_REFRESH_SECONDS = 60;
   template: `
     @if (summary(); as s) {
       <div class="space-y-6">
-        @if (!s.smtpConfigured) {
+        @if (!readOnly() && !s.smtpConfigured) {
           <div
             class="bg-rose-500/10 border border-rose-500/30 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
@@ -89,6 +89,17 @@ const IDLE_REFRESH_SECONDS = 60;
             >
               Ir a Sistema →
             </a>
+          </div>
+        } @else if (readOnly()) {
+          <div
+            class="bg-zinc-900/40 border border-zinc-800 rounded-xl px-4 py-2.5 text-[11px] text-zinc-400 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>
+              Vista de solo lectura: muestra únicamente los componentes y vulnerabilidades de los monitores y grupos asignados a tu cuenta ({{ s.detection.monitors }} sitio(s) con análisis CVE activo).
+            </span>
+            <span class="px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-[10px] font-bold uppercase text-zinc-300">
+              Solo lectura
+            </span>
           </div>
         }
 

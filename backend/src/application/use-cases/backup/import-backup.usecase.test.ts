@@ -434,3 +434,56 @@ test("ImportBackupUseCase importa un respaldo sin monitores (solo cuentas o cana
   assert.equal(result.importedCount, 0);
   assert.equal(result.updatedCount, 0);
 });
+
+test("ImportBackupUseCase re-enlaza permisos de tipo monitor al nuevo ID del monitor importado", async () => {
+  const { repo: users, viewers } = makeUsersRepo();
+  const { repo: notifications } = makeNotificationsRepo();
+  const monitors = makeMonitorsRepo([]);
+  let createdMonitorId = "";
+  const origCreate = monitors.create;
+  monitors.create = async (data) => {
+    const created = await origCreate(data);
+    createdMonitorId = created.id;
+    return created;
+  };
+  const useCase = new ImportBackupUseCase(monitors, scheduler, notifications, users, auditLog);
+
+  const result = await useCase.execute({
+    userId: "importer-1",
+    monitors: [
+      {
+        name: "Sitio Protegido",
+        type: "http",
+        target: "https://protegido.test",
+        interval: 60,
+        retries: 0,
+        retryInterval: 60,
+        group: null,
+        tags: [],
+        notificationIds: [],
+      } as Omit<CreateMonitorData, "userId" | "pushToken">,
+    ],
+    admins: [{ email: "admin@azkin.test", username: "admin", passwordHash: FAKE_BCRYPT_HASH_A }],
+    viewers: [
+      {
+        email: "viewer@azkin.test",
+        passwordHash: FAKE_BCRYPT_HASH_B,
+        adminIdentifier: "admin@azkin.test",
+        permissions: [
+          {
+            type: "monitor",
+            value: "6a6777abf0cf21fbf9ba4c03",
+            monitorName: "Sitio Protegido",
+            monitorTarget: "https://protegido.test",
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(result.importedCount, 1);
+  assert.equal(result.viewers.createdCount, 1);
+  assert.ok(createdMonitorId);
+  assert.equal(viewers[0].permissions[0].type, "monitor");
+  assert.equal(viewers[0].permissions[0].value, createdMonitorId);
+});

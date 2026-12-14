@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSummaryHtml } from "./send-report-email.usecase";
 import { IReportData } from "../../dto/report-data.dto";
+import { PdfmakeReportRenderer } from "../../../infrastructure/reporting/pdfmake-report-renderer";
 
 function makeReportData(overrides: Partial<IReportData> = {}): IReportData {
   return {
@@ -55,4 +56,40 @@ test("buildSummaryHtml escapa HTML en el nombre de un monitor del Top de indispo
 
   assert.ok(!html.includes("<script>"), "no debe interpolar el tag crudo");
   assert.ok(html.includes("&lt;script&gt;"), "debe escapar el nombre del monitor");
+});
+
+test("buildSummaryHtml y PdfmakeReportRenderer incluyen la sección de vulnerabilidades cuando está habilitada", async () => {
+  const data = makeReportData({
+    vulnerabilities: {
+      minScore: 6,
+      totalOpen: 1,
+      affectedMonitorsCount: 1,
+      kevCount: 1,
+      items: [
+        {
+          monitorId: "m-1",
+          monitorName: '<img src=x onerror="1">Sitio',
+          monitorGroup: "Prod",
+          componentName: "jQuery",
+          componentVersion: "2.1.4",
+          cveId: "CVE-2020-11022",
+          euvdId: "EUVD-2020-0001",
+          score: 6.9,
+          kev: true,
+          status: "open",
+        },
+      ],
+    },
+  });
+
+  const html = buildSummaryHtml(data);
+  assert.ok(html.includes("CVSS ≥ 6.0"));
+  assert.ok(html.includes("CVE-2020-11022 (EUVD-2020-0001)"));
+  assert.ok(html.includes("[KEV]"));
+  assert.ok(!html.includes("<img src=x"), "debe escapar nombres en la tabla de vulnerabilidades");
+
+  const renderer = new PdfmakeReportRenderer();
+  const pdfBuffer = await renderer.render(data);
+  assert.ok(pdfBuffer.length > 0);
+  assert.equal(pdfBuffer.subarray(0, 4).toString("ascii"), "%PDF");
 });
