@@ -18,6 +18,9 @@ export function toReportDefinitionResponse(definition: IReportDefinition) {
     timezone: definition.timezone,
     recipientMode: definition.recipientMode,
     recipientEmails: definition.recipientEmails,
+    // Solo se serializa cuando está activo para no romper el fixture de contrato 1.6.0.
+    includeVulnerabilities: definition.includeVulnerabilities ? true : undefined,
+    vulnerabilityMinScore: definition.includeVulnerabilities ? (definition.vulnerabilityMinScore ?? 6) : undefined,
     nextRunAt: definition.nextRunAt ? definition.nextRunAt.toISOString() : null,
     lastSentAt: definition.lastSentAt ? definition.lastSentAt.toISOString() : null,
     lastError: definition.lastError,

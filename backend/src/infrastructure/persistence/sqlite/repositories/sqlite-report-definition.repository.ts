@@ -34,6 +34,8 @@ interface ReportDefinitionRow {
   timezone: string | null;
   recipient_mode: ReportRecipientMode;
   recipient_emails: string;
+  include_vulnerabilities: number;
+  vulnerability_min_score: number;
   next_run_at: number | null;
   last_sent_at: number | null;
   last_error: string | null;
@@ -56,9 +58,9 @@ export class SqliteReportDefinitionRepository implements IReportDefinitionReposi
     const now = this.now();
     const row = this.db.get<ReportDefinitionRow>(
       `INSERT INTO report_definitions (id, created_by, name, enabled, frequency, scope, hour, minute, day_of_week, day_of_month,
-         interval_days, start_date, timezone, recipient_mode, recipient_emails, next_run_at, created_at, updated_at)
+         interval_days, start_date, timezone, recipient_mode, recipient_emails, include_vulnerabilities, vulnerability_min_score, next_run_at, created_at, updated_at)
        VALUES (:id, :createdBy, :name, :enabled, :frequency, :scope, :hour, :minute, :dayOfWeek, :dayOfMonth,
-         :intervalDays, :startDate, :timezone, :recipientMode, :recipientEmails, :nextRunAt, :now, :now)
+         :intervalDays, :startDate, :timezone, :recipientMode, :recipientEmails, :includeVulns, :vulnMinScore, :nextRunAt, :now, :now)
        RETURNING *`,
       {
         id: newId(now),
@@ -76,6 +78,8 @@ export class SqliteReportDefinitionRepository implements IReportDefinitionReposi
         timezone: data.timezone?.trim() ?? null,
         recipientMode: data.recipientMode,
         recipientEmails: toJson(data.recipientEmails),
+        includeVulns: toBool(data.includeVulnerabilities ?? false),
+        vulnMinScore: data.vulnerabilityMinScore ?? 6,
         nextRunAt: toMs(data.nextRunAt),
         now,
       },
@@ -119,6 +123,8 @@ export class SqliteReportDefinitionRepository implements IReportDefinitionReposi
       timezone: data.timezone?.trim(),
       recipient_mode: data.recipientMode,
       recipient_emails: data.recipientEmails ? toJson(data.recipientEmails) : undefined,
+      include_vulnerabilities: data.includeVulnerabilities === undefined ? undefined : toBool(data.includeVulnerabilities),
+      vulnerability_min_score: data.vulnerabilityMinScore,
       next_run_at: data.nextRunAt === undefined ? undefined : toMs(data.nextRunAt),
       updated_at: this.now(),
     };
@@ -179,6 +185,8 @@ export class SqliteReportDefinitionRepository implements IReportDefinitionReposi
       timezone: row.timezone || this.defaultTimeZone,
       recipientMode: row.recipient_mode,
       recipientEmails: fromJson<string[]>(row.recipient_emails, []),
+      includeVulnerabilities: fromBool(row.include_vulnerabilities),
+      vulnerabilityMinScore: row.vulnerability_min_score ?? 6,
       nextRunAt: fromMs(row.next_run_at),
       lastSentAt: fromMs(row.last_sent_at),
       lastError: row.last_error,

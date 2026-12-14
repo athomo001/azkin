@@ -42,6 +42,8 @@ const baseFields = {
     .optional(),
   recipientMode: z.enum(["default_alert_email", "custom_list"]),
   recipientEmails: z.array(z.string().email()).max(100),
+  includeVulnerabilities: z.boolean().optional(),
+  vulnerabilityMinScore: z.number().min(0.1).max(10).optional(),
 };
 
 type Frequency = "daily" | "weekly" | "monthly" | "interval";
@@ -86,7 +88,13 @@ function validateCustomListRecipients<T extends { recipientMode?: "default_alert
 }
 
 export const createReportDefinitionSchema = z
-  .object({ ...baseFields, minute: baseFields.minute.default(0), recipientEmails: baseFields.recipientEmails.default([]) })
+  .object({
+    ...baseFields,
+    minute: baseFields.minute.default(0),
+    recipientEmails: baseFields.recipientEmails.default([]),
+    includeVulnerabilities: baseFields.includeVulnerabilities.default(false),
+    vulnerabilityMinScore: baseFields.vulnerabilityMinScore.default(6),
+  })
   .superRefine((data, ctx) => {
     validateFrequencyFields(data, ctx);
     validateCustomListRecipients(data, ctx);
@@ -107,6 +115,8 @@ export const updateReportDefinitionSchema = z
     timezone: baseFields.timezone,
     recipientMode: baseFields.recipientMode.optional(),
     recipientEmails: baseFields.recipientEmails.optional(),
+    includeVulnerabilities: baseFields.includeVulnerabilities,
+    vulnerabilityMinScore: baseFields.vulnerabilityMinScore,
   })
   .superRefine((data, ctx) => {
     // Si se cambia la frecuencia, se exige su campo dependiente en el mismo request (igual que

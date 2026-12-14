@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
+import { ICveFindingRepository } from "../../ports/repositories/cve-finding-repository";
+import { IMonitorComponentRepository } from "../../ports/repositories/monitor-component-repository";
 import { resolveReportScopeMonitors } from "../../services/report-scope-resolver";
 import { IReportScope, ReportFrequency } from "../../../domain/entities/report-definition";
-import { IReportData, ReportMonitorRow } from "../../dto/report-data.dto";
+import { IReportData, ReportMonitorRow, ReportVulnerabilityRow, ReportVulnerabilitySection } from "../../dto/report-data.dto";
 import { computeReportPeriodStart } from "../../services/report-schedule";
 
 // Margen de seguridad sobre el intervalo configurado de los monitores del reporte para decidir
@@ -26,6 +28,8 @@ export interface GenerateReportDataInput {
   /** Fin exclusivo del periodo (normalmente "ahora" para descarga bajo demanda o envío). */
   to: Date;
   topN?: number;
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
 }
 
 function averageUptime(ratios: number[]): number {
@@ -43,6 +47,8 @@ export class GenerateReportDataUseCase {
   constructor(
     private readonly monitors: IMonitorRepository,
     private readonly heartbeats: IHeartbeatRepository,
+    private readonly findings?: ICveFindingRepository,
+    private readonly components?: IMonitorComponentRepository,
   ) {}
 
   async execute(input: GenerateReportDataInput): Promise<IReportData> {
@@ -107,6 +113,46 @@ export class GenerateReportDataUseCase {
         : null;
     const worstMonitor = offendersSortedByDowntime[0] ?? null;
 
+    let vulnerabilities: ReportVulnerabilitySection | undefined;
+    if (input.includeVulnerabilities) {
+      const minScore = input.vulnerabilityMinScore ?? 6;
+      const analyzableIds = scopedMonitors.filter((m) => !m.skipCveAnalysis).map((m) => m.id);
+      let items: ReportVulnerabilityRow[] = [];
+      if (this.findings && analyzableIds.length > 0) {
+        const [openFindings, relatedComponents] = await Promise.all([
+          this.findings.find({ statuses: ["open"], monitorIds: analyzableIds, minScore }),
+          this.components ? this.components.find({ monitorIds: analyzableIds }) : Promise.resolve([]),
+        ]);
+        const monitorById = new Map(scopedMonitors.map((m) => [m.id, m]));
+        const componentById = new Map(relatedComponents.map((c) => [c.id, c]));
+        items = openFindings
+          .map((f) => {
+            const monitor = monitorById.get(f.monitorId);
+            const component = f.componentId ? componentById.get(f.componentId) : undefined;
+            return {
+              monitorId: f.monitorId,
+              monitorName: monitor?.name ?? f.monitorId,
+              monitorGroup: monitor?.group ?? null,
+              componentName: component?.name ?? null,
+              componentVersion: component?.version ?? null,
+              cveId: f.cveId,
+              euvdId: f.euvdId ?? null,
+              score: f.score,
+              kev: f.kev,
+              status: f.status,
+            };
+          })
+          .sort((a, b) => b.score - a.score || a.cveId.localeCompare(b.cveId));
+      }
+      vulnerabilities = {
+        minScore,
+        totalOpen: items.length,
+        affectedMonitorsCount: new Set(items.map((item) => item.monitorId)).size,
+        kevCount: items.filter((item) => item.kev).length,
+        items,
+      };
+    }
+
     return {
       definitionName: input.definitionName,
       frequency: input.frequency,
@@ -139,6 +185,7 @@ export class GenerateReportDataUseCase {
       },
       bestMonitor,
       worstMonitor,
+      vulnerabilities,
     };
   }
 }

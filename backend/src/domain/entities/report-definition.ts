@@ -34,6 +34,9 @@ export interface IReportDefinition {
   timezone: string; // zona IANA (ej. "America/Lima") en la que se interpretan hora/día
   recipientMode: ReportRecipientMode;
   recipientEmails: string[]; // solo aplica si recipientMode === "custom_list"
+  /** Si es true, adjunta los CVEs abiertos del alcance con score >= vulnerabilityMinScore. */
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
   // Próximo envío programado como instante absoluto (UTC). Se recalcula al crear/editar y tras
   // cada ejecución; el cron envía solo las definiciones con `nextRunAt <= ahora`.
   nextRunAt: Date | null;

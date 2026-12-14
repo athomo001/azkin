@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import pdfMake from "pdfmake";
 import { IReportPdfRenderer } from "../../application/ports/services/report-pdf-renderer";
-import { IReportData, ReportMonitorRow } from "../../application/dto/report-data.dto";
+import { IReportData, ReportMonitorRow, ReportVulnerabilitySection } from "../../application/dto/report-data.dto";
 import {
   formatDateRange,
   formatDurationSeconds,
@@ -184,6 +184,55 @@ function buildDetailTable(rows: ReportMonitorRow[]) {
   };
 }
 
+function buildVulnerabilitiesSection(section: ReportVulnerabilitySection) {
+  if (section.items.length === 0) {
+    return {
+      text: `Sin vulnerabilidades abiertas con CVSS >= ${section.minScore.toFixed(1)} en los sitios del alcance.`,
+      color: COLOR_GOOD,
+      fontSize: 9,
+    };
+  }
+  const summaryLine = {
+    text: `${section.totalOpen} hallazgo(s) abierto(s) · ${section.affectedMonitorsCount} sitio(s) afectado(s) · ${section.kevCount} en catálogo KEV (CISA)`,
+    fontSize: 8,
+    color: COLOR_NEUTRAL,
+    margin: [0, 0, 0, 6] as [number, number, number, number],
+  };
+  const header = [
+    { text: "CVSS", style: "tableHeader" },
+    { text: "Identificador", style: "tableHeader" },
+    { text: "Software", style: "tableHeader" },
+    { text: "Sitio", style: "tableHeader" },
+    { text: "Grupo", style: "tableHeader" },
+  ];
+  const body = section.items.map((item) => {
+    const idLabel = item.euvdId ? `${item.cveId} / ${item.euvdId}` : item.cveId;
+    const baseName = item.componentName ?? "—";
+    const software = item.componentVersion ? `${baseName} ${item.componentVersion}` : baseName;
+    const scoreText = item.kev ? `${item.score.toFixed(1)} KEV` : item.score.toFixed(1);
+    return [
+      {
+        text: scoreText,
+        bold: true,
+        color: item.score >= 7 ? COLOR_BAD : COLOR_BAR,
+      },
+      idLabel,
+      software,
+      item.monitorName,
+      item.monitorGroup ?? "—",
+    ];
+  });
+  return {
+    stack: [
+      summaryLine,
+      {
+        table: { headerRows: 1, dontBreakRows: true, widths: ["auto", "auto", "*", "*", "auto"], body: [header, ...body] },
+        layout: "lightHorizontalLines",
+      },
+    ],
+  };
+}
+
 /**
  * Genera el PDF ejecutivo de un informe de disponibilidad con `pdfmake`, sin
  * Puppeteer/Chromium ni el paquete nativo `canvas`: los gráficos se dibujan con las primitivas
@@ -222,6 +271,15 @@ export class PdfmakeReportRenderer implements IReportPdfRenderer {
         buildDowntimeChart(data.topOffenders),
         { text: "Detalle completo", style: "sectionTitle" },
         buildDetailTable(data.monitorRows),
+        ...(data.vulnerabilities
+          ? [
+              {
+                text: `Seguridad — Vulnerabilidades activas (CVSS >= ${data.vulnerabilities.minScore.toFixed(1)}) (${data.vulnerabilities.items.length})`,
+                style: "sectionTitle",
+              },
+              buildVulnerabilitiesSection(data.vulnerabilities),
+            ]
+          : []),
       ],
     };
 

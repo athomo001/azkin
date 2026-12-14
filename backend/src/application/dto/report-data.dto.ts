@@ -1,6 +1,28 @@
 // SPDX-FileCopyrightText: 2026 Athan Espinoza
 // SPDX-License-Identifier: SSPL-1.0 OR LicenseRef-Azkin-Commercial
 import { ReportFrequency } from "../../domain/entities/report-definition";
+import { CveFindingStatus } from "../../domain/entities/cve-finding";
+
+export interface ReportVulnerabilityRow {
+  cveId: string;
+  euvdId: string | null;
+  score: number;
+  kev: boolean;
+  monitorId: string;
+  monitorName: string;
+  monitorGroup: string | null;
+  componentName: string | null;
+  componentVersion: string | null;
+  status: CveFindingStatus;
+}
+
+export interface ReportVulnerabilitySection {
+  minScore: number;
+  totalOpen: number;
+  affectedMonitorsCount: number;
+  kevCount: number;
+  items: ReportVulnerabilityRow[];
+}
 
 export interface ReportMonitorRow {
   monitorId: string;
@@ -42,4 +64,5 @@ export interface IReportData {
   };
   bestMonitor: ReportMonitorRow | null;
   worstMonitor: ReportMonitorRow | null;
+  vulnerabilities?: ReportVulnerabilitySection;
 }

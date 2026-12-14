@@ -33,6 +33,8 @@ export class DownloadReportPdfUseCase {
       timezone: definition.timezone,
       scope: definition.scope,
       to: new Date(),
+      includeVulnerabilities: definition.includeVulnerabilities,
+      vulnerabilityMinScore: definition.vulnerabilityMinScore,
     });
 
     const buffer = await this.pdfRenderer.render(data);

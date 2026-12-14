@@ -16,12 +16,20 @@ export interface IBackupAdmin {
  * propietario por email (o username si no tiene email) en vez de por su ID — el ID original
  * no sirve al restaurar en una instancia donde los admins se recrean con IDs nuevos.
  */
+export interface IBackupViewerPermission {
+  type: "all" | "group" | "monitor";
+  value?: string;
+  /** Referencia portátil para re-enlazar permisos de monitor si cambian los IDs al restaurar. */
+  monitorName?: string;
+  monitorTarget?: string;
+}
+
 export interface IBackupViewer {
   email?: string;
   username?: string;
   passwordHash: string;
   adminIdentifier: string;
-  permissions: { type: "all" | "group" | "monitor"; value?: string }[];
+  permissions: IBackupViewerPermission[];
   isTvSessionEnabled?: boolean;
 }
 

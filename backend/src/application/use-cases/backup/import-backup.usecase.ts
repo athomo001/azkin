@@ -68,7 +68,16 @@ const backupViewerSchema = z
     username: z.string().min(1).max(100).optional(),
     passwordHash: passwordHashSchema,
     adminIdentifier: z.string().min(1),
-    permissions: z.array(z.object({ type: z.enum(["all", "group", "monitor"]), value: z.string().optional() })).default([]),
+    permissions: z
+      .array(
+        z.object({
+          type: z.enum(["all", "group", "monitor"]),
+          value: z.string().optional(),
+          monitorName: z.string().optional(),
+          monitorTarget: z.string().optional(),
+        }),
+      )
+      .default([]),
     isTvSessionEnabled: z.boolean().optional(),
   })
   .refine((v) => !!(v.email || v.username), { message: "email o username es requerido" });
@@ -126,9 +135,10 @@ export class ImportBackupUseCase {
   async execute(input: ImportBackupInput): Promise<ImportBackupOutput> {
     assertBackupSections(input);
     const admins = await this.importAdmins(input.admins ?? [], input.userId);
-    const viewers = await this.importViewers(input.viewers ?? [], admins.identifierToId);
     const notificationsResult = await this.importNotifications(input.notifications ?? [], input.userId);
-    const { importedCount, updatedCount } = await this.importMonitors(input);
+    const { importedCount, updatedCount, monitorIdByKey } = await this.importMonitors(input);
+    // Los viewers se importan después de los monitores para re-enlazar permisos `monitor` al nuevo ID.
+    const viewers = await this.importViewers(input.viewers ?? [], admins.identifierToId, monitorIdByKey);
     // Después de los monitores: los componentes se cuelgan de ellos por nombre y objetivo.
     const vulnerabilities =
       this.vulnerabilities && input.vulnerabilities !== undefined && input.vulnerabilities !== null
@@ -233,7 +243,11 @@ export class ImportBackupUseCase {
     return { result, identifierToId };
   }
 
-  private async importViewers(rawViewers: unknown[], adminIdentifierToId: Map<string, string>): Promise<ImportSectionResult> {
+  private async importViewers(
+    rawViewers: unknown[],
+    adminIdentifierToId: Map<string, string>,
+    monitorIdByKey: Map<string, string>,
+  ): Promise<ImportSectionResult> {
     const result: ImportSectionResult = { createdCount: 0, updatedCount: 0, errors: [] };
     const existing = await this.users.findAllViewersGlobal();
     const identifierToId = new Map<string, string>();
@@ -254,12 +268,19 @@ export class ImportBackupUseCase {
         result.errors.push({ index, message: `No se encontró el admin propietario '${data.adminIdentifier}' — impórtalo primero` });
         continue;
       }
+      const resolvedPermissions = data.permissions.map((p) => {
+        if (p.type === "monitor" && p.monitorName && p.monitorTarget) {
+          const mappedId = monitorIdByKey.get(`${p.monitorName}-${p.monitorTarget}`);
+          return { type: p.type, value: mappedId ?? p.value };
+        }
+        return { type: p.type, value: p.value };
+      });
       const key = (data.email ?? data.username ?? "").toLowerCase();
       try {
         const existingId = identifierToId.get(key);
         if (existingId) {
           const updated = await this.users.updateViewerPermissions(ownerAdminId, existingId, {
-            permissions: data.permissions,
+            permissions: resolvedPermissions,
             isTvSessionEnabled: data.isTvSessionEnabled,
           });
           if (updated) result.updatedCount++;
@@ -271,7 +292,7 @@ export class ImportBackupUseCase {
             passwordHash: data.passwordHash,
             role: "viewer",
             adminId: ownerAdminId,
-            permissions: data.permissions,
+            permissions: resolvedPermissions,
             isTvSessionEnabled: data.isTvSessionEnabled,
           });
           result.createdCount++;
@@ -327,11 +348,14 @@ export class ImportBackupUseCase {
     return result;
   }
 
-  private async importMonitors(input: ImportBackupInput): Promise<{ importedCount: number; updatedCount: number }> {
+  private async importMonitors(
+    input: ImportBackupInput,
+  ): Promise<{ importedCount: number; updatedCount: number; monitorIdByKey: Map<string, string> }> {
     const existing = await this.monitors.findAll();
     const existingCount = existing.length;
 
     const existingMap = new Map(existing.map((m) => [`${m.name}-${m.target}`, m]));
+    const monitorIdByKey = new Map(existing.map((m) => [`${m.name}-${m.target}`, m.id]));
 
     let importedCount = 0;
     let updatedCount = 0;
@@ -382,10 +406,11 @@ export class ImportBackupUseCase {
         if (created.isActive) {
           this.scheduler.schedule(created);
         }
+        monitorIdByKey.set(key, created.id);
         importedCount++;
       }
     }
 
-    return { importedCount, updatedCount };
+    return { importedCount, updatedCount, monitorIdByKey };
   }
 }

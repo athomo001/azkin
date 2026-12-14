@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { GenerateReportDataUseCase } from "./generate-report-data.usecase";
 import { IMonitorRepository } from "../../ports/repositories/monitor-repository";
 import { IHeartbeatRepository } from "../../ports/repositories/heartbeat-repository";
+import { ICveFindingRepository } from "../../ports/repositories/cve-finding-repository";
+import { IMonitorComponentRepository } from "../../ports/repositories/monitor-component-repository";
 import { IMonitor } from "../../../domain/entities/monitor";
+import { ICveFinding } from "../../../domain/entities/cve-finding";
+import { IMonitorComponent } from "../../../domain/entities/monitor-component";
 import { AvailabilityStats } from "../../services/availability-report-calculator";
 import { stub } from "../../../test-support/stub";
 
@@ -118,4 +122,65 @@ test("GenerateReportDataUseCase acota el reporte al scope de grupo, no al pool c
   });
 
   assert.deepEqual(data.monitorRows.map((r) => r.monitorId), ["m1"]);
+  assert.equal(data.vulnerabilities, undefined);
+});
+
+test("GenerateReportDataUseCase incluye CVEs abiertos sobre el umbral y excluye monitores con skipCveAnalysis", async () => {
+  const monitors = [
+    makeMonitor({ id: "m1", name: "Sitio A", group: "Comercial", skipCveAnalysis: false }),
+    makeMonitor({ id: "m2", name: "Sitio Externo", group: "Comercial", skipCveAnalysis: true }),
+  ];
+  const heartbeats = makeHeartbeatRepo(() => ({}));
+  let capturedFilter: Record<string, unknown> | undefined;
+  const findings = stub<ICveFindingRepository>({
+    find: async (filters) => {
+      capturedFilter = filters as Record<string, unknown>;
+      return [
+        {
+          id: "f1",
+          monitorId: "m1",
+          componentId: "c1",
+          cveId: "CVE-2024-9999",
+          euvdId: "EUVD-2024-9999",
+          score: 9.1,
+          kev: true,
+          status: "open",
+        } as ICveFinding,
+      ];
+    },
+  });
+  const components = stub<IMonitorComponentRepository>({
+    find: async () => [
+      { id: "c1", monitorId: "m1", name: "nginx", version: "1.18.0" } as IMonitorComponent,
+    ],
+  });
+
+  const useCase = new GenerateReportDataUseCase(makeMonitorRepo(monitors), heartbeats, findings, components);
+  const data = await useCase.execute({
+    definitionName: "Seguridad",
+    frequency: "daily",
+    scope: [{ type: "all" }],
+    to: new Date("2026-07-21T08:00:00Z"),
+    includeVulnerabilities: true,
+    vulnerabilityMinScore: 6,
+  });
+
+  assert.deepEqual(capturedFilter, { statuses: ["open"], monitorIds: ["m1"], minScore: 6 });
+  assert.equal(data.vulnerabilities?.minScore, 6);
+  assert.equal(data.vulnerabilities?.totalOpen, 1);
+  assert.equal(data.vulnerabilities?.affectedMonitorsCount, 1);
+  assert.equal(data.vulnerabilities?.kevCount, 1);
+  assert.equal(data.vulnerabilities?.items.length, 1);
+  assert.deepEqual(data.vulnerabilities?.items[0], {
+    monitorId: "m1",
+    monitorName: "Sitio A",
+    monitorGroup: "Comercial",
+    componentName: "nginx",
+    componentVersion: "1.18.0",
+    cveId: "CVE-2024-9999",
+    euvdId: "EUVD-2024-9999",
+    score: 9.1,
+    kev: true,
+    status: "open",
+  });
 });

@@ -391,6 +391,56 @@ function pad2(n: number): string {
                 <p class="text-[10px] text-zinc-500">Separa varios correos con comas.</p>
               }
             </div>
+
+            <div class="pt-3 border-t border-zinc-900 space-y-2.5">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  [(ngModel)]="form.includeVulnerabilities"
+                  class="rounded border-zinc-700 bg-zinc-950 text-orange-500 focus:ring-0"
+                />
+                <span class="text-xs font-bold text-zinc-200">
+                  Incluir resumen de vulnerabilidades activas (CVE)
+                </span>
+              </label>
+              @if (form.includeVulnerabilities) {
+                <div class="pl-6 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+                      Severidad mínima (CVSS):
+                    </label>
+                    <input
+                      type="number"
+                      min="0.1"
+                      max="10"
+                      step="0.1"
+                      [(ngModel)]="form.vulnerabilityMinScore"
+                      class="w-24 bg-zinc-950/60 border border-zinc-800 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-orange-500/30 focus:border-orange-500"
+                    />
+                    <div class="flex items-center gap-1">
+                      @for (preset of [4, 6, 7, 9]; track preset) {
+                        <button
+                          type="button"
+                          (click)="form.vulnerabilityMinScore = preset"
+                          class="px-2 py-0.5 rounded border text-[10px] font-mono transition-colors"
+                          [class.bg-orange-500/15]="form.vulnerabilityMinScore === preset"
+                          [class.border-orange-500]="form.vulnerabilityMinScore === preset"
+                          [class.text-orange-400]="form.vulnerabilityMinScore === preset"
+                          [class.bg-zinc-950]="form.vulnerabilityMinScore !== preset"
+                          [class.border-zinc-800]="form.vulnerabilityMinScore !== preset"
+                          [class.text-zinc-400]="form.vulnerabilityMinScore !== preset"
+                        >
+                          ≥ {{ preset }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                  <p class="text-[10px] text-zinc-500">
+                    Solo incluye hallazgos abiertos cuya puntuación CVSS sea igual o superior al umbral (excluye sitios marcados para omitir análisis CVE).
+                  </p>
+                </div>
+              }
+            </div>
           </div>
         </div>
 
@@ -487,6 +537,13 @@ function pad2(n: number): string {
                             ? monitorNameById(s.value)
                             : s.value
                       }}
+                    </span>
+                  }
+                  @if (d.includeVulnerabilities) {
+                    <span
+                      class="text-[9px] bg-amber-500/10 border border-amber-500/30 text-amber-400 px-1.5 py-0.5 rounded font-mono font-bold"
+                    >
+                      CVE ≥ {{ d.vulnerabilityMinScore ?? 6 }}
                     </span>
                   }
                 </div>
@@ -602,6 +659,8 @@ export class ReportsPanelComponent {
       scope: [] as IReportScope[],
       recipientMode: 'default_alert_email' as ReportRecipientMode,
       recipientEmailsText: '',
+      includeVulnerabilities: false,
+      vulnerabilityMinScore: 6,
     };
   }
 
@@ -733,6 +792,8 @@ export class ReportsPanelComponent {
       scope: [...definition.scope],
       recipientMode: definition.recipientMode,
       recipientEmailsText: definition.recipientEmails.join(', '),
+      includeVulnerabilities: definition.includeVulnerabilities ?? false,
+      vulnerabilityMinScore: definition.vulnerabilityMinScore ?? 6,
     };
   }
 
@@ -778,6 +839,15 @@ export class ReportsPanelComponent {
       }
     }
 
+    const vulnerabilityMinScore = Number(this.form.vulnerabilityMinScore);
+    if (
+      this.form.includeVulnerabilities &&
+      (Number.isNaN(vulnerabilityMinScore) || vulnerabilityMinScore < 0.1 || vulnerabilityMinScore > 10)
+    ) {
+      this.toast.show('La severidad mínima (CVSS) debe estar entre 0.1 y 10.');
+      return null;
+    }
+
     return {
       name: this.form.name,
       enabled: this.form.enabled,
@@ -792,6 +862,8 @@ export class ReportsPanelComponent {
       startDate: this.form.frequency === 'interval' ? this.form.startDate : undefined,
       recipientMode: this.form.recipientMode,
       recipientEmails,
+      includeVulnerabilities: this.form.includeVulnerabilities,
+      vulnerabilityMinScore: this.form.includeVulnerabilities ? vulnerabilityMinScore : undefined,
     };
   }
 

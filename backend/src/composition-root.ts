@@ -499,7 +499,12 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const listReportDefinitions = new ListReportDefinitionsUseCase(reportDefinitionsRepo);
   const updateReportDefinition = new UpdateReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
   const deleteReportDefinition = new DeleteReportDefinitionUseCase(reportDefinitionsRepo, auditLog);
-  const generateReportData = new GenerateReportDataUseCase(monitors, heartbeats);
+  const generateReportData = new GenerateReportDataUseCase(
+    monitors,
+    heartbeats,
+    cveFindingsRepo,
+    monitorComponentsRepo,
+  );
   const sendReportEmail = new SendReportEmailUseCase(
     generateReportData,
     reportPdfRenderer,

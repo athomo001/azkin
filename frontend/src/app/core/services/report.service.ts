@@ -28,6 +28,8 @@ export interface IReportDefinition {
   timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
   nextRunAt: string | null;
   lastSentAt: string | null;
   lastError: string | null;
@@ -49,6 +51,8 @@ export interface ICreateReportDefinition {
   timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
 }
 
 export interface IUpdateReportDefinition {
@@ -65,6 +69,8 @@ export interface IUpdateReportDefinition {
   timezone?: string;
   recipientMode?: ReportRecipientMode;
   recipientEmails?: string[];
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
 }
 
 @Injectable({ providedIn: 'root' })

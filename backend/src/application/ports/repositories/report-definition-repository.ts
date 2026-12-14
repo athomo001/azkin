@@ -22,6 +22,8 @@ export interface CreateReportDefinitionData {
   timezone: string;
   recipientMode: ReportRecipientMode;
   recipientEmails: string[];
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
   nextRunAt: Date | null;
 }
 
@@ -39,6 +41,8 @@ export interface UpdateReportDefinitionData {
   timezone?: string;
   recipientMode?: ReportRecipientMode;
   recipientEmails?: string[];
+  includeVulnerabilities?: boolean;
+  vulnerabilityMinScore?: number;
   nextRunAt?: Date | null;
 }
 
