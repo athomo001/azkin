@@ -54,7 +54,7 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           </select>
         </div>
 
-        @if (selectedMonitorId()) {
+        @if (selectedMonitorId() && !readOnly()) {
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -431,6 +431,7 @@ export class SecuritySiteTabComponent {
   readonly monitors = input<IMonitor[]>([]);
   readonly scoreThreshold = input<number>(0);
   readonly initialMonitorId = input<string | null>(null);
+  readonly readOnly = input<boolean>(false);
   readonly changed = output<void>();
 
   constructor() {

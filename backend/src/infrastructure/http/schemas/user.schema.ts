@@ -30,6 +30,10 @@ export const updateViewerPermissionsSchema = z.object({
   isTvSessionEnabled: z.boolean().optional(),
 });
 
+export const promoteViewerSchema = z.object({
+  email: z.email().max(320).transform((e) => e.toLowerCase()).optional(),
+});
+
 export const updateAdminSchema = z.object({
   email: z.email().max(320).transform((e) => e.toLowerCase()),
 });

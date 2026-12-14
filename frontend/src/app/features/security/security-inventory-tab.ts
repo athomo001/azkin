@@ -137,25 +137,27 @@ interface GroupedInventoryItem {
                           Nueva versión vista: {{ drift.detectedVersion }}
                         </span>
                       }
-                      @if (c.kind === 'os') {
+                      @if (c.kind === 'os' && !readOnly()) {
                         <label class="inline-flex items-center gap-1 text-[10px] text-zinc-400 cursor-pointer">
                           <input type="checkbox" [checked]="c.matchOs" (change)="toggleMatchOs(c)" class="rounded border-zinc-800 bg-zinc-950 text-orange-500" />
                           Cruzar SO con CVE
                         </label>
                       }
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                      @if (c.status === 'suggested' && c.version && c.cpe) {
-                        <button type="button" (click)="setStatus(c, 'confirmed')" class="text-emerald-400 hover:text-emerald-300">Confirmar</button>
-                      }
-                      @if (c.status !== 'ignored') {
-                        <button type="button" (click)="setStatus(c, 'ignored')" class="text-zinc-400 hover:text-zinc-200">Ignorar</button>
-                      } @else {
-                        <button type="button" (click)="setStatus(c, 'suggested')" class="text-amber-400 hover:text-amber-300">Reactivar</button>
-                      }
-                      <button type="button" (click)="openEdit(c)" class="text-orange-400 hover:text-orange-300">Editar / CPE</button>
-                      <button type="button" (click)="deleteComp(c)" class="text-rose-400 hover:text-rose-300">Eliminar</button>
-                    </div>
+                    @if (!readOnly()) {
+                      <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                        @if (c.status === 'suggested' && c.version && c.cpe) {
+                          <button type="button" (click)="setStatus(c, 'confirmed')" class="text-emerald-400 hover:text-emerald-300">Confirmar</button>
+                        }
+                        @if (c.status !== 'ignored') {
+                          <button type="button" (click)="setStatus(c, 'ignored')" class="text-zinc-400 hover:text-zinc-200">Ignorar</button>
+                        } @else {
+                          <button type="button" (click)="setStatus(c, 'suggested')" class="text-amber-400 hover:text-amber-300">Reactivar</button>
+                        }
+                        <button type="button" (click)="openEdit(c)" class="text-orange-400 hover:text-orange-300">Editar / CPE</button>
+                        <button type="button" (click)="deleteComp(c)" class="text-rose-400 hover:text-rose-300">Eliminar</button>
+                      </div>
+                    }
                   </div>
                 }
               </div>
@@ -174,16 +176,18 @@ interface GroupedInventoryItem {
                 </div>
                 <p class="text-[10px] font-mono text-zinc-500">{{ c.cpe || 'Sin CPE asignado' }}</p>
               </div>
-              <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                @if (c.status === 'suggested' && c.version && c.cpe) {
-                  <button type="button" (click)="setStatus(c, 'confirmed')" class="text-emerald-400 hover:text-emerald-300">Confirmar</button>
-                }
-                @if (c.status !== 'ignored') {
-                  <button type="button" (click)="setStatus(c, 'ignored')" class="text-zinc-400 hover:text-zinc-200">Ignorar</button>
-                }
-                <button type="button" (click)="openEdit(c)" class="text-orange-400 hover:text-orange-300">Editar / CPE</button>
-                <button type="button" (click)="deleteComp(c)" class="text-rose-400 hover:text-rose-300">Eliminar</button>
-              </div>
+              @if (!readOnly()) {
+                <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  @if (c.status === 'suggested' && c.version && c.cpe) {
+                    <button type="button" (click)="setStatus(c, 'confirmed')" class="text-emerald-400 hover:text-emerald-300">Confirmar</button>
+                  }
+                  @if (c.status !== 'ignored') {
+                    <button type="button" (click)="setStatus(c, 'ignored')" class="text-zinc-400 hover:text-zinc-200">Ignorar</button>
+                  }
+                  <button type="button" (click)="openEdit(c)" class="text-orange-400 hover:text-orange-300">Editar / CPE</button>
+                  <button type="button" (click)="deleteComp(c)" class="text-rose-400 hover:text-rose-300">Eliminar</button>
+                </div>
+              }
             </div>
           }
         </div>
@@ -259,6 +263,7 @@ export class SecurityInventoryTabComponent {
   private readonly confirm = inject(ConfirmService);
 
   readonly groups = input<string[]>([]);
+  readonly readOnly = input<boolean>(false);
   readonly changed = output<void>();
 
   readonly components = signal<IMonitorComponentView[]>([]);

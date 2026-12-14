@@ -226,6 +226,26 @@ export class SqliteUserRepository implements IUserRepository {
     return row ? toDomain(row, "withoutHash") : null;
   }
 
+  async promoteViewerToAdmin(adminId: string, id: string, email: string): Promise<IUser | null> {
+    const key = normalizeId(id);
+    const admin = normalizeId(adminId);
+    if (!key || !admin) return null;
+    const row = this.db.get<UserRow>(
+      `UPDATE users
+          SET role = 'admin',
+              email = :email,
+              admin_id = NULL,
+              permissions = '[]',
+              is_tv_session_enabled = 0,
+              token_version = token_version + 1,
+              updated_at = :now
+        WHERE id = :id AND role = 'viewer' AND admin_id = :admin
+        RETURNING *`,
+      { id: key, admin, email: cleanEmail(email), now: this.now() },
+    );
+    return row ? toDomain(row, "withoutHash") : null;
+  }
+
   async deleteViewer(adminId: string, id: string): Promise<boolean> {
     const key = normalizeId(id);
     const admin = normalizeId(adminId);

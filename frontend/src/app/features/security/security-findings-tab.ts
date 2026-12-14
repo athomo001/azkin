@@ -256,35 +256,37 @@ interface GroupedCveFindings {
                         <span class="text-[11px] text-zinc-400 italic">"{{ f.statusReason }}"</span>
                       }
                     </div>
-                    <div class="flex items-center gap-2 text-[11px] font-bold">
-                      @if (f.status !== 'acknowledged' && f.status !== 'resolved') {
-                        <button
-                          type="button"
-                          (click)="changeStatus(f, 'acknowledged')"
-                          class="px-2.5 py-1 rounded border border-zinc-800 hover:border-amber-500/50 text-amber-400 transition-colors"
-                        >
-                          Marcar visto
-                        </button>
-                      }
-                      @if (f.status !== 'ignored' && f.status !== 'resolved') {
-                        <button
-                          type="button"
-                          (click)="startIgnore(f)"
-                          class="px-2.5 py-1 rounded border border-zinc-800 hover:border-zinc-600 text-zinc-400 transition-colors"
-                        >
-                          Ignorar
-                        </button>
-                      }
-                      @if (f.status === 'acknowledged' || f.status === 'ignored') {
-                        <button
-                          type="button"
-                          (click)="changeStatus(f, 'open')"
-                          class="px-2.5 py-1 rounded border border-zinc-800 hover:border-rose-500/50 text-rose-400 transition-colors"
-                        >
-                          Reabrir
-                        </button>
-                      }
-                    </div>
+                    @if (!readOnly()) {
+                      <div class="flex items-center gap-2 text-[11px] font-bold">
+                        @if (f.status !== 'acknowledged' && f.status !== 'resolved') {
+                          <button
+                            type="button"
+                            (click)="changeStatus(f, 'acknowledged')"
+                            class="px-2.5 py-1 rounded border border-zinc-800 hover:border-amber-500/50 text-amber-400 transition-colors"
+                          >
+                            Marcar visto
+                          </button>
+                        }
+                        @if (f.status !== 'ignored' && f.status !== 'resolved') {
+                          <button
+                            type="button"
+                            (click)="startIgnore(f)"
+                            class="px-2.5 py-1 rounded border border-zinc-800 hover:border-zinc-600 text-zinc-400 transition-colors"
+                          >
+                            Ignorar
+                          </button>
+                        }
+                        @if (f.status === 'acknowledged' || f.status === 'ignored') {
+                          <button
+                            type="button"
+                            (click)="changeStatus(f, 'open')"
+                            class="px-2.5 py-1 rounded border border-zinc-800 hover:border-rose-500/50 text-rose-400 transition-colors"
+                          >
+                            Reabrir
+                          </button>
+                        }
+                      </div>
+                    }
                   </div>
                 }
               </div>
@@ -345,6 +347,7 @@ export class SecurityFindingsTabComponent {
   readonly scoreThreshold = input<number | null>(null);
   readonly groups = input<string[]>([]);
   readonly openCtiUrl = input<string | null>(null);
+  readonly readOnly = input<boolean>(false);
   readonly changed = output<void>();
 
   readonly findings = signal<IFindingView[]>([]);

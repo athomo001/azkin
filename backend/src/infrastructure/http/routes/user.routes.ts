@@ -9,6 +9,7 @@ import {
   createAdminSchema,
   createViewerSchema,
   updateViewerPermissionsSchema,
+  promoteViewerSchema,
   updateAdminSchema,
   setAdminBlockedSchema,
   resetAdminPasswordSchema,
@@ -45,6 +46,12 @@ export function userRoutes(controller: UserController): Router {
     requireRole("admin"),
     validateBody(updateViewerPermissionsSchema),
     asyncHandler(controller.updatePermissions),
+  );
+  router.post(
+    "/:id/promote",
+    requireRole("admin"),
+    validateBody(promoteViewerSchema),
+    asyncHandler(controller.promoteViewer),
   );
   router.delete("/:id", requireRole("admin"), asyncHandler(controller.remove));
   return router;

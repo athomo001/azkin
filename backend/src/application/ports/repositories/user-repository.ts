@@ -61,6 +61,8 @@ export interface IUserRepository {
   findAllViewers(adminId: string): Promise<IUser[]>;
   findViewerById(adminId: string, id: string): Promise<IUser | null>;
   updateViewerPermissions(adminId: string, id: string, data: UpdateViewerPermissionsData): Promise<IUser | null>;
+  /** Promueve un Viewer propiedad de `adminId` a cuenta Admin global. */
+  promoteViewerToAdmin(adminId: string, id: string, email: string): Promise<IUser | null>;
   deleteViewer(adminId: string, id: string): Promise<boolean>;
   updatePreferences(userId: string, prefs: { themeMode: string | null }): Promise<void>;
   /**

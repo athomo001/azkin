@@ -65,6 +65,20 @@ export class UserService {
   }
 
   /**
+   * Promueve un Viewer existente a cuenta Administrador global.
+   */
+  promoteToAdmin(id: string, email?: string): Observable<IAdmin> {
+    return this.http
+      .post<IAdmin>(`${this.apiUrl}/${id}/promote`, email ? { email } : {})
+      .pipe(
+        tap((promoted) => {
+          this.viewers.update((list) => list.filter((v) => v.id !== id));
+          this.admins.update((list) => [...list, promoted]);
+        }),
+      );
+  }
+
+  /**
    * Elimina permanentemente a un Viewer del sistema
    */
   deleteViewer(id: string): Observable<void> {
