@@ -48,8 +48,8 @@ export const routes: Routes = [
   },
   {
     path: 'security',
-    // Solo Admin (spec 11, D8): los Viewers nunca acceden a inventario ni hallazgos CVE.
-    canActivate: [authGuard, adminGuard],
+    // Accesible para Admin (completo) y Viewer (solo lectura sobre sus monitores/grupos permitidos).
+    canActivate: [authGuard],
     loadComponent: () => import('./features/security/security').then(m => m.SecurityComponent)
   },
   {

@@ -77,13 +77,7 @@ export interface RecentEvent {
       }
 
       <!-- Grid de Stats Consolidados -->
-      <div
-        [class]="
-          authService.isAdmin()
-            ? 'grid grid-cols-2 lg:grid-cols-6 gap-4'
-            : 'grid grid-cols-2 lg:grid-cols-5 gap-4'
-        "
-      >
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-4">
         <div
           class="bg-zinc-900/30 border border-zinc-900 p-5 rounded-2xl shadow-xl flex items-center justify-between"
         >
@@ -147,41 +141,39 @@ export interface RecentEvent {
           </div>
           <span class="w-2.5 h-2.5 rounded-full bg-zinc-600 shadow-lg"></span>
         </div>
-        @if (authService.isAdmin()) {
-          <a
-            routerLink="/security"
-            class="bg-zinc-900/30 border border-zinc-900 hover:border-rose-500/40 p-5 rounded-2xl shadow-xl flex items-center justify-between transition-all group text-left"
-            [title]="lang.t('security.quickStatsLink')"
-          >
-            <div>
-              <span
-                class="text-[10px] text-zinc-500 group-hover:text-zinc-300 font-black uppercase tracking-wider transition-colors"
-              >
-                {{ lang.t('security.quickStatsTitle') }}
-              </span>
-              <span
-                class="text-3xl font-black mt-1 block"
-                [class]="vulnService.openFindingsCount() > 0 ? 'text-rose-500' : 'text-emerald-500'"
-              >
-                {{ vulnService.openFindingsCount() }}
-              </span>
-              @if ((vulnService.summary()?.findings?.belowThreshold ?? 0) > 0) {
-                <span class="text-[10px] text-amber-400/90 font-semibold block mt-0.5">
-                  +{{ vulnService.summary()?.findings?.belowThreshold }}
-                  {{ lang.t('security.belowThresholdSuffix') }}
-                </span>
-              }
-            </div>
+        <a
+          routerLink="/security"
+          class="bg-zinc-900/30 border border-zinc-900 hover:border-rose-500/40 p-5 rounded-2xl shadow-xl flex items-center justify-between transition-all group text-left"
+          [title]="lang.t('security.quickStatsLink')"
+        >
+          <div>
             <span
-              class="w-2.5 h-2.5 rounded-full"
-              [class]="
-                vulnService.openFindingsCount() > 0
-                  ? 'bg-rose-500 shadow-lg shadow-rose-500/50 animate-pulse'
-                  : 'bg-emerald-500 shadow-lg shadow-emerald-500/50'
-              "
-            ></span>
-          </a>
-        }
+              class="text-[10px] text-zinc-500 group-hover:text-zinc-300 font-black uppercase tracking-wider transition-colors"
+            >
+              {{ lang.t('security.quickStatsTitle') }}
+            </span>
+            <span
+              class="text-3xl font-black mt-1 block"
+              [class]="vulnService.openFindingsCount() > 0 ? 'text-rose-500' : 'text-emerald-500'"
+            >
+              {{ vulnService.openFindingsCount() }}
+            </span>
+            @if ((vulnService.summary()?.findings?.belowThreshold ?? 0) > 0) {
+              <span class="text-[10px] text-amber-400/90 font-semibold block mt-0.5">
+                +{{ vulnService.summary()?.findings?.belowThreshold }}
+                {{ lang.t('security.belowThresholdSuffix') }}
+              </span>
+            }
+          </div>
+          <span
+            class="w-2.5 h-2.5 rounded-full"
+            [class]="
+              vulnService.openFindingsCount() > 0
+                ? 'bg-rose-500 shadow-lg shadow-rose-500/50 animate-pulse'
+                : 'bg-emerald-500 shadow-lg shadow-emerald-500/50'
+            "
+          ></span>
+        </a>
       </div>
 
       <!-- Incidencias activas globales (todos los grupos) -->

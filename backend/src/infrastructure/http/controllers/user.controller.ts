@@ -5,6 +5,7 @@ import { CreateViewerUseCase } from "../../../application/use-cases/users/create
 import { ListViewersUseCase } from "../../../application/use-cases/users/list-viewers.usecase";
 import { UpdateViewerPermissionsUseCase } from "../../../application/use-cases/users/update-viewer-permissions.usecase";
 import { DeleteViewerUseCase } from "../../../application/use-cases/users/delete-viewer.usecase";
+import { PromoteViewerToAdminUseCase } from "../../../application/use-cases/users/promote-viewer-to-admin.usecase";
 import { CreateAdminUseCase } from "../../../application/use-cases/users/create-admin.usecase";
 import { ListAdminsUseCase } from "../../../application/use-cases/users/list-admins.usecase";
 import { UpdateAdminUseCase } from "../../../application/use-cases/users/update-admin.usecase";
@@ -36,6 +37,7 @@ export class UserController {
     private readonly auditLog: IAuditLogRepository,
     private readonly listThemeModes: ListThemeModesUseCase,
     private readonly sessions: AuthSessionService,
+    private readonly promoteViewerUseCase?: PromoteViewerToAdminUseCase,
   ) {}
 
   list = async (req: Request, res: Response): Promise<void> => {
@@ -94,6 +96,24 @@ export class UserController {
       permissions: viewer.permissions,
       isTvSessionEnabled: viewer.isTvSessionEnabled ?? false,
       preferences: viewer.preferences,
+    });
+  };
+
+  promoteViewer = async (req: Request, res: Response): Promise<void> => {
+    if (!this.promoteViewerUseCase) {
+      throw new NotFoundError("Funcionalidad no disponible");
+    }
+    const admin = await this.promoteViewerUseCase.execute({
+      actorId: req.userId!,
+      id: req.params.id as string,
+      email: req.body?.email,
+    });
+    res.status(200).json({
+      id: admin.id,
+      email: admin.email,
+      role: admin.role,
+      createdAt: admin.createdAt,
+      isBlocked: admin.isBlocked ?? false,
     });
   };
 

@@ -1011,7 +1011,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private loadMonitorVulns(monitor: IMonitor): void {
     this.monitorVulnError.set(null);
-    if (!this.authService.isAdmin() || (monitor.type !== 'http' && monitor.type !== 'snmp')) {
+    if (monitor.type !== 'http' && monitor.type !== 'snmp') {
       this.monitorVulnInventory.set(null);
       this.isLoadingMonitorVulns.set(false);
       return;

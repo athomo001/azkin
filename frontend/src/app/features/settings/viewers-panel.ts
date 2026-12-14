@@ -414,6 +414,13 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
                   </span>
                   <div class="flex items-center space-x-3">
                     <button
+                      (click)="onPromoteViewer(v)"
+                      class="text-sky-400 hover:text-sky-300 transition-colors"
+                      title="Convertir en Administrador con acceso total"
+                    >
+                      Hacer Admin
+                    </button>
+                    <button
                       (click)="onEditViewer(v)"
                       class="text-zinc-400 hover:text-zinc-200 transition-colors"
                     >
@@ -439,6 +446,51 @@ import { passwordPolicyError } from '../../core/utils/password-policy.util';
         }
       </div>
     </div>
+
+    <!-- Modal Promover Viewer sin email a Administrador -->
+    @if (showPromoteModal()) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          class="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          (click)="showPromoteModal.set(false)"
+        ></div>
+        <div
+          class="bg-zinc-900 border border-zinc-800 p-6 rounded-2xl max-w-sm w-full shadow-2xl relative z-10 animate-fade-in space-y-4"
+        >
+          <div>
+            <h4 class="text-sm font-bold text-white font-black">Subir a Administrador</h4>
+            <p class="text-[10px] text-zinc-500">
+              {{ promoteTarget?.username || promoteTarget?.id }} aún no tiene correo; las cuentas Administrador requieren un correo electrónico.
+            </p>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-1.5"
+              >Correo electrónico</label
+            >
+            <input
+              type="email"
+              [(ngModel)]="promoteEmail"
+              placeholder="admin@ejemplo.com"
+              class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500"
+            />
+          </div>
+          <div class="flex gap-3 pt-2">
+            <button
+              (click)="showPromoteModal.set(false)"
+              class="flex-1 py-2 bg-zinc-950 border border-zinc-850 hover:bg-zinc-900 rounded-xl text-xs font-bold transition-all text-zinc-300"
+            >
+              {{ lang.t('common.cancel') }}
+            </button>
+            <button
+              (click)="onConfirmPromoteModal()"
+              class="flex-1 py-2 bg-orange-600 hover:bg-orange-500 rounded-xl text-xs font-bold transition-all shadow-md"
+            >
+              Confirmar Admin
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <!-- Modal Editar Email de Administrador -->
     @if (showEditAdminModal()) {
@@ -547,6 +599,10 @@ export class ViewersPanelComponent {
   readonly showAdminPasswordModal = signal(false);
   adminPasswordTarget: IAdmin | null = null;
   adminNewPassword = '';
+
+  readonly showPromoteModal = signal(false);
+  promoteTarget: IViewer | null = null;
+  promoteEmail = '';
 
   readonly uniqueGroups = computed(() => {
     const groups = this.monitorService
@@ -763,6 +819,48 @@ export class ViewersPanelComponent {
           },
         });
     }
+  }
+
+  onPromoteViewer(viewer: IViewer): void {
+    const email = viewer.email?.trim();
+    if (!email) {
+      this.promoteTarget = viewer;
+      this.promoteEmail = '';
+      this.showPromoteModal.set(true);
+      return;
+    }
+    this.confirm.ask(
+      '¿Subir a Administrador?',
+      `"${email}" pasará a tener acceso total a Azkin (monitores, seguridad, usuarios y ajustes) y se cerrarán sus sesiones actuales de Viewer.`,
+      () => this.executePromoteViewer(viewer.id, email),
+    );
+  }
+
+  onConfirmPromoteModal(): void {
+    const email = this.promoteEmail.trim();
+    if (!this.promoteTarget || !email) {
+      this.showToastFeedback('Indica un correo electrónico válido para el administrador.');
+      return;
+    }
+    this.executePromoteViewer(this.promoteTarget.id, email);
+  }
+
+  private executePromoteViewer(viewerId: string, email: string): void {
+    this.userService.promoteToAdmin(viewerId, email).subscribe({
+      next: () => {
+        this.showPromoteModal.set(false);
+        this.promoteTarget = null;
+        this.promoteEmail = '';
+        if (this.editingViewerId === viewerId) {
+          this.resetViewerForm();
+        }
+        this.userService.loadAdmins().subscribe({ error: () => {} });
+        this.showToastFeedback('Usuario convertido a Administrador.');
+      },
+      error: (err) => {
+        this.showToastFeedback(extractApiErrorMessage(err, 'No se pudo subir a Administrador.'));
+      },
+    });
   }
 
   onDeleteViewer(id: string): void {

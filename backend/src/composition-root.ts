@@ -147,6 +147,7 @@ import { SetAdminBlockedUseCase } from "./application/use-cases/users/set-admin-
 import { DeleteAdminUseCase } from "./application/use-cases/users/delete-admin.usecase";
 import { UpdateViewerPermissionsUseCase } from "./application/use-cases/users/update-viewer-permissions.usecase";
 import { DeleteViewerUseCase } from "./application/use-cases/users/delete-viewer.usecase";
+import { PromoteViewerToAdminUseCase } from "./application/use-cases/users/promote-viewer-to-admin.usecase";
 import { CreateBackupUseCase } from "./application/use-cases/backup/create-backup.usecase";
 import { ListBackupsUseCase } from "./application/use-cases/backup/list-backups.usecase";
 import { GetBackupUseCase } from "./application/use-cases/backup/get-backup.usecase";
@@ -586,6 +587,7 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
   const deleteAdmin = new DeleteAdminUseCase(users, auditLog);
   const updateViewerPermissions = new UpdateViewerPermissionsUseCase(users, auditLog);
   const deleteViewer = new DeleteViewerUseCase(users, auditLog);
+  const promoteViewerToAdmin = new PromoteViewerToAdminUseCase(users, auditLog, authSessions);
   const backupVulnerabilities = { settings: vulnerabilitySettingsRepo, components: monitorComponentsRepo };
   const createBackup = new CreateBackupUseCase(monitors, backupsRepo, auditLog, notifications, users, backupVulnerabilities);
   const listBackups = new ListBackupsUseCase(backupsRepo);
@@ -682,6 +684,7 @@ export function buildContainer(env: Env, db: SqliteDb): AppContainer {
     auditLog,
     listThemeModes,
     authSessions,
+    promoteViewerToAdmin,
   );
   const backupController = new BackupController(
     createBackup,

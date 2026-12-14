@@ -13,6 +13,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { MonitorService } from '../../core/services/monitor.service';
+import { AuthService } from '../../core/services/auth.service';
 import { LanguageService } from '../../core/services/language.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { VulnerabilityService } from '../../core/services/vulnerability.service';
@@ -142,22 +143,32 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
           <div class="flex flex-wrap items-center gap-3">
             @if (vulnService.summary(); as s) {
               @if (!s.enabled) {
-                <a
-                  routerLink="/settings"
-                  [queryParams]="{ tab: 'security' }"
-                  class="text-left bg-amber-500/10 border border-amber-500/30 hover:border-amber-400 rounded-xl px-4 py-2 text-xs text-amber-300 transition-colors"
-                >
-                  {{ lang.t('security.disabledNotice') }}
-                </a>
+                @if (authService.isAdmin()) {
+                  <a
+                    routerLink="/settings"
+                    [queryParams]="{ tab: 'security' }"
+                    class="text-left bg-amber-500/10 border border-amber-500/30 hover:border-amber-400 rounded-xl px-4 py-2 text-xs text-amber-300 transition-colors"
+                  >
+                    {{ lang.t('security.disabledNotice') }}
+                  </a>
+                } @else {
+                  <span
+                    class="text-left bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-2 text-xs text-amber-300"
+                  >
+                    {{ lang.t('security.disabledNotice') }}
+                  </span>
+                }
               }
             }
-            <a
-              routerLink="/settings"
-              [queryParams]="{ tab: 'security' }"
-              class="px-3.5 py-2 rounded-lg bg-zinc-900/60 border border-zinc-800 hover:border-orange-500/50 text-xs font-bold text-zinc-300 hover:text-white transition-colors"
-            >
-              {{ lang.t('security.configureInSettings') }}
-            </a>
+            @if (authService.isAdmin()) {
+              <a
+                routerLink="/settings"
+                [queryParams]="{ tab: 'security' }"
+                class="px-3.5 py-2 rounded-lg bg-zinc-900/60 border border-zinc-800 hover:border-orange-500/50 text-xs font-bold text-zinc-300 hover:text-white transition-colors"
+              >
+                {{ lang.t('security.configureInSettings') }}
+              </a>
+            }
           </div>
         </div>
 
@@ -194,6 +205,7 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
             @case ('summary') {
               <app-security-summary-tab
                 [summary]="vulnService.summary()"
+                [readOnly]="!authService.isAdmin()"
                 (refreshRequested)="refreshSummary()"
                 (openFindings)="activeTab.set('findings')"
               />
@@ -203,17 +215,23 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
                 [scoreThreshold]="vulnService.summary()?.scoreThreshold ?? null"
                 [groups]="groupNames()"
                 [openCtiUrl]="openCtiUrl()"
+                [readOnly]="!authService.isAdmin()"
                 (changed)="refreshSummary()"
               />
             }
             @case ('inventory') {
-              <app-security-inventory-tab [groups]="groupNames()" (changed)="refreshSummary()" />
+              <app-security-inventory-tab
+                [groups]="groupNames()"
+                [readOnly]="!authService.isAdmin()"
+                (changed)="refreshSummary()"
+              />
             }
             @case ('site') {
               <app-security-site-tab
                 [scoreThreshold]="vulnService.summary()?.scoreThreshold ?? 0"
                 [monitors]="monitorService.monitors()"
                 [initialMonitorId]="initialSiteMonitorId()"
+                [readOnly]="!authService.isAdmin()"
                 (changed)="refreshSummary()"
               />
             }
@@ -229,6 +247,7 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
 export class SecurityComponent implements OnInit {
   readonly vulnService = inject(VulnerabilityService);
   readonly monitorService = inject(MonitorService);
+  readonly authService = inject(AuthService);
   readonly lang = inject(LanguageService);
   readonly themeService = inject(ThemeService);
   private readonly route = inject(ActivatedRoute);
@@ -283,9 +302,11 @@ export class SecurityComponent implements OnInit {
 
   refreshAll(): void {
     this.refreshSummary();
-    this.vulnService.getSettings().subscribe({
-      next: (s) => this.openCtiUrl.set(s.openCti.enabled ? s.openCti.url : null),
-      error: () => {},
-    });
+    if (this.authService.isAdmin()) {
+      this.vulnService.getSettings().subscribe({
+        next: (s) => this.openCtiUrl.set(s.openCti.enabled ? s.openCti.url : null),
+        error: () => {},
+      });
+    }
   }
 }

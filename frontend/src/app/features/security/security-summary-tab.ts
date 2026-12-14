@@ -326,7 +326,7 @@ const IDLE_REFRESH_SECONDS = 60;
               (click)="openFindings.emit()"
               class="px-3 py-1.5 rounded-lg bg-orange-600/15 border border-orange-500/30 hover:bg-orange-600/25 text-xs font-bold text-orange-400 transition-colors"
             >
-              Gestionar en Hallazgos →
+              {{ readOnly() ? 'Ver en Hallazgos →' : 'Gestionar en Hallazgos →' }}
             </button>
           </div>
 
@@ -416,8 +416,8 @@ const IDLE_REFRESH_SECONDS = 60;
               <button
                 type="button"
                 (click)="onDetectAll(s)"
-                [disabled]="!s.enabled || isDetectingAll() || isBusy(s)"
-                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left hover:border-orange-500/50 disabled:opacity-50 disabled:hover:border-zinc-800 transition-colors"
+                [disabled]="readOnly() || !s.enabled || isDetectingAll() || isBusy(s)"
+                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left enabled:hover:border-orange-500/50 disabled:opacity-60 transition-colors"
               >
                 <div>
                   <span class="block text-[10px] text-zinc-500 uppercase font-bold"
@@ -434,11 +434,11 @@ const IDLE_REFRESH_SECONDS = 60;
                     }}</span>
                   } @else {
                     <span class="block text-xs font-bold text-zinc-400 mt-1"
-                      >Alertas de CVE apagadas: actívalas en Ajustes → Seguridad (CVE)</span
+                      >Alertas de CVE apagadas{{ readOnly() ? '' : ': actívalas en Ajustes → Seguridad (CVE)' }}</span
                     >
                   }
                 </div>
-                @if (s.enabled) {
+                @if (s.enabled && !readOnly()) {
                   <span
                     class="shrink-0 text-[11px] font-bold text-orange-400 group-hover:text-orange-300"
                   >
@@ -520,8 +520,8 @@ const IDLE_REFRESH_SECONDS = 60;
               <button
                 type="button"
                 (click)="onSyncNow(s)"
-                [disabled]="!s.enabled || isSyncing() || isBusy(s)"
-                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left hover:border-orange-500/50 disabled:opacity-50 disabled:hover:border-zinc-800 transition-colors"
+                [disabled]="readOnly() || !s.enabled || isSyncing() || isBusy(s)"
+                class="group w-full flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-4 py-3 text-left enabled:hover:border-orange-500/50 disabled:opacity-60 transition-colors"
               >
                 <div>
                   <span class="block text-[10px] text-zinc-500 uppercase font-bold"
@@ -536,11 +536,11 @@ const IDLE_REFRESH_SECONDS = 60;
                     >
                   } @else {
                     <span class="block text-xs font-bold text-zinc-400 mt-1"
-                      >Alertas de CVE apagadas: actívalas en Ajustes → Seguridad (CVE)</span
+                      >Alertas de CVE apagadas{{ readOnly() ? '' : ': actívalas en Ajustes → Seguridad (CVE)' }}</span
                     >
                   }
                 </div>
-                @if (s.enabled) {
+                @if (s.enabled && !readOnly()) {
                   <span
                     class="shrink-0 text-[11px] font-bold text-orange-400 group-hover:text-orange-300"
                   >
@@ -566,12 +566,14 @@ const IDLE_REFRESH_SECONDS = 60;
                   formatDate(s.vulnCheck.lastRunAt)
                 }}</span>
               </div>
-              <div>
-                <span class="text-[10px] text-zinc-500 uppercase font-bold block"
-                  >Destinatarios</span
-                >
-                <span class="text-zinc-200 font-bold">{{ s.recipients }}</span>
-              </div>
+              @if (!readOnly()) {
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase font-bold block"
+                    >Destinatarios</span
+                  >
+                  <span class="text-zinc-200 font-bold">{{ s.recipients }}</span>
+                </div>
+              }
               <div>
                 <span class="text-[10px] text-zinc-500 uppercase font-bold block">NVD</span>
                 <span
@@ -628,6 +630,7 @@ export class SecuritySummaryTabComponent {
   readonly lang = inject(LanguageService);
 
   readonly summary = input<IVulnerabilitySummary | null>(null);
+  readonly readOnly = input<boolean>(false);
   readonly refreshRequested = output<void>();
   readonly openFindings = output<void>();
 
