@@ -2,8 +2,7 @@
 
 Cada push a `main` o `develop` pasa por la CI (`.github/workflows/ci.yml`): lint, typecheck, tests
 del backend y del frontend, la prueba de la migración desde MongoDB contra un `mongo:8` real, build, `pnpm audit` y un análisis de las imágenes con
-Trivy. Si todo pasa, `release.yml` versiona y publica. Los pull requests solo corren las
-verificaciones.
+Trivy. Si todo pasa y hay cambios fuera de documentación (`README*.md`, `docs/`, `assets/` de portada, `CHANGELOG.md`, `ISSUES.md`, `.github/FUNDING.yml`), `release.yml` versiona y publica; si un push o PR solo modifica documentación o imágenes del README, solo corre el job rápido `tooling` y se omiten automáticamente los builds pesados, Trivy y el `release` (sin generar tag ni nueva imagen en GHCR). Los pull requests nunca corren `release`.
 
 ## Ramas y versiones
 

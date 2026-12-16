@@ -21,6 +21,8 @@ env:
 jobs:
   backend:
     name: Backend
+    needs: tooling
+    if: needs.tooling.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,6 +49,8 @@ jobs:
   # Solo mientras exista la herramienta de migración (se retira en 2.1.0 junto con Mongo).
   migration:
     name: Migración desde Mongo
+    needs: tooling
+    if: needs.tooling.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -75,6 +79,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: tooling
+    if: needs.tooling.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -99,15 +105,34 @@ jobs:
   tooling:
     name: Scripts de release
     runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.gate.outputs.should_release }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --test "scripts/release/*.test.mjs"
+      - id: gate
+        name: ¿Requiere CI completo y release?
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            should=true
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            should=$(node scripts/release/version.mjs should-release --base "${{ github.event.pull_request.base.sha }}")
+          else
+            if [ "$GITHUB_REF_NAME" = "main" ]; then channel=stable; else channel=dev; fi
+            should=$(node scripts/release/version.mjs should-release --channel "$channel" --before "${{ github.event.before }}")
+          fi
+          echo "should_release=$should" >> "$GITHUB_OUTPUT"
+          echo "### Gate de CI/release ($GITHUB_EVENT_NAME): \`$should\`" >> "$GITHUB_STEP_SUMMARY"
 
   images:
     name: Imagen ${{ matrix.component }}
+    needs: tooling
+    if: needs.tooling.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -135,7 +160,7 @@ jobs:
   release:
     name: Versión y publicación
     needs: [backend, migration, frontend, tooling, images]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && needs.tooling.outputs.should_release == 'true'
     permissions:
       contents: write
       packages: write
