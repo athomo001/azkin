@@ -8,6 +8,7 @@
  *   node scripts/release/version.mjs next --channel dev --build 42
  *   node scripts/release/version.mjs apply 1.6.0          # CHANGELOG + package.json
  *   node scripts/release/version.mjs notes 1.6.0          # notas de la versión (del CHANGELOG)
+ *   node scripts/release/version.mjs should-release [--channel stable|dev] [--base <sha>] [--before <sha>]
  *
  * Reglas del salto: `BREAKING CHANGE` o `tipo!:` → mayor; `feat` → menor; el resto → parche.
  * Sin tags previos, la base es la última versión publicada en el CHANGELOG.
@@ -21,8 +22,66 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const CHANGELOG = path.join(ROOT, "CHANGELOG.md");
 const PACKAGES = ["backend/package.json", "frontend/package.json"];
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
+const ZERO_SHA = /^0+$/;
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+
+export function isNonReleaseFile(filePath) {
+  const normalized = String(filePath).replace(/\\/g, "/").replace(/^\.\//, "");
+  if (!normalized) return true;
+  if (normalized.endsWith(".md")) return true;
+  if (normalized.startsWith("docs/")) return true;
+  if (normalized.startsWith("assets/")) return true;
+  if (normalized === "LICENSE" || normalized.startsWith("LICENSE.") || normalized.startsWith("LICENSE-")) return true;
+  if (
+    normalized === ".github/FUNDING.yml" ||
+    normalized.startsWith(".github/ISSUE_TEMPLATE/") ||
+    normalized.startsWith(".github/PULL_REQUEST_TEMPLATE")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isReleaseRequired(changedFiles) {
+  const files = changedFiles.map((f) => f.trim()).filter(Boolean);
+  if (files.length === 0) return false;
+  return files.some((file) => !isNonReleaseFile(file));
+}
+
+function tryGit(...args) {
+  try {
+    return git(...args);
+  } catch {
+    return null;
+  }
+}
+
+function resolveReleaseBase(channel, baseSha, beforeSha) {
+  if (baseSha && !ZERO_SHA.test(baseSha) && tryGit("cat-file", "-e", `${baseSha}^{commit}`) !== null) {
+    return baseSha;
+  }
+  if (channel === "stable") {
+    const tag = lastStableTag();
+    if (tag) return tag;
+  } else {
+    const devOrStableTag = tryGit("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD");
+    if (devOrStableTag) return devOrStableTag;
+  }
+  if (beforeSha && !ZERO_SHA.test(beforeSha) && tryGit("cat-file", "-e", `${beforeSha}^{commit}`) !== null) {
+    return beforeSha;
+  }
+  return null;
+}
+
+export function shouldRelease({ channel = "stable", baseSha, beforeSha } = {}) {
+  const base = resolveReleaseBase(channel, baseSha, beforeSha);
+  if (!base) return true;
+  const diffOutput = tryGit("diff", "--name-only", `${base}..HEAD`);
+  if (diffOutput === null) return true;
+  const files = diffOutput.split(/\r?\n/).filter(Boolean);
+  return isReleaseRequired(files);
+}
 
 function lastStableTag() {
   const tags = git("tag", "--list", "v*", "--sort=-v:refname").split("\n").filter((t) => SEMVER.test(t.slice(1)));
@@ -105,8 +164,14 @@ function main(argv) {
     applyVersion(args[0]);
   } else if (command === "notes") {
     process.stdout.write(`${releaseNotes(args[0])}\n`);
+  } else if (command === "should-release") {
+    const channel = option(args, "--channel") ?? "stable";
+    if (!["stable", "dev"].includes(channel)) throw new Error(`Canal desconocido: ${channel}`);
+    const baseSha = option(args, "--base");
+    const beforeSha = option(args, "--before");
+    process.stdout.write(`${shouldRelease({ channel, baseSha, beforeSha }) ? "true" : "false"}\n`);
   } else {
-    throw new Error("Uso: version.mjs next|apply|notes (ver cabecera del archivo)");
+    throw new Error("Uso: version.mjs next|apply|notes|should-release (ver cabecera del archivo)");
   }
 }
 
