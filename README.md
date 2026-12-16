@@ -53,7 +53,7 @@ Para integrar sistemas externos (Grafana, scripts, CI/CD) sin usar una sesión d
 
 ## ✨ Funcionalidades destacadas
 
-- **Alertas de CVE (nuevo en 2.0):** detecta qué software y versión corre detrás de cada monitor HTTP/SNMP y avisa por correo y por los canales cuando aparece un CVE crítico que lo afecta (NVD, ENISA EUVD, KEV de CISA y OpenCTI opcional). Panel `/security`; se enciende en Ajustes → Seguridad (CVE). Ver [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
+- **Alertas de CVE (nuevo en 2.0):** inventario pasivo del software y versión detrás de cada monitor HTTP/HTTPS y SNMP, cruzado con **NVD**, **ENISA EUVD**, **CISA KEV** y **OpenCTI** opcional. Muestra tanto los hallazgos críticos que superan el umbral CVSS configurable (con alertas por correo, eventos `CVE_CRITICAL` e informes PDF/email) como las vulnerabilidades normales bajo el umbral, con vista de solo lectura para Viewers y opción por sitio para omitir el análisis. Panel `/security`; se configura en **Configuración → Seguridad (CVE)**. Ver [detalle abajo](#-módulo-de-seguridad-cve-detección-pasiva-y-análisis-de-vulnerabilidades) y [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
 - **Estado DEGRADADO y monitoreo adaptativo:** distingue una respuesta lenta o un servicio caído con el host vivo de una caída total, y acelera los chequeos hasta que se recupera.
 - **Notificaciones multicanal:** email, Slack, Discord, Telegram y webhooks, con plantillas por tipo de evento.
 - **Mantenimiento:** ventanas programadas o inmediatas que silencian alertas (todo, un grupo o monitores puntuales) sin dejar de registrar.
@@ -101,6 +101,44 @@ Para integrar sistemas externos (Grafana, scripts, CI/CD) sin usar una sesión d
     </td>
   </tr>
 </table>
+
+### 🔐 Módulo de Seguridad (CVE): detección pasiva y análisis de vulnerabilidades
+
+Sobre tus propios monitores HTTP/HTTPS y SNMP, Azkin construye un inventario de software y cruza sus versiones contra bases públicas de vulnerabilidades, diferenciando entre **alertas críticas** (sobre el umbral CVSS configurado en Ajustes) y **vulnerabilidades normales** (por debajo del umbral, visibles para seguimiento sin generar ruido de alertas).
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/Azkin_10_Seguridad_CVE_resumen.png" alt="Módulo de Seguridad (CVE) — Resumen con servicios de ejemplo" width="100%"/>
+      <br/><strong>Resumen (<code>/security</code>) — servicios de ejemplo (<code>Portal Demo</code> / <code>Tienda Web</code>)</strong><br/>
+      <sub>KPIs ajustados al umbral configurado (<code>≥ 7.0</code>): tabla superior con CVEs críticos/altos sobre el umbral y tabla inferior con todos los CVEs abiertos, incluidos los normales bajo el umbral.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/Azkin_12_Seguridad_Hallazgos.png" alt="Módulo de Seguridad (CVE) — Detalle de Hallazgos" width="100%"/>
+      <br/><strong>Hallazgos (<code>/security</code>) — gestión y evidencia de cada CVE</strong><br/>
+      <sub>Filtros por estado, grupo, score mínimo y catálogo KEV, puntuación CVSS, código <code>EUVD</code>, <code>EPSS</code>, indicador <code>Posible backport</code> y acciones (Marcar visto / Ignorar).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="assets/Azkin_11_Seguridad_Por_sitio.png" alt="Módulo de Seguridad (CVE) — Inventario y hallazgos por sitio" width="75%"/>
+      <br/><strong>Por sitio (<code>/security</code>) — inventario detectado y hallazgos del servicio</strong><br/>
+      <sub>Componentes (<code>AUTO</code> / <code>CONFIRMED</code> / <code>SUGGESTED</code>), evidencia técnica (<code>http_header</code>), alta manual / herencia y toggle para incluir hallazgos bajo el umbral.</sub>
+    </td>
+  </tr>
+</table>
+
+**Qué incluye esta capacidad:**
+- **Detección pasiva programada (cada 24 h) y bajo demanda:** inspecciona cabeceras HTTP, meta tags, comentarios HTML, cookies y hasta 20 recursos JS/CSS (`Range` de primeros bytes), además de `sysDescr` en SNMP v1/v2c.
+- **Gestión de inventario:** clasifica en `AUTO` (versión exacta + CPE resuelto) y `SUGGESTED` (solo producto o sin vendor claro), permite **alta manual**, **heredar componentes de otro sitio** (útil para paneles o servicios internos) y marcar monitores externos con **Omitir análisis CVE**.
+- **Múltiples fuentes y umbral dinámico:** consulta **NVD** (con o sin API key), **ENISA EUVD** (en paralelo o respaldo, añadiendo IDs `EUVD-*`), catálogo **CISA KEV** (explotación activa) y **OpenCTI** opcional; además se puede incluir en los **informes programados (correo/PDF)** filtrando por severidad mínima CVSS y consultarse por **Viewers** en modo solo lectura sobre sus sitios asignados.
+
+**Limitaciones reales a tener en cuenta:**
+- **Es análisis pasivo, no un escáner activo ni pentest:** Azkin no ejecuta ataques, fuzzing, pruebas autenticadas ni escaneo de puertos; solo evalúa software cuyas cabeceras, banners de assets o metadatos sean observables públicamente.
+- **Servidores ocultos detrás de WAF, CDN o proxies:** si el sitio omite la versión en cabeceras/assets (ej. `Server: nginx` sin número, Cloudflare ocultando el origen) o usa componentes de backend que no se exponen al cliente (bases de datos, runtimes, librerías internas), el componente queda como `SUGGESTED` sin versión o requiere **alta manual / herencia** para cruzar CVEs.
+- **Falsos positivos por *backports* de distribuciones Linux:** paquetes mantenidos por Debian/Ubuntu/RHEL suelen corregir vulnerabilidades manteniendo el número de versión original; el cruce por CPE puede reportarlos como vulnerables (`backportPossible`) hasta que el Admin los revise y marque como ignorados con motivo.
+- **Tipos de monitor cubiertos:** la detección automática solo corre en monitores **HTTP/HTTPS** y **SNMP v1/v2c** (no en Ping, TCP/UDP, DNS ni Push pasivo, donde solo aplica carga manual).
+- **Cuotas y alcance de APIs externas:** NVD sin API key limita las consultas a 1 cada 6 segundos (0,6 s con API key); búsquedas muy genéricas en EUVD pueden fallar si superan su límite de paginación cuando falta fabricante. Los avisos obligatorios por correo requieren configurar el **SMTP de Aplicación**.
 
 ### 🎭 Modos Temáticos en acción
 

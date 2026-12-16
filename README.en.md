@@ -52,7 +52,7 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
 
 ## ✨ Key Features
 
-- **CVE alerts (new in 2.0):** detects the software and version behind each HTTP/SNMP monitor and alerts by email and through channels when a critical CVE affects it (NVD, ENISA EUVD, CISA KEV and optional OpenCTI). `/security` panel; enable it in Settings → Security (CVE). See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
+- **CVE alerts (new in 2.0):** passive inventory of the software and version behind each HTTP/HTTPS and SNMP monitor, matched against **NVD**, **ENISA EUVD**, **CISA KEV**, and optional **OpenCTI**. Displays both critical findings above the configurable CVSS threshold (with email alerts, `CVE_CRITICAL` channel events, and optional PDF/email report sections) and normal below-threshold vulnerabilities, with scoped read-only Viewer access and per-monitor opt-out. `/security` panel; configure it in **Settings → Security (CVE)**. See [details below](#-security-cve-module-passive-detection-and-vulnerability-tracking) and [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §15.
 - **DEGRADED status and adaptive monitoring:** tells a slow response, or a down service on a host that is still alive, apart from a full outage, and speeds up checks until it recovers.
 - **Multichannel notifications:** email, Slack, Discord, Telegram and webhooks, with templates per event type.
 - **Maintenance:** scheduled or immediate windows that silence alerts (everything, a group or specific monitors) while still recording.
@@ -100,6 +100,44 @@ To integrate external systems (Grafana, scripts, CI/CD) without using a user ses
     </td>
   </tr>
 </table>
+
+### 🔐 Security (CVE) Module: passive detection and vulnerability tracking
+
+On top of your existing HTTP/HTTPS and SNMP monitors, Azkin builds a software inventory and matches versions against public vulnerability feeds, separating **critical alerts** (at or above the CVSS threshold set in Settings) from **normal vulnerabilities** (below the threshold, kept visible for tracking without triggering alert noise).
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/Azkin_10_Seguridad_CVE_resumen.png" alt="Security (CVE) Module — Overview with example services" width="100%"/>
+      <br/><strong>Overview (<code>/security</code>) — example services (<code>Portal Demo</code> / <code>Tienda Web</code>)</strong><br/>
+      <sub>KPI cards dynamically aligned to the configured threshold (<code>≥ 7.0</code>): top table for critical/high CVEs above the threshold and bottom table for all open CVEs, including normal below-threshold findings.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/Azkin_12_Seguridad_Hallazgos.png" alt="Security (CVE) Module — Findings management" width="100%"/>
+      <br/><strong>Findings (<code>/security</code>) — per-CVE details and triage</strong><br/>
+      <sub>Filters by status, group, minimum score and KEV catalog, CVSS score, <code>EUVD</code> ID, <code>EPSS</code>, <code>Posible backport</code> badge, and triage actions.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="assets/Azkin_11_Seguridad_Por_sitio.png" alt="Security (CVE) Module — Per-site inventory and findings" width="75%"/>
+      <br/><strong>Per site (<code>/security</code>) — software inventory and site findings</strong><br/>
+      <sub>Detected components (<code>AUTO</code> / <code>CONFIRMED</code> / <code>SUGGESTED</code>), technical evidence (<code>http_header</code>), manual/inherited entries, and toggle to show below-threshold findings.</sub>
+    </td>
+  </tr>
+</table>
+
+**What this capability includes:**
+- **Scheduled passive fingerprinting (every 24 h) and on-demand scans:** inspects HTTP headers, meta tags, HTML comments, cookies, and up to 20 JS/CSS assets (small `Range` requests), plus SNMP v1/v2c `sysDescr`.
+- **Inventory management:** classifies entries as `AUTO` (exact version + resolved CPE) or `SUGGESTED` (missing version or unclear vendor), supports **manual entries**, **inheriting components from another monitor**, and **Skip CVE analysis** per external monitor.
+- **Multiple feeds & dynamic threshold:** queries **NVD** (optional API key), **ENISA EUVD** (parallel or fallback, adding `EUVD-*` IDs), **CISA KEV** (active exploitation), and optional **OpenCTI** enrichment; also supports optional **scheduled email/PDF report sections** with their own minimum CVSS score and scoped read-only **Viewer** access.
+
+**Real limitations to keep in mind:**
+- **Passive fingerprinting, not an active scanner or pentest:** Azkin does not perform fuzzing, injection tests, authenticated audits, or port scanning; it only evaluates versions publicly exposed via HTTP headers, asset banners, metadata, cookies, or SNMP `sysDescr`.
+- **Hidden versions behind WAFs, CDNs, or reverse proxies:** if a server hides version numbers (e.g., bare `Server: nginx`, Cloudflare-masked headers) or runs unexposed backend stacks (databases, runtimes, internal packages), components remain `SUGGESTED` without a version or require **manual entry / inheritance**.
+- **Linux distribution backport false positives:** distro-maintained packages (Debian, Ubuntu, RHEL) often patch CVEs without bumping the upstream version number; version/CPE matching can flag those (`backportPossible`) until an Admin reviews and ignores them with a reason.
+- **Covered monitor types:** automatic detection only runs on **HTTP/HTTPS** and **SNMP v1/v2c** monitors (Ping, TCP/UDP, DNS, and Passive Push monitors only support manual component entries).
+- **External API rate limits & pagination:** NVD without an API key is rate-limited to 1 request every 6 s (0.6 s with an API key); overly broad EUVD queries can fail if they exceed its pagination cap when vendor scoping is missing. Mandatory email alerts require configuring the **Application SMTP**.
 
 ### 🎭 Theme Modes in action
 
