@@ -77,9 +77,10 @@ function resolveReleaseBase(channel, baseSha, beforeSha) {
 export function shouldRelease({ channel = "stable", baseSha, beforeSha } = {}) {
   const base = resolveReleaseBase(channel, baseSha, beforeSha);
   if (!base) return true;
-  const diffOutput = tryGit("diff", "--name-only", `${base}..HEAD`);
+  // -z: sin él git escapa los nombres con tildes; --no-renames: mover código a docs/ también cuenta como cambio.
+  const diffOutput = tryGit("diff", "--name-only", "--no-renames", "-z", `${base}..HEAD`);
   if (diffOutput === null) return true;
-  const files = diffOutput.split(/\r?\n/).filter(Boolean);
+  const files = diffOutput.split("\0").filter(Boolean);
   return isReleaseRequired(files);
 }
 
