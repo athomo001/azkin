@@ -27,7 +27,7 @@
 
 > 📚 **Explicacion Coloquial**
 
-## Esta wea está pensada para cachar al tiro el uptime de varias páginas, servicios y redes, ver cuándo algo se cae (downtime), cuánto se demora en responder (latency) y recibir alerts en tiempo real para reaccionar rápido sin andar adivinando qué wea pasó.
+## está pensada para ver el  uptime de varias páginas, servicios y redes, ver  caidas  (downtime), cuánto se demora en responder (latency)  y si se puede sus vulnes  si las web' comentan la version  en su cabezeras
 
 La plataforma soporta múltiples tipos de verificación:
 

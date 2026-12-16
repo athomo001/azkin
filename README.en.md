@@ -26,7 +26,7 @@
 
 > 📚 **Plain-language explanation**
 
-## This thing is built to instantly track the uptime of multiple pages, services and networks, see when something goes down (downtime), how long it takes to respond (latency), and get real-time alerts so you can react fast without guessing what went wrong.
+## está pensada para ver el  uptime de varias páginas, servicios y redes, ver  caidas  (downtime), cuánto se demora en responder (latency)  y si se puede sus vulnes  si las web' comentan la version  en su cabezeras.
 
 The platform supports multiple types of checks:
 
