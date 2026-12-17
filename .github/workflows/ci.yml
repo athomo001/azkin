@@ -146,6 +146,7 @@ jobs:
           context: ${{ matrix.component }}
           load: true
           tags: azkin-${{ matrix.component }}:ci
+          build-args: OS_PATCH_SEED=${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
       - name: Vulnerabilidades de la imagen (Trivy)

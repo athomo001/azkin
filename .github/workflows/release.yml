@@ -116,7 +116,9 @@ jobs:
           provenance: true
           sbom: true
           tags: ${{ steps.tags.outputs.tags }}
-          build-args: APP_VERSION=${{ needs.version.outputs.version }}
+          build-args: |
+            APP_VERSION=${{ needs.version.outputs.version }}
+            OS_PATCH_SEED=${{ github.run_id }}-${{ github.run_attempt }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.version.outputs.sha }}
