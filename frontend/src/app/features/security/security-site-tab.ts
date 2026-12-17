@@ -16,17 +16,20 @@ import { FormsModule } from '@angular/forms';
 import { IMonitor } from '../../core/services/monitor.service';
 import {
   ComponentKind,
+  IMonitorFingerprint,
   IMonitorInventory,
   VulnerabilityService,
 } from '../../core/services/vulnerability.service';
 import { ToastService } from '../../core/services/toast.service';
 import { LanguageService } from '../../core/services/language.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { CdnVulnWarningComponent } from '../../shared/components/cdn-vuln-warning';
+import { EdgeProviderIconComponent } from '../dashboard/edge-provider-icon';
 
 @Component({
   selector: 'app-security-site-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CdnVulnWarningComponent, EdgeProviderIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6">
@@ -134,6 +137,13 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
           </div>
         }
 
+        @if (selectedMonitor()?.type === 'http' && !selectedMonitor()?.skipCveAnalysis) {
+          <app-cdn-vuln-warning
+            [provider]="effectiveEdgeProvider(inv)"
+            [wafBlocked]="isWafBlocked(inv.fingerprint)"
+          />
+        }
+
         <!-- Componentes del sitio con evidencia e historial -->
         <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl overflow-hidden">
           <div class="px-5 py-3 border-b border-zinc-850">
@@ -234,6 +244,15 @@ import { extractApiErrorMessage } from '../../core/utils/api-error.util';
               @if (findingsBelow().length > 0) {
                 Sin hallazgos ≥ {{ scoreThreshold().toFixed(1) }} (hay
                 {{ findingsBelow().length }} por debajo del umbral).
+              } @else if (effectiveEdgeProvider(inv); as edge) {
+                <span class="inline-flex flex-wrap items-center justify-center gap-1.5 text-amber-200/95">
+                  <span>Sin hallazgos registrados para este monitor, el motivo podría ser un CDN / WAF entremedio</span>
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-950/90 border border-amber-400/50 font-black text-white">
+                    <app-edge-provider-icon [provider]="edge" size="sm" />
+                    <span>{{ edge }}</span>
+                  </span>
+                  <span>el cual oculta versiones o tendría alguna configuración que niega estas solicitudes.</span>
+                </span>
               } @else {
                 Sin hallazgos registrados para este monitor.
               }
@@ -555,6 +574,14 @@ export class SecuritySiteTabComponent {
         error: (err) =>
           this.toast.show(extractApiErrorMessage(err, 'Error al agregar componente.')),
       });
+  }
+
+  effectiveEdgeProvider(inv: IMonitorInventory): string | null {
+    return this.selectedMonitor()?.edgeProtection ?? inv.fingerprint?.lastPlatform ?? null;
+  }
+
+  isWafBlocked(fp: IMonitorFingerprint | null): boolean {
+    return Boolean(fp?.lastError && /waf|bloqueó|retos|challenge/i.test(fp.lastError));
   }
 
   submitInherit(): void {

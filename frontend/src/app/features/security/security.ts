@@ -216,6 +216,8 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
                 [groups]="groupNames()"
                 [openCtiUrl]="openCtiUrl()"
                 [readOnly]="!authService.isAdmin()"
+                [edgeSitesCount]="edgeSitesCount()"
+                [edgeProviders]="edgeProviders()"
                 (changed)="refreshSummary()"
               />
             }
@@ -223,6 +225,8 @@ type SecurityTab = 'summary' | 'findings' | 'inventory' | 'site';
               <app-security-inventory-tab
                 [groups]="groupNames()"
                 [readOnly]="!authService.isAdmin()"
+                [edgeSitesCount]="edgeSitesCount()"
+                [edgeProviders]="edgeProviders()"
                 (changed)="refreshSummary()"
               />
             }
@@ -278,6 +282,25 @@ export class SecurityComponent implements OnInit {
       ),
     ].sort(),
   );
+
+  readonly edgeSitesCount = computed(() => {
+    const summaryCount = this.vulnService.summary()?.detection?.edgeSitesCount ?? 0;
+    const liveCount = this.monitorService
+      .monitors()
+      .filter((m) => m.isActive && m.type === 'http' && !m.skipCveAnalysis && !!m.edgeProtection)
+      .length;
+    return Math.max(summaryCount, liveCount);
+  });
+
+  readonly edgeProviders = computed(() => {
+    const set = new Set<string>(this.vulnService.summary()?.detection?.edgeProviders ?? []);
+    for (const m of this.monitorService.monitors()) {
+      if (m.isActive && m.type === 'http' && !m.skipCveAnalysis && m.edgeProtection) {
+        set.add(m.edgeProtection);
+      }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  });
 
   ngOnInit(): void {
     // Suscrito, no `snapshot`: un enlace a /security con otros parámetros (o atrás/adelante en

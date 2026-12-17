@@ -19,6 +19,7 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { cvssBadgeClass, vulnerabilityUrl } from '../../core/utils/cvss.util';
+import { CdnVulnWarningComponent } from '../../shared/components/cdn-vuln-warning';
 
 interface GroupedCveFindings {
   cveId: string;
@@ -37,7 +38,7 @@ interface GroupedCveFindings {
 @Component({
   selector: 'app-security-findings-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CdnVulnWarningComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -134,6 +135,12 @@ interface GroupedCveFindings {
           </button>
         </div>
       </div>
+
+      <!-- Advertencia CDN / WAF / Proxy -->
+      <app-cdn-vuln-warning
+        [edgeSitesCount]="edgeSitesCount()"
+        [edgeProviders]="edgeProviders()"
+      />
 
       <!-- Lista agrupada por CVE -->
       @if (isLoading()) {
@@ -348,6 +355,8 @@ export class SecurityFindingsTabComponent {
   readonly groups = input<string[]>([]);
   readonly openCtiUrl = input<string | null>(null);
   readonly readOnly = input<boolean>(false);
+  readonly edgeSitesCount = input<number>(0);
+  readonly edgeProviders = input<string[]>([]);
   readonly changed = output<void>();
 
   readonly findings = signal<IFindingView[]>([]);

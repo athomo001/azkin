@@ -80,6 +80,7 @@ export function toMonitorResponse(monitor: IMonitor & Partial<HeartbeatSummary>,
     certExpiry: monitor.certExpiry ?? null,
     certExpiryAt: monitor.certExpiryAt ? monitor.certExpiryAt.toISOString() : null,
     domainExpiry: monitor.domainExpiry ?? null,
+    ...(monitor.edgeProtection ? { edgeProtection: monitor.edgeProtection } : {}),
     isLocalNetworkDown: monitor.isLocalNetworkDown ?? false,
 
     // Todos los roles ven la etiqueta DEBUG; el detalle (trazas) es solo para Admin.

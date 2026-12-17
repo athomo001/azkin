@@ -16,6 +16,7 @@ interface FingerprintRow {
   last_duration_ms: number | null;
   last_error: string | null;
   requests_made: number;
+  last_platform: string | null;
 }
 
 function toDomain(row: FingerprintRow): IMonitorFingerprint {
@@ -26,6 +27,7 @@ function toDomain(row: FingerprintRow): IMonitorFingerprint {
     lastDurationMs: row.last_duration_ms,
     lastError: row.last_error,
     requestsMade: row.requests_made,
+    lastPlatform: row.last_platform ?? null,
   };
 }
 
@@ -76,13 +78,14 @@ export class SqliteMonitorFingerprintRepository implements IMonitorFingerprintRe
 
   async recordRun(monitorId: string, record: FingerprintRunRecord): Promise<void> {
     this.db.run(
-      `UPDATE monitor_fingerprints SET last_run_at = ?, last_duration_ms = ?, last_error = ?, requests_made = ?, updated_at = ?
+      `UPDATE monitor_fingerprints SET last_run_at = ?, last_duration_ms = ?, last_error = ?, requests_made = ?, last_platform = ?, updated_at = ?
         WHERE monitor_id = ?`,
       [
         record.ranAt.getTime(),
         Math.max(0, Math.round(record.durationMs)),
         record.error ? record.error.slice(0, MAX_ERROR_LENGTH) : null,
         Math.max(0, record.requestsMade),
+        record.platform ?? null,
         this.now(),
         requireId(monitorId, "monitorId"),
       ],

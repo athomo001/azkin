@@ -32,6 +32,7 @@ interface HeartbeatRow {
   cert_expiry: number | null;
   cert_expiry_at: number | null;
   domain_expiry: number | null;
+  edge_protection: string | null;
   is_local_network_down: number;
   debug: number;
   error_code: string | null;
@@ -46,6 +47,7 @@ interface SummaryRow {
   cert_expiry: number | null;
   cert_expiry_at: number | null;
   domain_expiry: number | null;
+  edge_protection: string | null;
   is_local_network_down: number | null;
   total: number | null;
   ups: number | null;
@@ -53,7 +55,7 @@ interface SummaryRow {
 
 /** Columnas de heartbeats más el ID del monitor (series.ref_id). */
 const HEARTBEAT_COLUMNS = `s.ref_id, h.ts, h.status, h.ping, h.msg, h.cert_expiry, h.cert_expiry_at, h.domain_expiry,
-  h.is_local_network_down, h.debug, h.error_code`;
+  h.edge_protection, h.is_local_network_down, h.debug, h.error_code`;
 
 /** Series de los monitores pedidos (parámetro `:ids`, arreglo JSON de IDs normalizados). */
 const REQUESTED_SERIES = "series s JOIN (SELECT DISTINCT value AS ref_id FROM json_each(:ids)) r ON r.ref_id = s.ref_id";
@@ -72,8 +74,8 @@ export class SqliteHeartbeatRepository implements IHeartbeatRepository {
       const base = beat.timestamp.getTime();
       for (let shift = 0; shift <= MAX_TS_COLLISION_RETRIES; shift++) {
         const { changes } = this.db.run(
-          `INSERT INTO heartbeats (series_key, ts, status, ping, msg, cert_expiry, cert_expiry_at, domain_expiry, is_local_network_down, debug, error_code)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO heartbeats (series_key, ts, status, ping, msg, cert_expiry, cert_expiry_at, domain_expiry, edge_protection, is_local_network_down, debug, error_code)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (series_key, ts) DO NOTHING`,
           [
             seriesKey,
@@ -84,6 +86,7 @@ export class SqliteHeartbeatRepository implements IHeartbeatRepository {
             roundOrNull(beat.certExpiry),
             toMs(beat.certExpiryAt),
             roundOrNull(beat.domainExpiry),
+            beat.edgeProtection ?? null,
             toBool(beat.isLocalNetworkDown ?? false),
             toBool(beat.debug ?? false),
             beat.errorCode ?? null,
@@ -160,7 +163,7 @@ export class SqliteHeartbeatRepository implements IHeartbeatRepository {
     const rows = new Map<string, SummaryRow>();
     if (requested.size > 0) {
       const found = this.db.all<SummaryRow>(
-        `SELECT s.ref_id, h.ts, h.status, h.ping, h.msg, h.cert_expiry, h.cert_expiry_at, h.domain_expiry, h.is_local_network_down,
+        `SELECT s.ref_id, h.ts, h.status, h.ping, h.msg, h.cert_expiry, h.cert_expiry_at, h.domain_expiry, h.edge_protection, h.is_local_network_down,
                 agg.total, agg.ups
          FROM ${REQUESTED_SERIES}
          LEFT JOIN heartbeats h
@@ -260,6 +263,7 @@ function toHeartbeat(row: HeartbeatRow): IHeartbeat {
     certExpiry: row.cert_expiry,
     certExpiryAt: fromMs(row.cert_expiry_at),
     domainExpiry: row.domain_expiry,
+    edgeProtection: row.edge_protection ?? null,
     isLocalNetworkDown: fromBool(row.is_local_network_down),
     debug: fromBool(row.debug),
     errorCode: row.error_code,
@@ -278,6 +282,7 @@ function toSummary(row: SummaryRow): HeartbeatSummary {
     certExpiry: row.cert_expiry,
     certExpiryAt: fromMs(row.cert_expiry_at),
     domainExpiry: row.domain_expiry,
+    edgeProtection: row.edge_protection ?? null,
     isLocalNetworkDown: fromBool(row.is_local_network_down ?? 0),
   };
 }
@@ -292,6 +297,7 @@ function emptySummary(): HeartbeatSummary {
     certExpiry: null,
     certExpiryAt: null,
     domainExpiry: null,
+    edgeProtection: null,
     isLocalNetworkDown: false,
   };
 }

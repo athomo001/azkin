@@ -20,7 +20,6 @@
 
 ---
 
-
 ## 🚀 Descripción General
 
 **Azkin** es una solución para el monitoreo de disponibilidad, integridad y rendimiento de servicios web y redes en tiempo real.
@@ -44,8 +43,6 @@ Para conocer el diseño detallado de la arquitectura de Clean Architecture, el f
 Para integrar sistemas externos (Grafana, scripts, CI/CD) sin usar una sesión de usuario, consulta la [Documentación de la API Pública](./docs/api-publica.md).
 
 > ⚠️ **Estado: Beta.** Azkin está en desarrollo activo. Las funcionalidades principales operan de forma estable en uso diario, pero todavía faltan por probar en profundidad: casos límite de los distintos tipos de monitor (SNMP, Push Pasivo, DNS), volúmenes altos de monitores concurrentes, y varios flujos de administración (Viewers, respaldos, TLS) bajo condiciones reales de producción. Backend y frontend tienen tests automatizados (`node:test` y Vitest) que corren en la CI en cada push. Repórtanos cualquier bug que encuentres.
->
-> 🚧 **Nuevo en 2.0, en validación:** la base pasa de MongoDB a SQLite (sin contenedor de base de datos; migración guiada desde 1.x) y llegan las alertas de CVE. Probado con la suite completa, un laboratorio de federación con 1.6.0 y 2.0 mezcladas y una migración real; pendiente de las instancias de producción.
 >
 > 🚧 **Recién implementado, en validación:** federación de hasta 5 instancias Azkin independientes en distintas ubicaciones geográficas (enrollment por token, comunicación mTLS por certificado autofirmado, sondeo periódico y vista "Por región/Combinado"), para comparar el estado de un mismo servicio visto desde varias regiones sin depender de un servidor central. Verificado end-to-end en local; pendiente de uso en producción real. Detalle en [ISSUES.md](./ISSUES.md), y [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) §14.
 
@@ -129,16 +126,30 @@ Sobre tus propios monitores HTTP/HTTPS y SNMP, Azkin construye un inventario de 
 </table>
 
 **Qué incluye esta capacidad:**
+
 - **Detección pasiva programada (cada 24 h) y bajo demanda:** inspecciona cabeceras HTTP, meta tags, comentarios HTML, cookies y hasta 20 recursos JS/CSS (`Range` de primeros bytes), además de `sysDescr` en SNMP v1/v2c.
 - **Gestión de inventario:** clasifica en `AUTO` (versión exacta + CPE resuelto) y `SUGGESTED` (solo producto o sin vendor claro), permite **alta manual**, **heredar componentes de otro sitio** (útil para paneles o servicios internos) y marcar monitores externos con **Omitir análisis CVE**.
 - **Múltiples fuentes y umbral dinámico:** consulta **NVD** (con o sin API key), **ENISA EUVD** (en paralelo o respaldo, añadiendo IDs `EUVD-*`), catálogo **CISA KEV** (explotación activa) y **OpenCTI** opcional; además se puede incluir en los **informes programados (correo/PDF)** filtrando por severidad mínima CVSS y consultarse por **Viewers** en modo solo lectura sobre sus sitios asignados.
 
 **Limitaciones reales a tener en cuenta:**
+
 - **Es análisis pasivo, no un escáner activo ni pentest:** Azkin no ejecuta ataques, fuzzing, pruebas autenticadas ni escaneo de puertos; solo evalúa software cuyas cabeceras, banners de assets o metadatos sean observables públicamente.
 - **Servidores ocultos detrás de WAF, CDN o proxies:** si el sitio omite la versión en cabeceras/assets (ej. `Server: nginx` sin número, Cloudflare ocultando el origen) o usa componentes de backend que no se exponen al cliente (bases de datos, runtimes, librerías internas), el componente queda como `SUGGESTED` sin versión o requiere **alta manual / herencia** para cruzar CVEs.
 - **Falsos positivos por *backports* de distribuciones Linux:** paquetes mantenidos por Debian/Ubuntu/RHEL suelen corregir vulnerabilidades manteniendo el número de versión original; el cruce por CPE puede reportarlos como vulnerables (`backportPossible`) hasta que el Admin los revise y marque como ignorados con motivo.
 - **Tipos de monitor cubiertos:** la detección automática solo corre en monitores **HTTP/HTTPS** y **SNMP v1/v2c** (no en Ping, TCP/UDP, DNS ni Push pasivo, donde solo aplica carga manual).
 - **Cuotas y alcance de APIs externas:** NVD sin API key limita las consultas a 1 cada 6 segundos (0,6 s con API key); búsquedas muy genéricas en EUVD pueden fallar si superan su límite de paginación cuando falta fabricante. Los avisos obligatorios por correo requieren configurar el **SMTP de Aplicación**.
+
+> [!WARNING]
+> **¿Tu web aparece sin vulnerabilidades (`0` CVEs) y pasa por un CDN o WAF?**
+>
+> **Que Azkin muestre `0` CVEs no garantiza que el servidor esté libre de fallos si hay un intermediario delante.** Redes como **Cloudflare, Akamai, Amazon CloudFront, Imperva, Sucuri, Fastly o Vercel** reemplazan cabeceras del origen (`Server`), cachean respuestas sin metadatos o bloquean peticiones automatizadas con retos anti-bot (`HTTP 403/429/503`). Sin versión visible, Azkin **no puede cruzar CVEs** y el propio detalle del monitor te avisará indicando el CDN detectado.
+>
+> **Si quieres que Azkin detecte las versiones desde Internet, la pelota está del lado de tu CDN/WAF:**
+> - **Lista blanca por IP:** agrega la IP pública de tu servidor Azkin en la *whitelist* / regla **Skip** del WAF (Cloudflare Custom Rules, Akamai Bot Manager, AWS WAF, etc.) para omitir retos anti-bot y bloqueo de inspección.
+> - **Regla por cabecera secreta:** configura en tu CDN una excepción para una cabecera privada (ej. `X-Azkin-Check: <secreto>`) e inclúyela en **Cabeceras HTTP** al editar el monitor en Azkin.
+> - **Exposición de cabeceras:** si el proxy/CDN elimina cabeceras de versión o reescribe `Server`, deberás permitirlas hacia tu monitor (o aceptar que no habrá detección pasiva externa).
+>
+> **Alternativa segura sin exponer versiones públicas:** apunta un monitor a la **URL interna directa** del servicio y usa **Heredar de otro sitio** en `Seguridad (CVE) → Por sitio`, o carga el stack con **+ Alta manual**.
 
 ### 🎭 Modos Temáticos en acción
 
@@ -187,9 +198,9 @@ Calculados a partir de la arquitectura real del proyecto (2 contenedores: `azkin
 | Software          | Docker Engine 24+ y Docker Compose v2                                                                                       | Docker Engine 24+ y Docker Compose v2                                                 |
 | Escala soportada  | ~20-30 monitores, intervalo ≥ 60 s, un Admin                                                                                | Decenas-cientos de monitores, concurrencia por defecto (`AZKIN_CHECK_CONCURRENCY=50`) |
 
-**Notas técnicas** (medido el 2026-12-13 sobre una instancia 2.0 con 21 monitores y las alertas de CVE encendidas):
+**Notas técnicas** (medido sobre una instancia real con 21 monitores y las alertas de CVE encendidas):
 
-- **Menos que 1.x:** sin el contenedor de MongoDB, los límites del compose suman 1,25 GB (backend 1 GB, frontend 256 MB), frente a ~3,25 GB en 1.x. En reposo el backend usa ~76 MB y el frontend ~17 MB.
+- **Consumo contenido:** los límites del compose suman 1,25 GB (backend 1 GB, frontend 256 MB). En reposo el backend usa ~76 MB y el frontend ~17 MB.
 - Las 2 imágenes se descargan en ~100 MB comprimidos (`azkin-backend` ~72 MB, `azkin-frontend` ~29 MB) y ocupan ~430 MB descomprimidas.
 - La base es un archivo SQLite en `data/sqlite` (disco local; nunca NFS/SMB), con una copia diaria en `data/sqlite/backups` (7 por defecto, `AZKIN_DB_BACKUP_KEEP`). Cada heartbeat ocupa ~80 bytes: 100 monitores cada 60 s son ~350 MB a los 30 días, ~2,8 GB contando las 7 copias.
 - Cada monitor Ping lanza un subproceso `ping` nativo por chequeo, y el motor corre hasta 50 chequeos en paralelo por defecto — ahí está el grueso del consumo de CPU, no en el proceso Node en sí. Las alertas de CVE suman poco: la detección corre una vez al día por monitor y la revisión de CVEs cada 2 h.
@@ -210,7 +221,7 @@ Calculados a partir de la arquitectura real del proyecto (2 contenedores: `azkin
 
 | Documento                                                  | Contenido                                                                                                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [docs/instalacion-docker.md](./docs/instalacion-docker.md) | Manual de instalación con Docker: variables de entorno, producción, desarrollo con hot-reload, HTTPS (terminado en nginx), actualizar de 1.x a 2.0 (MongoDB → SQLite), respaldos, requisitos de red, problemas frecuentes. |
+| [docs/instalacion-docker.md](./docs/instalacion-docker.md) | Manual de instalación con Docker: variables de entorno, producción, desarrollo con hot-reload, HTTPS (terminado en nginx), respaldos, requisitos de red, problemas frecuentes. |
 | [docs/publicacion-versiones.md](./docs/publicacion-versiones.md) | CI, versionado automático (`main` estable, `develop` de prueba) e imágenes publicadas en GHCR. |
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)             | Clean Architecture, bypass de Cloudflare WAF, Modos Temáticos, persistencia SQLite, autenticación, API pública, auditoría, federación, alertas de CVE. |
 | [docs/api-publica.md](./docs/api-publica.md)               | Autenticación por `X-API-Key`, endpoints disponibles, gestión de keys, ejemplos `curl`.                                                       |
@@ -225,22 +236,20 @@ Calculados a partir de la arquitectura real del proyecto (2 contenedores: `azkin
 
 La plataforma está completamente containerizada: `azkin-front` (nginx) y `azkin-back` (API y motor de monitoreo, con la base SQLite en `data/sqlite`), conectados por una red Docker dedicada (`azkin-network`). No hay servidor de base de datos aparte.
 
-**¿Vienes de Azkin 1.x (MongoDB)?** Antes de levantar 2.0 hay que migrar los datos: sigue [«Actualizar de 1.x a 2.0»](./docs/instalacion-docker.md#7b-actualizar-de-1x-a-20-mongodb--sqlite). Si arrancas 2.0 sin migrar, el backend se detiene con un aviso en vez de arrancar vacío.
-
 ```bash
 cp .env.example .env        # ajusta credenciales antes de levantar el entorno
 
 # Producción con las imágenes publicadas en GHCR (versión según AZKIN_VERSION del .env)
 docker compose pull && docker compose up -d
 
-# Producción construyendo las imágenes en el servidor desde el código fuente
-docker compose build --no-cache && docker compose up -d
+# Producción construyendo desde código fuente local (SIN `pull`, para cambios propios o aún no publicados en GHCR)
+docker compose build --no-cache && docker compose up -d --force-recreate
 
 # Desarrollo con hot-reload (Web en :4200)
 docker compose -f compose.dev.yaml build --no-cache && docker compose -f compose.dev.yaml up -d
 ```
 
-Guía completa (variables de entorno, verificación, HTTPS, respaldos, problemas frecuentes) en [`docs/instalacion-docker.md`](./docs/instalacion-docker.md).
+> ⚠️ Si modificaste el código o compilas desde fuente, **no corras `docker compose pull`** porque sobrescribe tu compilación local con la imagen de GHCR. Guía completa (variables de entorno, compilación local, verificación, HTTPS, respaldos, problemas frecuentes) en [`docs/instalacion-docker.md`](./docs/instalacion-docker.md).
 
 ---
 
@@ -248,7 +257,7 @@ Guía completa (variables de entorno, verificación, HTTPS, respaldos, problemas
 
 Este espacio está configurado bajo estándares de seguridad estrictos y es utilizado exclusivamente para monitoreo autorizado y auditorías de seguridad perimetral y disponibilidad de red.
 
-_Diseñado bajo principios de Clean Architecture y Spec-Driven Development._
+*Diseñado bajo principios de Clean Architecture y Spec-Driven Development.*
 
 ---
 
@@ -272,17 +281,10 @@ git tag -n
 git show v2.0.0
 
 # comparar dos versiones
-git diff v1.6.0..v2.0.0
+git diff v2.0.0..v2.1.0
 ```
 
 Relación recomendada entre artefactos:
 
 - Cada release en `CHANGELOG.md` debe tener su tag Git correspondiente.
 - Si se publican imágenes Docker, usar el mismo tag de versión (por ejemplo `2.0.0`) para mantener trazabilidad.
-
-### Línea 1.x (MongoDB)
-
-Desde 2.0.0 Azkin usa SQLite. La última versión con MongoDB, 1.6.0, queda en la rama
-[`release/1.x`](https://github.com/athomo001/azkin/tree/release/1.x) y en el tag `v1.6.0` (imágenes `ghcr.io/athomo001/azkin-*:1.6.0`). Esa rama no recibe
-funciones nuevas. Para pasar de 1.x a 2.0 hay que migrar los datos una vez: ver
-[`docs/instalacion-docker.md`](./docs/instalacion-docker.md) §7b.

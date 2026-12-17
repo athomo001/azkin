@@ -106,6 +106,27 @@ test("Vercel 429 (rate limit del edge) se reporta como UP, no como caída", asyn
   assert.match(result.msg ?? "", /Vercel Edge - 429/);
 });
 
+test("Akamai 403 (challenge WAF / Bot Manager) se reporta como UP, no como caída", async () => {
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
+  const result = await withMockedResponse(
+    403,
+    { server: "AkamaiGHost", "x-akamai-transformed": "9 1234 0 pmb=mRUM,1" },
+    () => checker.check(makeMonitor()),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.edgeProtection, "Akamai");
+  assert.match(result.msg ?? "", /Akamai WAF - 403/);
+});
+
+test("Akamai 502 sí se reporta como DOWN", async () => {
+  const checker = new HttpChecker(undefined, getGlobalDispatcher);
+  const result = await withMockedResponse(502, { server: "AkamaiGHost" }, () =>
+    checker.check(makeMonitor()),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.edgeProtection, "Akamai");
+});
+
 test("un 500 sin headers de Cloudflare/Vercel se reporta como caída normal", async () => {
   const checker = new HttpChecker(undefined, getGlobalDispatcher);
   const result = await withMockedResponse(500, {}, () => checker.check(makeMonitor()));

@@ -15,6 +15,7 @@ export interface HeartbeatSummary {
   certExpiry?: number | null;
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
+  edgeProtection?: string | null;
   isLocalNetworkDown?: boolean;
 }
 

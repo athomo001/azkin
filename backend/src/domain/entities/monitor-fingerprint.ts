@@ -11,6 +11,8 @@ export interface IMonitorFingerprint {
   lastError: string | null;
   /** Peticiones de la última corrida (máx. 1 + recursos). */
   requestsMade: number;
+  /** Proxy/CDN detectado (p. ej. `cloudflare`, `vercel`) si oculta el origen. */
+  lastPlatform?: string | null;
 }
 
 /** Tipos de monitor con detección automática (§3.1 y §3.2); el resto se carga a mano (§3.3). */

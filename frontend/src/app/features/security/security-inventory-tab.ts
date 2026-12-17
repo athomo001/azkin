@@ -13,6 +13,7 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { CdnVulnWarningComponent } from '../../shared/components/cdn-vuln-warning';
 
 interface GroupedInventoryItem {
   key: string;
@@ -27,7 +28,7 @@ interface GroupedInventoryItem {
 @Component({
   selector: 'app-security-inventory-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CdnVulnWarningComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-4">
@@ -98,6 +99,12 @@ interface GroupedInventoryItem {
           </button>
         </div>
       </div>
+
+      <!-- Advertencia CDN / WAF / Proxy -->
+      <app-cdn-vuln-warning
+        [edgeSitesCount]="edgeSitesCount()"
+        [edgeProviders]="edgeProviders()"
+      />
 
       @if (isLoading()) {
         <div class="p-8 text-center text-xs text-zinc-500">Cargando inventario...</div>
@@ -264,6 +271,8 @@ export class SecurityInventoryTabComponent {
 
   readonly groups = input<string[]>([]);
   readonly readOnly = input<boolean>(false);
+  readonly edgeSitesCount = input<number>(0);
+  readonly edgeProviders = input<string[]>([]);
   readonly changed = output<void>();
 
   readonly components = signal<IMonitorComponentView[]>([]);

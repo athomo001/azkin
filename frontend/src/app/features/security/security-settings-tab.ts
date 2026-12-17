@@ -12,14 +12,16 @@ import {
 } from '../../core/services/vulnerability.service';
 import { ToastService } from '../../core/services/toast.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
+import { CdnVulnWarningComponent } from '../../shared/components/cdn-vuln-warning';
 
 @Component({
   selector: 'app-security-settings-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CdnVulnWarningComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="space-y-6 max-w-4xl">
+      <app-cdn-vuln-warning />
       <!-- Ajustes generales y frecuencias -->
       <div class="bg-zinc-900/20 border border-zinc-800/80 rounded-xl p-6 space-y-5">
         <div class="flex items-center justify-between gap-4 border-b border-zinc-850 pb-4">

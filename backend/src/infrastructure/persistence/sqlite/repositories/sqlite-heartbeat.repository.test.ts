@@ -33,13 +33,13 @@ async function withRepo(fn: (repo: SqliteHeartbeatRepository, db: SqliteDb, cloc
 test("heartbeats: guardar ida y vuelta con todos los campos, y una serie por monitor", async () => {
   await withRepo(async (repo, db) => {
     await repo.save(beat(A.toUpperCase(), NOW - MIN, MonitorStatus.UP, {
-      ping: 12.6, certExpiry: 30, certExpiryAt: new Date(NOW + 30 * 24 * HOUR), domainExpiry: 200, isLocalNetworkDown: true, debug: true, errorCode: "TLS",
+      ping: 12.6, certExpiry: 30, certExpiryAt: new Date(NOW + 30 * 24 * HOUR), domainExpiry: 200, edgeProtection: "Akamai", isLocalNetworkDown: true, debug: true, errorCode: "TLS",
     }));
     await repo.save(beat(A, NOW - 30_000, MonitorStatus.DOWN));
     const [first, second] = await repo.findLast24h(A);
     assert.deepEqual(first, {
       monitorId: A, timestamp: new Date(NOW - MIN), status: MonitorStatus.UP, ping: 13, msg: "200 - OK", certExpiry: 30,
-      certExpiryAt: new Date(NOW + 30 * 24 * HOUR), domainExpiry: 200, isLocalNetworkDown: true, debug: true, errorCode: "TLS",
+      certExpiryAt: new Date(NOW + 30 * 24 * HOUR), domainExpiry: 200, edgeProtection: "Akamai", isLocalNetworkDown: true, debug: true, errorCode: "TLS",
     });
     assert.equal(second.status, MonitorStatus.DOWN);
     assert.equal(second.certExpiryAt, null);
@@ -95,7 +95,7 @@ test("heartbeats: resumen con último estado y uptime 24 h (sin mantenimiento, p
     await repo.save(beat(A, NOW - 3 * HOUR, MonitorStatus.MAINTENANCE));
     await repo.save(beat(A, NOW - 2 * HOUR, MonitorStatus.PENDING));
     await repo.save(beat(A, NOW - 90 * MIN, MonitorStatus.DOWN, { debug: true }));
-    await repo.save(beat(A, NOW - HOUR, MonitorStatus.DOWN, { msg: "502 Bad Gateway", certExpiry: 10, domainExpiry: 99 }));
+    await repo.save(beat(A, NOW - HOUR, MonitorStatus.DOWN, { msg: "502 Bad Gateway", certExpiry: 10, domainExpiry: 99, edgeProtection: "Cloudflare" }));
     // B: último beat de hace 2 días → uptime sin datos recientes = 1.
     await repo.save(beat(B, NOW - 2 * 24 * HOUR, MonitorStatus.UP));
 
@@ -103,14 +103,14 @@ test("heartbeats: resumen con último estado y uptime 24 h (sin mantenimiento, p
     assert.deepEqual(Object.keys(summaries).sort(), [A.toUpperCase(), B, NEVER].sort());
     assert.deepEqual(summaries[A.toUpperCase()], {
       lastStatus: MonitorStatus.DOWN, lastPing: null, uptime24h: (2 + 0.5) / 4, lastErrorMsg: "502 Bad Gateway",
-      lastCheckedAt: new Date(NOW - HOUR), certExpiry: 10, certExpiryAt: null, domainExpiry: 99, isLocalNetworkDown: false,
+      lastCheckedAt: new Date(NOW - HOUR), certExpiry: 10, certExpiryAt: null, domainExpiry: 99, edgeProtection: "Cloudflare", isLocalNetworkDown: false,
     });
     assert.equal(summaries[B].uptime24h, 1);
     assert.equal(summaries[B].lastStatus, MonitorStatus.UP);
     assert.equal(summaries[B].lastErrorMsg, null);
     assert.deepEqual(summaries[NEVER], {
       lastStatus: MonitorStatus.PENDING, lastPing: null, uptime24h: null, lastErrorMsg: null, lastCheckedAt: null,
-      certExpiry: null, certExpiryAt: null, domainExpiry: null, isLocalNetworkDown: false,
+      certExpiry: null, certExpiryAt: null, domainExpiry: null, edgeProtection: null, isLocalNetworkDown: false,
     });
     assert.deepEqual(await repo.getSummaries([]), {});
   });

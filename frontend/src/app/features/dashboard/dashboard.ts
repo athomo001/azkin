@@ -55,6 +55,7 @@ import { FederatedComparisonComponent } from '../../shared/components/federated-
 import { CheckNowModalComponent } from '../../shared/components/check-now-modal';
 import { ERROR_CODE_HINTS } from '../../core/utils/debug-trace.util';
 import { ChartRunnersOverlay, RunnerInput } from './chart-runners-overlay';
+import { EdgeProviderIconComponent } from './edge-provider-icon';
 import {
   TooltipParam,
   isLocalNetworkDownPoint,
@@ -88,6 +89,7 @@ interface SelectedGroup {
     ConfirmModalComponent,
     ToastComponent,
     DashboardNavbarComponent,
+    EdgeProviderIconComponent,
     MonitorFormComponent,
     GroupBulkEditComponent,
     BadgeStatusComponent,
@@ -531,6 +533,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const activeComponents = inv.components.filter(
       (c) => c.status !== 'ignored' && c.status !== 'gone',
     );
+    const edgeProvider = monitor.edgeProtection ?? inv.fingerprint?.lastPlatform ?? null;
+    const wafBlocked = Boolean(
+      inv.fingerprint?.lastError && /waf|bloqueó|retos|challenge/i.test(inv.fingerprint.lastError),
+    );
     return {
       threshold,
       openTotal: open.length,
@@ -538,6 +544,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       belowCount: below.length,
       kevCount: critical.filter((f) => f.kev).length,
       componentsCount: activeComponents.length,
+      edgeProvider,
+      wafBlocked,
       fingerprint: inv.fingerprint,
       previewFindings: [...critical, ...below].slice(0, 6),
     };
@@ -695,6 +703,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
           lastCheckedAt: hb.timestamp,
           certExpiry: hb.certExpiry !== undefined ? hb.certExpiry : current.certExpiry,
           domainExpiry: hb.domainExpiry !== undefined ? hb.domainExpiry : current.domainExpiry,
+          edgeProtection:
+            hb.edgeProtection !== undefined ? hb.edgeProtection : current.edgeProtection,
           isLocalNetworkDown: hb.isLocalNetworkDown,
         });
 

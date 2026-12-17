@@ -11,12 +11,15 @@ export interface ComponentFingerprintResult {
   osContext: string | null;
   /** Peticiones hechas (página + recursos, o la lectura SNMP). */
   requestsMade: number;
+  /** Plataforma o CDN delante del sitio (ej. `cloudflare`, `vercel`). */
+  platform?: string | null;
 }
 
 /** Error de una corrida que igual hizo peticiones (para el panel). */
 export interface FingerprintFailure {
   message: string;
   requestsMade: number;
+  platform?: string | null;
 }
 
 /** Detección de versiones de un monitor `http` o `snmp`. */

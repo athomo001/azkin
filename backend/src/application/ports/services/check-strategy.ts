@@ -10,6 +10,8 @@ export interface CheckResult {
   certExpiry?: number | null;
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
+  /** WAF / CDN / proxy detectado pasivamente en cabeceras HTTP (Cloudflare, Akamai, etc.). */
+  edgeProtection?: string | null;
   /**
    * Detalle por etapa del chequeo (DNS, conexión, TLS, HTTP, salida del ping…). Solo se
    * completa cuando se pide `debug` (modo debug del monitor o "Probar ahora"); los campos dependen

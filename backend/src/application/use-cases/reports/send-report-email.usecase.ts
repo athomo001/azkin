@@ -65,6 +65,9 @@ function buildSummaryText(data: IReportData): string {
     if (items.length > 10) {
       lines.push(`  ... y ${items.length - 10} más (ver detalle completo en el PDF).`);
     }
+    lines.push(
+      `  Nota: Los sitios detrás de un CDN, WAF o proxy inverso pueden ocultar versiones de software y no mostrar sus vulnerabilidades.`,
+    );
   }
 
   lines.push(``, `Se adjunta el informe completo en PDF.`);
@@ -86,8 +89,9 @@ export function buildSummaryHtml(data: IReportData): string {
   let vulnSection = "";
   if (data.vulnerabilities) {
     const { minScore, totalOpen, affectedMonitorsCount, kevCount, items } = data.vulnerabilities;
+    const caveatHtml = `<p style="color:#6b7280;font-size:12px;"><i>Nota: Si un sitio pasa por un CDN, WAF o proxy inverso, a veces oculta las versiones de software y por eso sus vulnerabilidades pueden no mostrarse automáticamente.</i></p>`;
     if (items.length === 0) {
-      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>Sin vulnerabilidades activas con CVSS ≥ ${minScore.toFixed(1)} en los sitios del informe.</p>`;
+      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>Sin vulnerabilidades activas con CVSS ≥ ${minScore.toFixed(1)} en los sitios del informe.</p>${caveatHtml}`;
     } else {
       const vulnRows = items
         .slice(0, 10)
@@ -101,7 +105,7 @@ export function buildSummaryHtml(data: IReportData): string {
         .join("");
       const moreNote =
         items.length > 10 ? `<p><small>Mostrando 10 de ${items.length}. Detalle completo en el PDF adjunto.</small></p>` : "";
-      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>${totalOpen} hallazgo(s) en ${affectedMonitorsCount} sitio(s) · ${kevCount} en catálogo KEV</p><table cellpadding="6" style="border-collapse: collapse;"><tr><th align="left">CVSS</th><th align="left">Identificador</th><th align="left">Software</th><th align="left">Sitio</th></tr>${vulnRows}</table>${moreNote}`;
+      vulnSection = `<h3>Seguridad — CVEs activos (CVSS ≥ ${minScore.toFixed(1)})</h3><p>${totalOpen} hallazgo(s) en ${affectedMonitorsCount} sitio(s) · ${kevCount} en catálogo KEV</p><table cellpadding="6" style="border-collapse: collapse;"><tr><th align="left">CVSS</th><th align="left">Identificador</th><th align="left">Software</th><th align="left">Sitio</th></tr>${vulnRows}</table>${moreNote}${caveatHtml}`;
     }
   }
 
