@@ -7,6 +7,7 @@ export interface FingerprintRunRecord {
   durationMs: number;
   error: string | null;
   requestsMade: number;
+  platform?: string | null;
 }
 
 /** Estado y programación de la detección de versiones por monitor (spec 11 §3.0). */

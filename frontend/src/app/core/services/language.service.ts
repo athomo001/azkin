@@ -366,8 +366,8 @@ const TRANSLATIONS = {
     en: 'Skip vulnerability analysis (CVE)',
   },
   'monitor.modal.skipCveHint': {
-    es: 'Útil para sitios externos o de terceros que solo monitoreas por disponibilidad: no detecta versiones ni envía alertas CVE.',
-    en: 'Useful for external or third-party sites monitored only for uptime: skips software fingerprinting and CVE alerts.',
+    es: 'Útil para sitios externos o de terceros que solo monitoreas por disponibilidad: no detecta versiones ni envía alertas CVE. Nota: si una web pasa por un CDN o WAF, a veces oculta versiones y no mostrará CVEs (puedes usar Heredar de otro sitio o Alta manual en Seguridad).',
+    en: 'Useful for external or third-party sites monitored only for uptime: skips software fingerprinting and CVE alerts. Note: sites behind a CDN or WAF may hide versions and show no CVEs (use Inherit or Manual entry in Security).',
   },
   'monitor.modal.noChannelSelected': {
     es: 'Selecciona al menos un canal de notificación en "Canales de Alerta" antes de guardar — hay varios configurados y ninguno quedaría avisado si el monitor se cae.',
@@ -507,6 +507,9 @@ const TRANSLATIONS = {
   'monitor.detail.never': { es: 'Nunca', en: 'Never' },
   'monitor.detail.sslCert': { es: 'Cert. SSL', en: 'SSL Cert' },
   'monitor.detail.domainWhois': { es: 'Dominio (WHOIS)', en: 'Domain (WHOIS)' },
+  'monitor.detail.edgeProtection': { es: 'WAF / CDN / Proxy', en: 'WAF / CDN / Proxy' },
+  'monitor.detail.noEdge': { es: 'Directo (sin proxy)', en: 'Direct (no proxy)' },
+  'monitor.detail.edgeDetected': { es: 'Detectado en cabeceras HTTP', en: 'Detected in HTTP headers' },
   'monitor.detail.days': { es: 'días', en: 'days' },
   'monitor.detail.unavailable': { es: 'No disponible', en: 'Unavailable' },
   'monitor.detail.checking': { es: 'Verificando...', en: 'Checking...' },
@@ -672,6 +675,14 @@ const TRANSLATIONS = {
   'monitorVulns.noFindings': {
     es: 'Sin vulnerabilidades abiertas registradas para este monitor.',
     en: 'No open vulnerabilities recorded for this monitor.',
+  },
+  'monitorVulns.noFindingsCdnPrefix': {
+    es: 'Sin vulnerabilidades abiertas registradas para este monitor, el motivo podría ser un CDN / WAF entremedio',
+    en: 'No open vulnerabilities recorded for this monitor; this could be due to a CDN / WAF in between',
+  },
+  'monitorVulns.noFindingsCdnSuffix': {
+    es: 'el cual oculta versiones o tendría alguna configuración que niega estas solicitudes.',
+    en: 'which hides software versions or has a configuration denying these requests.',
   },
 } as const;
 

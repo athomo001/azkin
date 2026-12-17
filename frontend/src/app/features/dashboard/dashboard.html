@@ -756,10 +756,10 @@
             <app-federated-comparison [monitorId]="selectedMonitorId()!" />
           }
 
-          <!-- SSL y Dominio — solo si aplica, integrados limpiamente -->
+          <!-- SSL, Dominio y WAF/CDN — solo si aplica, integrados limpiamente -->
           @if (selectedMonitor()?.target?.toLowerCase()?.startsWith('https://')) {
             <div
-              class="grid grid-cols-2 divide-x divide-zinc-900 border border-zinc-900 rounded-2xl overflow-hidden bg-zinc-900/20"
+              class="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-zinc-900 border border-zinc-900 rounded-2xl overflow-hidden bg-zinc-900/20"
             >
               <div class="p-4 flex items-center justify-between">
                 <div>
@@ -848,6 +848,52 @@
                   />
                 </svg>
               </div>
+              <div class="p-4 flex items-center justify-between">
+                <div class="min-w-0 pr-2">
+                  <span
+                    class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block"
+                    >{{ lang.t('monitor.detail.edgeProtection') }}</span
+                  >
+                  <span
+                    class="text-xl font-black mt-0.5 block truncate"
+                    [class.text-amber-400]="!!selectedMonitor()?.edgeProtection"
+                    [class.text-zinc-300]="!selectedMonitor()?.edgeProtection && !!selectedMonitor()?.lastCheckedAt"
+                    [class.text-zinc-500]="!selectedMonitor()?.edgeProtection && !selectedMonitor()?.lastCheckedAt"
+                    [title]="selectedMonitor()?.edgeProtection ?? ''"
+                  >
+                    {{
+                      selectedMonitor()?.edgeProtection
+                        ? selectedMonitor()!.edgeProtection
+                        : selectedMonitor()?.lastCheckedAt
+                          ? lang.t('monitor.detail.noEdge')
+                          : lang.t('monitor.detail.checking')
+                    }}
+                  </span>
+                  @if (selectedMonitor()?.edgeProtection) {
+                    <span class="text-[10px] text-zinc-500 font-semibold mt-1 block">
+                      {{ lang.t('monitor.detail.edgeDetected') }}
+                    </span>
+                  }
+                </div>
+                <app-edge-provider-icon [provider]="selectedMonitor()?.edgeProtection" />
+              </div>
+            </div>
+          } @else if (selectedMonitor()?.type === 'http' && selectedMonitor()?.edgeProtection) {
+            <div
+              class="border border-zinc-900 rounded-2xl bg-zinc-900/20 p-4 flex items-center justify-between"
+            >
+              <div>
+                <span class="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block">{{
+                  lang.t('monitor.detail.edgeProtection')
+                }}</span>
+                <span class="text-xl font-black mt-0.5 block text-amber-400">
+                  {{ selectedMonitor()!.edgeProtection }}
+                </span>
+                <span class="text-[10px] text-zinc-500 font-semibold mt-1 block">
+                  {{ lang.t('monitor.detail.edgeDetected') }}
+                </span>
+              </div>
+              <app-edge-provider-icon [provider]="selectedMonitor()?.edgeProtection" />
             </div>
           }
 
@@ -1070,6 +1116,19 @@
                         </a>
                       </div>
                     }
+                  </div>
+                } @else if (v.edgeProvider; as edge) {
+                  <div
+                    class="text-[11px] text-amber-200/95 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center gap-1.5 leading-relaxed"
+                  >
+                    <span>{{ lang.t('monitorVulns.noFindingsCdnPrefix') }}</span>
+                    <span
+                      class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-950/90 border border-amber-400/50 font-black text-white shadow-sm"
+                    >
+                      <app-edge-provider-icon [provider]="edge" size="sm" />
+                      <span>{{ edge }}</span>
+                    </span>
+                    <span>{{ lang.t('monitorVulns.noFindingsCdnSuffix') }}</span>
                   </div>
                 } @else {
                   <p

@@ -161,15 +161,18 @@ export class RunFingerprintsUseCase {
     const summary: FingerprintRunSummary = { monitorId: monitor.id, success: false, inserted: 0, updated: 0, gone: 0 };
     let requestsMade = 0;
     let error: string | null = null;
+    let platform: string | null = null;
     try {
       if (monitor.skipCveAnalysis) throw new Error("El análisis CVE está omitido para este monitor");
       if (!isFingerprintable(monitor)) throw new Error(`Los monitores ${monitor.type} no tienen detección automática`);
       const detected = await this.fingerprinter.fingerprint(monitor, { maxAssets }).catch((err: unknown) => {
         const failure = this.fingerprinter.describeFailure(err);
         requestsMade = failure.requestsMade;
+        platform = failure.platform ?? null;
         throw new Error(failure.message);
       });
       requestsMade = detected.requestsMade;
+      platform = detected.platform ?? null;
       const existing = await this.components.findByMonitor(monitor.id);
       const { changes, goneIds, versionChangedIds } = reconcileComponents(monitor.id, existing, detected.components, now);
       await this.components.applyChanges(changes);
@@ -187,7 +190,7 @@ export class RunFingerprintsUseCase {
       logger.warn(`[Vulnerabilidades] Detección de "${monitor.name}" falló: ${error}`);
     }
     try {
-      await this.fingerprints.recordRun(monitor.id, { ranAt: now, durationMs: Date.now() - started, error, requestsMade });
+      await this.fingerprints.recordRun(monitor.id, { ranAt: now, durationMs: Date.now() - started, error, requestsMade, platform });
     } catch (err) {
       logger.error(`[Vulnerabilidades] No se pudo guardar el resultado de la detección de "${monitor.name}": ${getErrorMessage(err)}`);
     }

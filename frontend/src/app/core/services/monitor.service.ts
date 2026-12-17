@@ -61,6 +61,7 @@ export interface IMonitor {
   certExpiry?: number | null;
   certExpiryAt?: string | null;
   domainExpiry?: number | null;
+  edgeProtection?: string | null;
 
   // Integridad Visual / Anti-Defacement
   integrityEnabled?: boolean;
@@ -148,6 +149,7 @@ export interface IHeartbeatEvent {
   certExpiry?: number | null;
   certExpiryAt?: string | null;
   domainExpiry?: number | null;
+  edgeProtection?: string | null;
   isLocalNetworkDown?: boolean;
   errorCode?: string | null;
   debug?: boolean;

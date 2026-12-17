@@ -21,6 +21,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { LanguageService } from '../../core/services/language.service';
 import { extractApiErrorMessage } from '../../core/utils/api-error.util';
 import { ConfirmService } from '../../core/services/confirm.service';
+import { CdnVulnWarningComponent } from '../../shared/components/cdn-vuln-warning';
 
 /** Cada cuánto se refresca el resumen mientras algo corre, y cuando no. */
 const BUSY_REFRESH_SECONDS = 3;
@@ -29,7 +30,7 @@ const IDLE_REFRESH_SECONDS = 60;
 @Component({
   selector: 'app-security-summary-tab',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, CdnVulnWarningComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     @keyframes azk-indeterminate {
@@ -202,6 +203,11 @@ const IDLE_REFRESH_SECONDS = 60;
             </table>
           </div>
         </ng-template>
+
+        <app-cdn-vuln-warning
+          [edgeSitesCount]="s.detection.edgeSitesCount ?? 0"
+          [edgeProviders]="s.detection.edgeProviders ?? []"
+        />
 
         <!-- KPIs ejecutivos para pantalla de PC -->
         <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">

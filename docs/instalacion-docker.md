@@ -114,16 +114,18 @@ docker compose pull && docker compose up -d
 | `latest` | La última versión estable | Pruebas rápidas; un `pull` puede traer una versión mayor |
 | `develop` | La versión de prueba (`X.Y.Z-dev.N`) de la rama `develop` | Probar cambios antes de que salgan; **no para producción** |
 
-**Construyendo las imágenes en el servidor** (requiere el repositorio completo, §2):
+**Construyendo las imágenes en el servidor desde código fuente** (requiere el repositorio completo, §2 — útil cuando tienes cambios locales aún no publicados en GHCR):
 
 ```bash
-docker compose build --no-cache && docker compose up -d
+docker compose build --no-cache && docker compose up -d --force-recreate
 ```
 
-> `build` compila desde los `Dockerfile` del repositorio y deja las imágenes con el mismo nombre que
-> las publicadas, así que `up` las usa sin descargar nada. `build --no-cache` evita reutilizar
-> capas de un build anterior. Una imagen construida localmente informa la versión de
-> `backend/package.json`; para volver a las publicadas, `docker compose pull`.
+> ⚠️ **No ejecutes `docker compose pull` si compilas desde código fuente:** `pull` descarga las imágenes precompiladas de GHCR y **sobrescribe** las que acabas de compilar localmente.
+>
+> - `build --no-cache` compila `./backend` y `./frontend` desde tu carpeta local y deja las imágenes con la misma etiqueta del `compose.yaml`. `--force-recreate` obliga a reemplazar los contenedores en ejecución por los recién compilados.
+> - Para asegurarte de no descargar nunca de GHCR por accidente en un entorno con código modificado, puedes usar `docker compose up -d --build --pull never` o definir `AZKIN_IMAGE_REGISTRY=local` en tu `.env` (así solo usará tags `local/azkin-*` compilados en ese servidor).
+> - Si solo modificaste una parte, puedes reconstruir solo ese servicio: `docker compose build --no-cache backend && docker compose up -d --force-recreate backend` (o `frontend`).
+> - Una imagen construida localmente informa la versión de `backend/package.json`; tras varias compilaciones locales, limpia capas huérfanas con `docker image prune -f`. Para volver a usar las imágenes oficiales de GHCR: quita `AZKIN_IMAGE_REGISTRY=local` (si lo pusiste) y ejecuta `docker compose pull && docker compose up -d`.
 
 Contenedores resultantes: `azkin-front` y `azkin-back` (nombres estáticos, no generados por
 Compose), más `azkin-data-init`, que queda detenido después de su paso.
@@ -298,14 +300,16 @@ Antes de un salto de versión mayor, respalda `./data/sqlite` (§8): una versió
 datos que la anterior ya no lea. Si la versión nueva trae cambios en `compose.yaml`, descárgalo de
 nuevo (§2).
 
-**Construyendo en el servidor:**
+**Construyendo en el servidor desde código fuente** (sin `docker compose pull` — usa tus cambios locales o de tu rama aunque no tengan release en GHCR):
 
 ```bash
-git pull
-docker compose build --no-cache && docker compose up -d   # o -f compose.dev.yaml en desarrollo
+git pull                                                                  # omítelo si probaste cambios locales sin subir
+docker compose build --no-cache && docker compose up -d --force-recreate  # o -f compose.dev.yaml en desarrollo
 ```
 
-La versión desplegada se ve en `/health` y en la pantalla de login.
+> Si ejecutas `docker compose pull` después de compilar o con cambios locales sin publicar, volverás a bajar la última imagen compilada en GHCR y perderás tus cambios en el contenedor.
+
+La versión desplegada se ve en `/health` y en la pantalla de login. Para confirmar que los contenedores usan la imagen recién compilada localmente, revisa la fecha de creación con `docker compose images`.
 
 **Desde 1.x (MongoDB):** no basta con `pull` y `up`; sigue §7b.
 
@@ -463,6 +467,7 @@ El comando es **idempotente** (si un registro ya usa la clave nueva, lo omite si
 | El frontend en dev (`compose.dev.yaml`) no llega a la API | El dev-server de Angular no incluye el proxy de Nginx que sí existe en el build de producción | Ver [`frontend/README.md`](../frontend/README.md#desarrollo) |
 | Un monitor marca **caído** un servicio que corre en el mismo servidor que Azkin, aunque respondes bien con `curl` desde el host | El contenedor `azkin-back` no siempre puede alcanzar la IP LAN del servidor (depende del firewall/red del host) | Nada que hacer manualmente en el monitor — Azkin lo detecta y reintenta solo, ver [§10](#10-monitorear-servicios-en-el-mismo-servidor). Si sigue marcando caído, es el firewall del host, no Azkin (mismo §10) |
 | Un monitor con un **dominio interno corporativo** como target marca caído con mensaje `getaddrinfo ENOTFOUND <dominio>` / `queryA ENOTFOUND`, aunque el dominio carga bien en tu navegador | El servidor Docker (no el contenedor) no tiene ruta al DNS interno que resuelve ese dominio — ver [§11](#11-resolución-de-dominios-internos-dns-corporativo) | Configurar el DNS interno correcto en `compose.yaml` (§11) |
+| Compilé cambios locales (o bajé código sin publicar aún) pero el contenedor sigue mostrando la versión anterior / de GHCR | Se ejecutó `docker compose pull` (que descarga la imagen remota y pisa la local) o Docker reutilizó caché/contenedores anteriores | **No ejecutes `pull`**: usa `docker compose build --no-cache && docker compose up -d --force-recreate` (o fija `AZKIN_IMAGE_REGISTRY=local` en `.env` para evitar descargas de GHCR) |
 
 ---
 

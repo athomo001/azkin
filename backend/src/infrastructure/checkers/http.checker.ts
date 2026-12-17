@@ -10,6 +10,7 @@ import { CheckDetail, CheckOptions, CheckResult, ICheckStrategy } from "../../ap
 import { maskHeaderValues, stripUrlCredentials } from "../../application/services/monitor-secrets";
 import { RawDebugLogger } from "../../application/services/raw-debug-log";
 import { IMonitor } from "../../domain/entities/monitor";
+import { detectEdgeProvider } from "./edge-provider-detector";
 import { HOST_GATEWAY_HOSTNAME, shouldAttemptHostGatewayFallback } from "./same-host-fallback";
 import { runWithHttpRawLog } from "./undici-debug-tracer";
 
@@ -645,12 +646,29 @@ export class HttpChecker implements ICheckStrategy {
       }
       rawLog?.log(`* Primer byte (TTFB): ${ping} ms | HTTP ${res.status} ${res.statusText} | URL final=${resolvedUrl}`);
 
+      const edgeProtection = detectEdgeProvider({ status: res.status, headers: res.headers });
+      if (edgeProtection) rawLog?.log(`* WAF / CDN / Proxy detectado: ${edgeProtection}`);
+
       const isCloudflare = res.headers.get("server")?.toLowerCase().includes("cloudflare") ||
                            res.headers.get("cf-ray") !== null ||
                            res.headers.get("cf-cache-status") !== null;
       const isVercel = res.headers.get("server")?.toLowerCase().includes("vercel") ||
                        res.headers.get("x-vercel-id") !== null ||
                        res.headers.get("x-vercel-cache") !== null;
+
+      const wafChallengeProviders = new Set([
+        "Akamai",
+        "Imperva (Incapsula)",
+        "Sucuri",
+        "AppTrana WAAP",
+        "AWS WAF",
+        "CloudFront / AWS WAF",
+        "F5 BIG-IP / WAF",
+        "Fortinet FortiWeb",
+        "Barracuda WAF",
+        "DDoS-Guard",
+        "Azure Front Door",
+      ]);
 
       let msg = `${res.status} ${res.statusText}`.trim();
       if (!ok && isCloudflare && (res.status === 403 || res.status === 429 || res.status === 503)) {
@@ -661,6 +679,10 @@ export class HttpChecker implements ICheckStrategy {
         ok = true;
         msg = `Operativo (Vercel Edge - ${res.status})`;
         rawLog?.log(`* Heurística Vercel Edge: ${res.status} tratado como UP (${msg})`);
+      } else if (!ok && edgeProtection && wafChallengeProviders.has(edgeProtection) && (res.status === 403 || res.status === 429)) {
+        ok = true;
+        msg = `Operativo (${edgeProtection} WAF - ${res.status})`;
+        rawLog?.log(`* Heurística WAF ${edgeProtection}: ${res.status} tratado como UP (${msg})`);
       } else if (!ok && isCloudflare && res.status >= 520 && res.status <= 524) {
         msg = `Cloudflare: error de origen (${res.status} ${res.statusText})`.trim();
         rawLog?.log(`* Error de origen detrás de Cloudflare: ${msg}`);
@@ -668,7 +690,7 @@ export class HttpChecker implements ICheckStrategy {
 
       if (!ok) {
         await this.finishBody(res, detail, start, rawLog);
-        return { ok: false, ping, msg };
+        return { ok: false, ping, msg, edgeProtection };
       }
 
       if (monitor.keyword) {
@@ -690,10 +712,10 @@ export class HttpChecker implements ICheckStrategy {
         }
 
         if (monitor.keywordMethod === "absence" && contains) {
-          return { ok: false, ping, msg: `Keyword found: "${monitor.keyword}"` };
+          return { ok: false, ping, msg: `Keyword found: "${monitor.keyword}"`, edgeProtection };
         }
         if ((!monitor.keywordMethod || monitor.keywordMethod === "presence") && !contains) {
-          return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"` };
+          return { ok: false, ping, msg: `Keyword not found: "${monitor.keyword}"`, edgeProtection };
         }
       } else {
         // Sin keyword el body no se necesita, pero hay que liberarlo: un body sin
@@ -702,7 +724,7 @@ export class HttpChecker implements ICheckStrategy {
         await this.finishBody(res, detail, start, rawLog);
       }
 
-      return { ok: true, ping, msg };
+      return { ok: true, ping, msg, edgeProtection };
     } catch (error) {
       if (detail) {
         const sysCode = extractSystemCode(error);

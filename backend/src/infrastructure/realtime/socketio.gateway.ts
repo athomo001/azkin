@@ -67,6 +67,7 @@ export class SocketIoGateway implements IRealtimePublisher {
       certExpiry: beat.certExpiry ?? null,
       certExpiryAt: beat.certExpiryAt ? beat.certExpiryAt.toISOString() : null,
       domainExpiry: beat.domainExpiry ?? null,
+      edgeProtection: beat.edgeProtection ?? null,
       isLocalNetworkDown: beat.isLocalNetworkDown ?? false,
       errorCode: beat.errorCode ?? null,
       debug: beat.debug ?? false,

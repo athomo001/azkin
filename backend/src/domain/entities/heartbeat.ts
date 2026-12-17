@@ -12,6 +12,7 @@ export interface IHeartbeat {
   certExpiry?: number | null;
   certExpiryAt?: Date | null;
   domainExpiry?: number | null;
+  edgeProtection?: string | null;
   isLocalNetworkDown?: boolean;
   /** Generado con el monitor en modo debug — fuera del uptime y de los informes. */
   debug?: boolean;

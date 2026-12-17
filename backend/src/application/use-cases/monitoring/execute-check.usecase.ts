@@ -155,6 +155,7 @@ export class ExecuteCheckUseCase {
       certExpiry: result.certExpiry,
       certExpiryAt: result.certExpiryAt,
       domainExpiry: result.domainExpiry,
+      edgeProtection: result.edgeProtection,
       isLocalNetworkDown,
       debug,
       errorCode,

@@ -184,12 +184,27 @@ function buildDetailTable(rows: ReportMonitorRow[]) {
   };
 }
 
+const CDN_VULN_CAVEAT =
+  "Nota: Los sitios que pasan por un CDN, WAF o proxy inverso a veces ocultan las versiones de software o bloquean cabeceras, por lo que sus vulnerabilidades pueden no reflejarse aquí salvo alta manual o herencia desde un monitor interno.";
+
 function buildVulnerabilitiesSection(section: ReportVulnerabilitySection) {
+  const caveatLine = {
+    text: CDN_VULN_CAVEAT,
+    fontSize: 7.5,
+    italics: true,
+    color: COLOR_NEUTRAL,
+    margin: [0, 4, 0, 4] as [number, number, number, number],
+  };
   if (section.items.length === 0) {
     return {
-      text: `Sin vulnerabilidades abiertas con CVSS >= ${section.minScore.toFixed(1)} en los sitios del alcance.`,
-      color: COLOR_GOOD,
-      fontSize: 9,
+      stack: [
+        {
+          text: `Sin vulnerabilidades abiertas con CVSS >= ${section.minScore.toFixed(1)} en los sitios del alcance.`,
+          color: COLOR_GOOD,
+          fontSize: 9,
+        },
+        caveatLine,
+      ],
     };
   }
   const summaryLine = {
@@ -229,6 +244,7 @@ function buildVulnerabilitiesSection(section: ReportVulnerabilitySection) {
         table: { headerRows: 1, dontBreakRows: true, widths: ["auto", "auto", "*", "*", "auto"], body: [header, ...body] },
         layout: "lightHorizontalLines",
       },
+      caveatLine,
     ],
   };
 }
