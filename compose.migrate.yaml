@@ -21,7 +21,7 @@ x-logging: &default-logging
 
 services:
   azkin-db:
-    image: mongo:8@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
+    image: mongo:9@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5
     container_name: azkin-db
     restart: unless-stopped
     logging: *default-logging
