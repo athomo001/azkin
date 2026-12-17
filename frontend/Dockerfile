@@ -18,7 +18,8 @@ RUN pnpm run build
 # --- Etapa de runtime ---
 # Nginx alpine ultra-slim para servir el bundle estático de Angular
 FROM ${NGINX_IMAGE} AS runtime
-# Parches del sistema publicados después de la imagen base.
+# Parches del sistema publicados después de la imagen base (en CI se invalida por corrida).
+ARG OS_PATCH_SEED=local
 RUN apk upgrade --no-cache
 ARG APP_VERSION=local
 LABEL org.opencontainers.image.title="azkin-frontend" \
